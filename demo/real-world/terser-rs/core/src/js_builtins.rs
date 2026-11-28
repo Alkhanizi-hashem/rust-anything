@@ -1027,6 +1027,10 @@ fn array_method(arr: &ArrayRef, key: &str, args: &[Ev]) -> R {
             Ok(Ev::array(out))
         }
         "includes" => {
+            // The spec returns before it converts `fromIndex` when the array is empty.
+            if len == 0 {
+                return Ok(Ev::Bool(false));
+            }
             let n = int_arg(args, 1)?;
             let start = if n >= 0.0 {
                 clamp_index(n, len)
@@ -1042,6 +1046,10 @@ fn array_method(arr: &ArrayRef, key: &str, args: &[Ev]) -> R {
             ))
         }
         "indexOf" => {
+            // The spec returns before it converts `fromIndex` when the array is empty.
+            if len == 0 {
+                return Ok(Ev::Num(-1.0));
+            }
             let n = int_arg(args, 1)?;
             let start = if n >= 0.0 {
                 clamp_index(n, len)

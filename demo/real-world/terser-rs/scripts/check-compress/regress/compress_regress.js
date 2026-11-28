@@ -89,3 +89,16 @@ bigint_string_and_equality_in_the_compressor: {
     }
     expect_stdout: true
 }
+
+empty_array_index_of_with_a_bigint_from_index: {
+    options = {
+        defaults: true,
+        unsafe: true,
+    }
+    input: {
+        var a = [].indexOf("-0", 1n, Infinity);
+        var b = [].includes(1, 1n);
+        var c = [].includes(2);
+        console.log(a, b, c);
+    }
+}

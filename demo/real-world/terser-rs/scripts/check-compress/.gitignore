@@ -6,3 +6,4 @@ diff_*.jsonl
 *.tmp
 corpus_*.jsonl
 corpus_bad.json
+js_*.jsonl
