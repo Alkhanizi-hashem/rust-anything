@@ -105,6 +105,7 @@ fn an_iterable_parameter_is_bridged_and_recorded_without_compiling_the_whole_tre
             module: None,
             resolve_from: None,
             node_args: &[],
+            sandbox: false,
         })
         .unwrap();
         let recorded = std::fs::read_to_string(out.join("cases.jsonl")).unwrap();

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Bazel's Java through rust-anything (`demo/real-world/bazel-rs`, one unit: Starlark's
+  `SpellChecker`) found four faults, fixed: `analyze` panicked on a repository whose only manifest
+  is nested (`unit_id` sliced a path by another folder's length); `bridge` had no `--lang`, so a
+  Java repository with a `pyproject.toml` was read as Python; the Java harness compiled the whole
+  source tree for one unit, which fails on any machine without the JDK the whole tree needs, and now
+  compiles the unit's files with `-sourcepath` and falls back to the whole tree; an `Iterable`
+  parameter produced a wrapper that did not compile (`size()` on an `Iterable`).
 - `enable` says how to replay the app's own cases, and `enable --check-app` (MCP `check_app`)
   does it. A unit whose recorded cases all pass can still crash the app: the cases hold JSON values
   and the app's callers pass others (Terser's `member(name, array)` was recorded with strings and
