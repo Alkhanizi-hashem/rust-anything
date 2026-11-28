@@ -1121,6 +1121,11 @@ fn run() -> Result<ExitCode> {
                     rust_anything::pin::FILE
                 );
             }
+            if !from_tests {
+                for warning in &outcome.warnings {
+                    say!("Warning: {warning}");
+                }
+            }
             if !outcome.regex_functions.is_empty() {
                 say!(
                     "Regex traps (non-ASCII \\w, \\b and case folding) added for: {}",

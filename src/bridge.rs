@@ -317,6 +317,112 @@ pub fn state_through_calls(fns: &[ExportedFn]) -> Vec<Option<String>> {
     }
 }
 
+/// Types TS/JS code names that are not a class of the app: the language's own and the utility
+/// types, which `json_only_params` does not mistake for an imported class.
+const KNOWN_TYPES: &[&str] = &[
+    "Array",
+    "ArrayBuffer",
+    "BigInt",
+    "Boolean",
+    "Buffer",
+    "Date",
+    "Error",
+    "Float32Array",
+    "Float64Array",
+    "Int16Array",
+    "Int32Array",
+    "Int8Array",
+    "Map",
+    "NonNullable",
+    "Number",
+    "Omit",
+    "Partial",
+    "Pick",
+    "Promise",
+    "Readonly",
+    "ReadonlyArray",
+    "Record",
+    "Required",
+    "Set",
+    "String",
+    "Symbol",
+    "Uint16Array",
+    "Uint32Array",
+    "Uint8Array",
+    "WeakMap",
+    "WeakSet",
+    "URL",
+];
+
+/// The parameters of `f` whose values the recorded cases can hold only as JSON, while the app's
+/// own callers may pass others: a parameter typed `unknown`, `any` or `object` (Python's
+/// unannotated ones too), and, in TS/JS, one typed by a class or interface the unit does not
+/// declare (an imported AST node). Terser's `member(name, array)` was recorded with strings and
+/// called with AST nodes: every recorded case matched, and the app crashed at the first call.
+pub fn json_only_params(
+    f: &ExportedFn,
+    lang: crate::lang::Lang,
+    types: &[LocalType],
+) -> Vec<String> {
+    let words = |t: &str| -> Vec<String> {
+        t.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
+            .filter(|w| !w.is_empty())
+            .map(str::to_string)
+            .collect()
+    };
+    f.params
+        .iter()
+        .filter(|p| {
+            words(&p.ts_type).iter().any(|w| {
+                matches!(w.as_str(), "any" | "unknown" | "object" | "Object")
+                    || (lang == crate::lang::Lang::Ts
+                        && w.starts_with(|c: char| c.is_ascii_uppercase())
+                        && !KNOWN_TYPES.contains(&w.as_str())
+                        && !f.type_params.contains(w)
+                        && !types.iter().any(|t| t.name == *w))
+            })
+        })
+        .map(|p| format!("`{}`: {}", p.name, p.ts_type))
+        .collect()
+}
+
+/// The warning for the exports of `manifest` that take values the recorded cases hold only as
+/// JSON, naming each function and its parameters; `None` when there are none.
+pub fn json_only_warning(manifest: &Manifest) -> Option<String> {
+    let mut texts: std::collections::BTreeMap<String, Vec<LocalType>> = Default::default();
+    let mut found: Vec<String> = Vec::new();
+    for f in &manifest.exports {
+        if manifest.js_only.iter().any(|j| j.name == f.name) {
+            continue;
+        }
+        let types = texts.entry(f.file.clone()).or_insert_with(|| {
+            let text = std::fs::read_to_string(manifest.root.join(&f.file)).unwrap_or_default();
+            if manifest.language == crate::lang::Lang::Ts {
+                types_in_scope(&manifest.root, &f.file, &text)
+            } else {
+                Vec::new()
+            }
+        });
+        let params = json_only_params(f, manifest.language, types);
+        if !params.is_empty() {
+            found.push(format!("`{}` ({})", f.name, params.join(", ")));
+        }
+    }
+    json_only_text(&found)
+}
+
+/// The warning text for functions listed as ``name (`param`: type)``.
+pub fn json_only_text(found: &[String]) -> Option<String> {
+    if found.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "{} take{} values the recorded cases can hold only as JSON, and the app's own callers may pass others (objects, AST nodes, class instances) that crash the port while every recorded case still matches. After `enable`, replay the app's own cases (`rust-anything enable --check-app`), or record the callers' own values (`rust-anything record --from-tests`).",
+        found.join(", "),
+        if found.len() == 1 { "s" } else { "" }
+    ))
+}
+
 /// Whether `call`, as a plugin names it in [`ExportedFn::calls`], is a call to `f`: the bare
 /// name, or `Owner.name` matching the end of the qualified name in the prototype.
 fn is_call_to(call: &str, f: &ExportedFn) -> bool {
@@ -1674,6 +1780,7 @@ pub fn bridge(opts: &Options) -> Result<Outcome> {
             "Async TS functions are `async fn` in the port; the bindings return promises.".into(),
         );
     }
+    notes.extend(json_only_warning(&manifest).map(|w| format!("Warning: {w}")));
     Ok(Outcome {
         crate_dir,
         kind,
@@ -1884,6 +1991,7 @@ fn bridge_ffi(manifest: &Manifest, crate_dir: &Path, kept: &[JsOnly]) -> Result<
             j.reason
         ));
     }
+    notes.extend(json_only_warning(manifest).map(|w| format!("Warning: {w}")));
     Ok(Outcome {
         crate_dir: crate_dir.to_path_buf(),
         kind: Kind::Ffi,

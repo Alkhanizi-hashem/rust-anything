@@ -80,6 +80,10 @@ pub struct RecordOutcome {
     /// The clock and seed the original ran with (`--pin-clock`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pinned: Option<crate::pin::Pin>,
+    /// Things to know before trusting the recording: functions whose recorded values are only
+    /// JSON while the app's callers may pass others.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -559,6 +563,11 @@ fn summarize(
             .collect(),
         coverage,
         pinned: None,
+        warnings: Manifest::load(opts.crate_dir)
+            .ok()
+            .and_then(|m| crate::bridge::json_only_warning(&m))
+            .into_iter()
+            .collect(),
     })
 }
 
