@@ -1,0 +1,8 @@
+_js_*
+cases.jsonl
+fixture_results.json
+fuzz_*.jsonl
+diff_*.jsonl
+*.tmp
+corpus_*.jsonl
+corpus_bad.json
