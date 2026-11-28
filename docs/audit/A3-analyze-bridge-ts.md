@@ -46,7 +46,7 @@ Crate names: all 134 distinct crate names in `crates.toml` exist in the sparse i
   (moment/dayjs -> jiff, lodash -> std+itertools, minimist/yargs -> clap, fast-xml-parser -> quick-xml...) and
   `fit` has no effect on readiness unless it is `none` (A3-12).
 
-Counts: HIGH 6 (A3-01..A3-06), MEDIUM 7 (A3-07..A3-13), LOW 5 (A3-14..A3-18). All CONFIRMED unless marked.
+Counts: HIGH 6 (A3-01..A3-06), MEDIUM 7 (A3-07..A3-13), LOW 3 (A3-14..A3-16). All CONFIRMED unless marked.
 
 ## Findings
 
