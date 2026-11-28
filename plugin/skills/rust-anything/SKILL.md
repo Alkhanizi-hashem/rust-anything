@@ -104,6 +104,14 @@ rust-anything record <crate>                   # the original's behavior on edge
 - Add real-world inputs with `--inputs cases.jsonl` (`{"fn": name, "args": [...]}` per line) when
   the generated ones cannot reach the interesting paths (structured arguments, domain strings).
 - If the original has no tests, `record` is the characterization suite: keep `cases.jsonl`.
+- **A recording holds JSON values; the app's callers may pass others.** When `bridge`, `record` or
+  `analyze` prints `Warning: ... take values the recorded cases can hold only as JSON` (a parameter
+  typed `unknown`, `any` or `object`, or by a class of another file), every recorded case can match
+  and the app still crash on the first object it passes (Terser's `member(name, array)` was
+  recorded with strings and called with AST nodes). Record the callers' own values
+  (`record --from-tests`, or `--inputs` with values copied from the app) and replay the app's own
+  cases after `enable` (step 4). Keep the function in the original when its callers pass objects the
+  bridge cannot carry (`bridge --keep <name>`).
 
 **A port keeps behavior, bugs included.** Port a known bug as it is, and fix it in its own change
 once the port's `gate` passes, with each case the fix changes listed in `known-diffs.jsonl` and its
@@ -217,6 +225,20 @@ marked block in the original files rebinds its functions to Rust for every calle
 `rust-anything disable <crate>` removes it byte for byte; `RUST_ANYTHING_UNIT_<NAME>=original`
 runs the original for one run. Ask the user before enabling: it edits their source files.
 
+**After `enable`, replay the app's own cases.** Matching every recorded case of the unit does not
+mean the app can use it: `rust-anything enable <crate> --check-app` switches the unit on, replays
+`rust/app-cases` (`rust-anything app replay <repo>`) with it on, and switches it off again when a
+case fails. Without `--check-app` the report prints the exact replay command, or says that no app
+cases are recorded (`rust-anything app record` first). A function that passes there and crashes in
+the app stays in the original: `bridge --keep <name>`, or `enable --only` with the others.
+
+**Keep the original clean.** A unit left switched on makes the original partly Rust, and every
+recording or comparison made against it measures the port against itself. `record` and `app
+record` refuse while another unit's block is in the sources, `app replay`, `diff` and `gate` warn,
+and `rust-anything doctor <repo>` lists the files and the command that switches them off. Run
+`disable` as soon as an experiment is over, and check `git status` of the original before using it
+as the oracle.
+
 ## 5. Done means gate passes
 
 ```sh
@@ -233,6 +255,28 @@ module builds, every export present, every recorded case matches. A Rust panic n
 recorded error: return `Err` where the original throws. Gate also fails a port that writes
 recorded results into its code, has fewer tests or assertions than at its last passing gate, or
 runs on an edited `cases.jsonl`: compute every result, and never weaken a test or the recording.
+
+`gate` also measures how much of `src/port.rs` the recorded cases run, when `cargo-llvm-cov` is
+installed (the `port coverage` line lists the line ranges no case ran; `--min-port-coverage <pct>`
+makes it a failure, `--no-port-coverage` skips it; napi and PyO3 crates). A line no case ran is a
+line `diff` says nothing about. Do not raise the number by running the line: write inputs that
+reach it (`record --inputs`), look at what the original returns for them, and let `diff` compare.
+Coverage alone proves nothing; the differential check on a new input does.
+
+### Before you quote a result
+
+- Re-run every fuzz with new seeds before saying "0 mismatches": `rust-anything fuzz <crate>
+  --seeds 20` counts seeds up and prints the ones it used, and for parameters typed `unknown`,
+  `any` or `object` it also derives cases from the recorded ones (boundary numbers, empty and
+  nested values, swapped arguments). A run with fixed seeds says nothing about an input it cannot
+  reach.
+- Port a builtin in the order of the spec's steps, early returns included: `indexOf` on an empty
+  array returns before it converts `fromIndex`, and a port that converts first throws where the
+  original returns.
+- Quote only numbers you ran from the repository (`scripts/check-*`, `bench`, `gate`), with the
+  machine and what the original does that the port does not.
+- When a port prints the same error message without the host's stack frames, record the app with
+  `--normalize stack-frames`: Node, Java and Python frame lines come out of both sides.
 
 Then report to the user, and **wait for their go-ahead before the next unit**:
 
