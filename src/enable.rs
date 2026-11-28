@@ -24,6 +24,10 @@ const EOF_NOTE: &str = " (newline added)";
 
 #[derive(Debug, Serialize)]
 pub struct Switched {
+    /// Version of this JSON ([`crate::state::schema`]).
+    pub schema: String,
+    /// When the switch happened, UTC.
+    pub at: String,
     pub crate_name: String,
     pub on: bool,
     /// Source files that changed.
@@ -138,6 +142,8 @@ pub fn enable_only(
         }
     }
     let mut out = Switched {
+        schema: crate::state::schema("enable"),
+        at: crate::state::now(),
         crate_name: manifest.crate_name.clone(),
         on: true,
         files: Vec::new(),
@@ -318,6 +324,8 @@ pub fn disable(crate_dir: &Path) -> Result<Switched> {
     })?;
     let manifest = Manifest::load(&crate_dir)?;
     let mut out = Switched {
+        schema: crate::state::schema("disable"),
+        at: crate::state::now(),
         crate_name: manifest.crate_name.clone(),
         on: false,
         files: Vec::new(),

@@ -164,6 +164,31 @@ fn fuzz_finds_a_mismatch_the_recording_missed_and_keep_makes_gate_fail() {
     assert!(result.failed.iter().any(|f| f == "behavior"), "{result:?}");
     assert!(result.checks_passed < result.checks);
 
+    // The last gate is saved in the crate, stamped with the port version it ran on, with the
+    // behavior check as numbers and no absolute repository path.
+    let saved: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.join(rust_anything::state::LAST_GATE)).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(saved["schema"], "rust-anything/gate@1");
+    assert_eq!(saved["passed"], false);
+    assert!(
+        saved["failed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f == "behavior"),
+        "{saved}"
+    );
+    assert_eq!(saved["port"], rust_anything::state::port_version(&dir));
+    let total_now = saved["behavior"]["total"].as_u64().unwrap();
+    assert_eq!(
+        total_now - saved["behavior"]["matched"].as_u64().unwrap(),
+        failed
+    );
+    let repo_path = repo.to_string_lossy().to_string();
+    assert!(!saved.to_string().contains(&repo_path), "{saved}");
+
     // Also check the printed line once without --json.
     std::fs::write(dir.join(harness::CASES), &before).unwrap();
     let raw = Command::new(CLI)
