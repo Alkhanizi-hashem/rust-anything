@@ -1,0 +1,3760 @@
+{"fn": "regexp_is_safe", "args": ["abc"]}
+{"fn": "regexp_source_fix", "args": ["abc"]}
+{"fn": "regexp_is_safe", "args": ["a.b"]}
+{"fn": "regexp_source_fix", "args": ["a.b"]}
+{"fn": "regexp_is_safe", "args": ["a\\/b"]}
+{"fn": "regexp_source_fix", "args": ["a\\/b"]}
+{"fn": "regexp_is_safe", "args": ["a|b"]}
+{"fn": "regexp_source_fix", "args": ["a|b"]}
+{"fn": "regexp_is_safe", "args": ["^\\d+$"]}
+{"fn": "regexp_source_fix", "args": ["^\\d+$"]}
+{"fn": "regexp_is_safe", "args": ["[a-z]"]}
+{"fn": "regexp_source_fix", "args": ["[a-z]"]}
+{"fn": "regexp_is_safe", "args": ["a{2}"]}
+{"fn": "regexp_source_fix", "args": ["a{2}"]}
+{"fn": "regexp_is_safe", "args": ["(?:x)"]}
+{"fn": "regexp_source_fix", "args": ["(?:x)"]}
+{"fn": "regexp_is_safe", "args": ["a*"]}
+{"fn": "regexp_source_fix", "args": ["a*"]}
+{"fn": "regexp_is_safe", "args": ["a+b?"]}
+{"fn": "regexp_source_fix", "args": ["a+b?"]}
+{"fn": "regexp_is_safe", "args": ["a\\nb"]}
+{"fn": "regexp_source_fix", "args": ["a\\nb"]}
+{"fn": "regexp_is_safe", "args": ["a\nb"]}
+{"fn": "regexp_source_fix", "args": ["a\nb"]}
+{"fn": "regexp_is_safe", "args": ["a\rb"]}
+{"fn": "regexp_source_fix", "args": ["a\rb"]}
+{"fn": "regexp_is_safe", "args": ["a b"]}
+{"fn": "regexp_source_fix", "args": ["a b"]}
+{"fn": "regexp_is_safe", "args": ["a b"]}
+{"fn": "regexp_source_fix", "args": ["a b"]}
+{"fn": "regexp_is_safe", "args": ["\u0000"]}
+{"fn": "regexp_source_fix", "args": ["\u0000"]}
+{"fn": "regexp_is_safe", "args": ["a\u0000b"]}
+{"fn": "regexp_source_fix", "args": ["a\u0000b"]}
+{"fn": "regexp_is_safe", "args": ["\\\u0000"]}
+{"fn": "regexp_source_fix", "args": ["\\\u0000"]}
+{"fn": "regexp_is_safe", "args": ["\\\\\n"]}
+{"fn": "regexp_source_fix", "args": ["\\\\\n"]}
+{"fn": "regexp_is_safe", "args": ["\\\\\\\n"]}
+{"fn": "regexp_source_fix", "args": ["\\\\\\\n"]}
+{"fn": "regexp_is_safe", "args": ["\\\n"]}
+{"fn": "regexp_source_fix", "args": ["\\\n"]}
+{"fn": "regexp_is_safe", "args": ["\\\\\\\\\n"]}
+{"fn": "regexp_source_fix", "args": ["\\\\\\\\\n"]}
+{"fn": "regexp_is_safe", "args": ["a\\\\\n"]}
+{"fn": "regexp_source_fix", "args": ["a\\\\\n"]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": ["é"]}
+{"fn": "regexp_source_fix", "args": ["é"]}
+{"fn": "regexp_is_safe", "args": ["😀"]}
+{"fn": "regexp_source_fix", "args": ["😀"]}
+{"fn": "regexp_is_safe", "args": ["a b"]}
+{"fn": "regexp_source_fix", "args": ["a b"]}
+{"fn": "regexp_is_safe", "args": ["a\tb"]}
+{"fn": "regexp_source_fix", "args": ["a\tb"]}
+{"fn": "regexp_is_safe", "args": ["[\\]]"]}
+{"fn": "regexp_source_fix", "args": ["[\\]]"]}
+{"fn": "regexp_is_safe", "args": ["\\w+\\s*"]}
+{"fn": "regexp_source_fix", "args": ["\\w+\\s*"]}
+{"fn": "regexp_is_safe", "args": ["a-b"]}
+{"fn": "regexp_source_fix", "args": ["a-b"]}
+{"fn": "regexp_is_safe", "args": ["x$"]}
+{"fn": "regexp_source_fix", "args": ["x$"]}
+{"fn": "regexp_is_safe", "args": ["^$"]}
+{"fn": "regexp_source_fix", "args": ["^$"]}
+{"fn": "regexp_is_safe", "args": ["a<b>"]}
+{"fn": "regexp_source_fix", "args": ["a<b>"]}
+{"fn": "regexp_is_safe", "args": ["a=b"]}
+{"fn": "regexp_source_fix", "args": ["a=b"]}
+{"fn": "regexp_is_safe", "args": ["(a)(b)"]}
+{"fn": "regexp_source_fix", "args": ["(a)(b)"]}
+{"fn": "regexp_is_safe", "args": ["\\1"]}
+{"fn": "regexp_source_fix", "args": ["\\1"]}
+{"fn": "regexp_is_safe", "args": ["(?<n>a)"]}
+{"fn": "regexp_source_fix", "args": ["(?<n>a)"]}
+{"fn": "regexp_is_safe", "args": ["a#b"]}
+{"fn": "regexp_source_fix", "args": ["a#b"]}
+{"fn": "regexp_is_safe", "args": ["a%"]}
+{"fn": "regexp_source_fix", "args": ["a%"]}
+{"fn": "regexp_is_safe", "args": ["a\\"]}
+{"fn": "regexp_source_fix", "args": ["a\\"]}
+{"fn": "regexp_is_safe", "args": ["\\"]}
+{"fn": "regexp_source_fix", "args": ["\\"]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "sort_regexp_flags", "args": ["g"]}
+{"fn": "sort_regexp_flags", "args": ["gi"]}
+{"fn": "sort_regexp_flags", "args": ["dgimsuyv"]}
+{"fn": "sort_regexp_flags", "args": ["vyusmigd"]}
+{"fn": "sort_regexp_flags", "args": ["gg"]}
+{"fn": "sort_regexp_flags", "args": ["z"]}
+{"fn": "sort_regexp_flags", "args": ["gz"]}
+{"fn": "sort_regexp_flags", "args": ["ig"]}
+{"fn": "sort_regexp_flags", "args": ["mi"]}
+{"fn": "sort_regexp_flags", "args": ["uy"]}
+{"fn": "sort_regexp_flags", "args": ["gimsuy"]}
+{"fn": "sort_regexp_flags", "args": ["dgimsuyvx"]}
+{"fn": "sort_regexp_flags", "args": ["xyz"]}
+{"fn": "sort_regexp_flags", "args": ["iii"]}
+{"fn": "sort_regexp_flags", "args": ["💥g"]}
+{"fn": "characters", "args": [""]}
+{"fn": "characters", "args": ["abc"]}
+{"fn": "characters", "args": ["héllo"]}
+{"fn": "characters", "args": ["😀"]}
+{"fn": "characters", "args": ["a😀b"]}
+{"fn": "characters", "args": ["é́"]}
+{"fn": "characters", "args": ["日本語"]}
+{"fn": "characters", "args": ["a\nb"]}
+{"fn": "characters", "args": [" "]}
+{"fn": "characters", "args": ["\t"]}
+{"fn": "member", "args": ["a", ["a", "b"]]}
+{"fn": "member", "args": ["c", ["a", "b"]]}
+{"fn": "member", "args": [1, [1, 2]]}
+{"fn": "member", "args": ["1", [1, 2]]}
+{"fn": "member", "args": [null, [null]]}
+{"fn": "member", "args": [null, []]}
+{"fn": "member", "args": [true, [true]]}
+{"fn": "member", "args": [0, [0.0]]}
+{"fn": "member", "args": ["", [""]]}
+{"fn": "member", "args": ["a", []]}
+{"fn": "member", "args": [[1], [[1]]]}
+{"fn": "member", "args": [{"a": 1}, [{"a": 1}]]}
+{"fn": "member", "args": [1.5, [1.5, 2]]}
+{"fn": "member", "args": ["é", ["é"]]}
+{"fn": "member", "args": [-0.0, [0]]}
+{"fn": "member", "args": [1, ["1"]]}
+{"fn": "member", "args": [false, [0]]}
+{"fn": "member", "args": ["a", ["A"]]}
+{"fn": "string_template", "args": ["a {b} c", {"b": "x"}]}
+{"fn": "string_template", "args": ["{a}{b}", {"a": 1, "b": 2}]}
+{"fn": "string_template", "args": ["{a}", {}]}
+{"fn": "string_template", "args": ["{a}", null]}
+{"fn": "string_template", "args": ["{x} and {x}", {"x": "y"}]}
+{"fn": "string_template", "args": ["no braces", {"a": 1}]}
+{"fn": "string_template", "args": ["{}", {"": "e"}]}
+{"fn": "string_template", "args": ["{ a }", {" a ": "sp"}]}
+{"fn": "string_template", "args": ["{a.b}", {"a.b": "dot"}]}
+{"fn": "string_template", "args": ["{a}", {"a": null}]}
+{"fn": "string_template", "args": ["{a}", {"a": true}]}
+{"fn": "string_template", "args": ["{a}", {"a": 1.5}]}
+{"fn": "string_template", "args": ["{a}", {"a": [1, 2]}]}
+{"fn": "string_template", "args": ["{a}", {"a": {"b": 1}}]}
+{"fn": "string_template", "args": ["{a}{", {"a": "x"}]}
+{"fn": "string_template", "args": ["}{a}", {"a": "x"}]}
+{"fn": "string_template", "args": ["{{a}}", {"a": "x"}]}
+{"fn": "string_template", "args": ["{a", {"a": "x"}]}
+{"fn": "string_template", "args": ["{é}", {"é": "u"}]}
+{"fn": "string_template", "args": ["{😀}", {"😀": "e"}]}
+{"fn": "string_template", "args": ["a\n{b}\nc", {"b": "m"}]}
+{"fn": "string_template", "args": ["{toString}", {}]}
+{"fn": "string_template", "args": ["{constructor}", {}]}
+{"fn": "string_template", "args": ["{__proto__}", {}]}
+{"fn": "string_template", "args": ["{a}", {"a": 0}]}
+{"fn": "string_template", "args": ["{a}", {"a": ""}]}
+{"fn": "string_template", "args": ["{1}", {"1": "one"}]}
+{"fn": "string_template", "args": ["{a}", {"a": false}]}
+{"fn": "string_template", "args": ["{a}", {"a": -0.0}]}
+{"fn": "string_template", "args": ["{a}", {"a": 1e+21}]}
+{"fn": "string_template", "args": ["{a}", {"a": 1e-07}]}
+{"fn": "string_template", "args": ["{a}", {"a": 123456789012345680000}]}
+{"fn": "regexp_source_fix", "args": ["{$\r\u0000 "]}
+{"fn": "regexp_is_safe", "args": ["{$\r\u0000 "]}
+{"fn": "sort_regexp_flags", "args": ["{$\r\u0000 "]}
+{"fn": "characters", "args": ["{$\r\u0000 "]}
+{"fn": "regexp_source_fix", "args": ["v"]}
+{"fn": "regexp_is_safe", "args": ["v"]}
+{"fn": "sort_regexp_flags", "args": ["v"]}
+{"fn": "characters", "args": ["v"]}
+{"fn": "regexp_source_fix", "args": ["\r^é\n [/\u0000 "]}
+{"fn": "regexp_is_safe", "args": ["\r^é\n [/\u0000 "]}
+{"fn": "sort_regexp_flags", "args": ["\r^é\n [/\u0000 "]}
+{"fn": "characters", "args": ["\r^é\n [/\u0000 "]}
+{"fn": "regexp_source_fix", "args": ["﻿"]}
+{"fn": "regexp_is_safe", "args": ["﻿"]}
+{"fn": "sort_regexp_flags", "args": ["﻿"]}
+{"fn": "characters", "args": ["﻿"]}
+{"fn": "regexp_source_fix", "args": ["\r\ta😀pp"]}
+{"fn": "regexp_is_safe", "args": ["\r\ta😀pp"]}
+{"fn": "sort_regexp_flags", "args": ["\r\ta😀pp"]}
+{"fn": "characters", "args": ["\r\ta😀pp"]}
+{"fn": "regexp_source_fix", "args": ["\r\t-$\r😀\n﻿b"]}
+{"fn": "regexp_is_safe", "args": ["\r\t-$\r😀\n﻿b"]}
+{"fn": "sort_regexp_flags", "args": ["\r\t-$\r😀\n﻿b"]}
+{"fn": "characters", "args": ["\r\t-$\r😀\n﻿b"]}
+{"fn": "regexp_source_fix", "args": ["/{ a"]}
+{"fn": "regexp_is_safe", "args": ["/{ a"]}
+{"fn": "sort_regexp_flags", "args": ["/{ a"]}
+{"fn": "characters", "args": ["/{ a"]}
+{"fn": "regexp_source_fix", "args": ["m﻿{ -\tp}v"]}
+{"fn": "regexp_is_safe", "args": ["m﻿{ -\tp}v"]}
+{"fn": "sort_regexp_flags", "args": ["m﻿{ -\tp}v"]}
+{"fn": "characters", "args": ["m﻿{ -\tp}v"]}
+{"fn": "regexp_source_fix", "args": ["﻿"]}
+{"fn": "regexp_is_safe", "args": ["﻿"]}
+{"fn": "sort_regexp_flags", "args": ["﻿"]}
+{"fn": "characters", "args": ["﻿"]}
+{"fn": "regexp_source_fix", "args": ["\u0000\t\r_é| [s(-"]}
+{"fn": "regexp_is_safe", "args": ["\u0000\t\r_é| [s(-"]}
+{"fn": "sort_regexp_flags", "args": ["\u0000\t\r_é| [s(-"]}
+{"fn": "characters", "args": ["\u0000\t\r_é| [s(-"]}
+{"fn": "regexp_source_fix", "args": ["vm {  \t"]}
+{"fn": "regexp_is_safe", "args": ["vm {  \t"]}
+{"fn": "sort_regexp_flags", "args": ["vm {  \t"]}
+{"fn": "characters", "args": ["vm {  \t"]}
+{"fn": "regexp_source_fix", "args": [".|u]"]}
+{"fn": "regexp_is_safe", "args": [".|u]"]}
+{"fn": "sort_regexp_flags", "args": [".|u]"]}
+{"fn": "characters", "args": [".|u]"]}
+{"fn": "regexp_source_fix", "args": ["1\u0000a^"]}
+{"fn": "regexp_is_safe", "args": ["1\u0000a^"]}
+{"fn": "sort_regexp_flags", "args": ["1\u0000a^"]}
+{"fn": "characters", "args": ["1\u0000a^"]}
+{"fn": "regexp_source_fix", "args": ["}u{|/\n"]}
+{"fn": "regexp_is_safe", "args": ["}u{|/\n"]}
+{"fn": "sort_regexp_flags", "args": ["}u{|/\n"]}
+{"fn": "characters", "args": ["}u{|/\n"]}
+{"fn": "regexp_source_fix", "args": ["\u0000﻿\tsuy1|-("]}
+{"fn": "regexp_is_safe", "args": ["\u0000﻿\tsuy1|-("]}
+{"fn": "sort_regexp_flags", "args": ["\u0000﻿\tsuy1|-("]}
+{"fn": "characters", "args": ["\u0000﻿\tsuy1|-("]}
+{"fn": "regexp_source_fix", "args": [" "]}
+{"fn": "regexp_is_safe", "args": [" "]}
+{"fn": "sort_regexp_flags", "args": [" "]}
+{"fn": "characters", "args": [" "]}
+{"fn": "regexp_source_fix", "args": [")\u0000\rm"]}
+{"fn": "regexp_is_safe", "args": [")\u0000\rm"]}
+{"fn": "sort_regexp_flags", "args": [")\u0000\rm"]}
+{"fn": "characters", "args": [")\u0000\rm"]}
+{"fn": "regexp_source_fix", "args": ["\t]dxy\\(y}_"]}
+{"fn": "regexp_is_safe", "args": ["\t]dxy\\(y}_"]}
+{"fn": "sort_regexp_flags", "args": ["\t]dxy\\(y}_"]}
+{"fn": "characters", "args": ["\t]dxy\\(y}_"]}
+{"fn": "regexp_source_fix", "args": ["|"]}
+{"fn": "regexp_is_safe", "args": ["|"]}
+{"fn": "sort_regexp_flags", "args": ["|"]}
+{"fn": "characters", "args": ["|"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["db "]}
+{"fn": "regexp_is_safe", "args": ["db "]}
+{"fn": "sort_regexp_flags", "args": ["db "]}
+{"fn": "characters", "args": ["db "]}
+{"fn": "regexp_source_fix", "args": ["$| }]$"]}
+{"fn": "regexp_is_safe", "args": ["$| }]$"]}
+{"fn": "sort_regexp_flags", "args": ["$| }]$"]}
+{"fn": "characters", "args": ["$| }]$"]}
+{"fn": "regexp_source_fix", "args": ["ib[﻿i/yx"]}
+{"fn": "regexp_is_safe", "args": ["ib[﻿i/yx"]}
+{"fn": "sort_regexp_flags", "args": ["ib[﻿i/yx"]}
+{"fn": "characters", "args": ["ib[﻿i/yx"]}
+{"fn": "regexp_source_fix", "args": ["{ {"]}
+{"fn": "regexp_is_safe", "args": ["{ {"]}
+{"fn": "sort_regexp_flags", "args": ["{ {"]}
+{"fn": "characters", "args": ["{ {"]}
+{"fn": "regexp_source_fix", "args": ["😀😀"]}
+{"fn": "regexp_is_safe", "args": ["😀😀"]}
+{"fn": "sort_regexp_flags", "args": ["😀😀"]}
+{"fn": "characters", "args": ["😀😀"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["-{gd\\{/"]}
+{"fn": "regexp_is_safe", "args": ["-{gd\\{/"]}
+{"fn": "sort_regexp_flags", "args": ["-{gd\\{/"]}
+{"fn": "characters", "args": ["-{gd\\{/"]}
+{"fn": "regexp_source_fix", "args": ["v_\tsb^_\r"]}
+{"fn": "regexp_is_safe", "args": ["v_\tsb^_\r"]}
+{"fn": "sort_regexp_flags", "args": ["v_\tsb^_\r"]}
+{"fn": "characters", "args": ["v_\tsb^_\r"]}
+{"fn": "regexp_source_fix", "args": ["﻿$$$$ )"]}
+{"fn": "regexp_is_safe", "args": ["﻿$$$$ )"]}
+{"fn": "sort_regexp_flags", "args": ["﻿$$$$ )"]}
+{"fn": "characters", "args": ["﻿$$$$ )"]}
+{"fn": "regexp_source_fix", "args": ["$\r}\u0000é]}au1"]}
+{"fn": "regexp_is_safe", "args": ["$\r}\u0000é]}au1"]}
+{"fn": "sort_regexp_flags", "args": ["$\r}\u0000é]}au1"]}
+{"fn": "characters", "args": ["$\r}\u0000é]}au1"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["\\"]}
+{"fn": "regexp_is_safe", "args": ["\\"]}
+{"fn": "sort_regexp_flags", "args": ["\\"]}
+{"fn": "characters", "args": ["\\"]}
+{"fn": "regexp_source_fix", "args": ["{  v_\\\u0000é_"]}
+{"fn": "regexp_is_safe", "args": ["{  v_\\\u0000é_"]}
+{"fn": "sort_regexp_flags", "args": ["{  v_\\\u0000é_"]}
+{"fn": "characters", "args": ["{  v_\\\u0000é_"]}
+{"fn": "regexp_source_fix", "args": ["{pgy1v"]}
+{"fn": "regexp_is_safe", "args": ["{pgy1v"]}
+{"fn": "sort_regexp_flags", "args": ["{pgy1v"]}
+{"fn": "characters", "args": ["{pgy1v"]}
+{"fn": "regexp_source_fix", "args": ["aa|())m"]}
+{"fn": "regexp_is_safe", "args": ["aa|())m"]}
+{"fn": "sort_regexp_flags", "args": ["aa|())m"]}
+{"fn": "characters", "args": ["aa|())m"]}
+{"fn": "regexp_source_fix", "args": ["{"]}
+{"fn": "regexp_is_safe", "args": ["{"]}
+{"fn": "sort_regexp_flags", "args": ["{"]}
+{"fn": "characters", "args": ["{"]}
+{"fn": "regexp_source_fix", "args": ["u"]}
+{"fn": "regexp_is_safe", "args": ["u"]}
+{"fn": "sort_regexp_flags", "args": ["u"]}
+{"fn": "characters", "args": ["u"]}
+{"fn": "regexp_source_fix", "args": ["g)}.\\é.v{ \\"]}
+{"fn": "regexp_is_safe", "args": ["g)}.\\é.v{ \\"]}
+{"fn": "sort_regexp_flags", "args": ["g)}.\\é.v{ \\"]}
+{"fn": "characters", "args": ["g)}.\\é.v{ \\"]}
+{"fn": "regexp_source_fix", "args": [".m g.v}y😀  ^"]}
+{"fn": "regexp_is_safe", "args": [".m g.v}y😀  ^"]}
+{"fn": "sort_regexp_flags", "args": [".m g.v}y😀  ^"]}
+{"fn": "characters", "args": [".m g.v}y😀  ^"]}
+{"fn": "regexp_source_fix", "args": ["p😀_} "]}
+{"fn": "regexp_is_safe", "args": ["p😀_} "]}
+{"fn": "sort_regexp_flags", "args": ["p😀_} "]}
+{"fn": "characters", "args": ["p😀_} "]}
+{"fn": "regexp_source_fix", "args": ["😀}.|y\\"]}
+{"fn": "regexp_is_safe", "args": ["😀}.|y\\"]}
+{"fn": "sort_regexp_flags", "args": ["😀}.|y\\"]}
+{"fn": "characters", "args": ["😀}.|y\\"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["i)g}1y]yv 😀 "]}
+{"fn": "regexp_is_safe", "args": ["i)g}1y]yv 😀 "]}
+{"fn": "sort_regexp_flags", "args": ["i)g}1y]yv 😀 "]}
+{"fn": "characters", "args": ["i)g}1y]yv 😀 "]}
+{"fn": "regexp_source_fix", "args": [")}u"]}
+{"fn": "regexp_is_safe", "args": [")}u"]}
+{"fn": "sort_regexp_flags", "args": [")}u"]}
+{"fn": "characters", "args": [")}u"]}
+{"fn": "regexp_source_fix", "args": [")__"]}
+{"fn": "regexp_is_safe", "args": [")__"]}
+{"fn": "sort_regexp_flags", "args": [")__"]}
+{"fn": "characters", "args": [")__"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["y ax}){"]}
+{"fn": "regexp_is_safe", "args": ["y ax}){"]}
+{"fn": "sort_regexp_flags", "args": ["y ax}){"]}
+{"fn": "characters", "args": ["y ax}){"]}
+{"fn": "regexp_source_fix", "args": ["pu $($"]}
+{"fn": "regexp_is_safe", "args": ["pu $($"]}
+{"fn": "sort_regexp_flags", "args": ["pu $($"]}
+{"fn": "characters", "args": ["pu $($"]}
+{"fn": "regexp_source_fix", "args": [" }}b\\{-({_1"]}
+{"fn": "regexp_is_safe", "args": [" }}b\\{-({_1"]}
+{"fn": "sort_regexp_flags", "args": [" }}b\\{-({_1"]}
+{"fn": "characters", "args": [" }}b\\{-({_1"]}
+{"fn": "regexp_source_fix", "args": ["y{﻿﻿b\\\\"]}
+{"fn": "regexp_is_safe", "args": ["y{﻿﻿b\\\\"]}
+{"fn": "sort_regexp_flags", "args": ["y{﻿﻿b\\\\"]}
+{"fn": "characters", "args": ["y{﻿﻿b\\\\"]}
+{"fn": "regexp_source_fix", "args": [" .b[}é\\géd^ "]}
+{"fn": "regexp_is_safe", "args": [" .b[}é\\géd^ "]}
+{"fn": "sort_regexp_flags", "args": [" .b[}é\\géd^ "]}
+{"fn": "characters", "args": [" .b[}é\\géd^ "]}
+{"fn": "regexp_source_fix", "args": ["-sg /b\ry(-./"]}
+{"fn": "regexp_is_safe", "args": ["-sg /b\ry(-./"]}
+{"fn": "sort_regexp_flags", "args": ["-sg /b\ry(-./"]}
+{"fn": "characters", "args": ["-sg /b\ry(-./"]}
+{"fn": "regexp_source_fix", "args": ["b {.^\\]{"]}
+{"fn": "regexp_is_safe", "args": ["b {.^\\]{"]}
+{"fn": "sort_regexp_flags", "args": ["b {.^\\]{"]}
+{"fn": "characters", "args": ["b {.^\\]{"]}
+{"fn": "regexp_source_fix", "args": ["\\{{{)_a﻿\r"]}
+{"fn": "regexp_is_safe", "args": ["\\{{{)_a﻿\r"]}
+{"fn": "sort_regexp_flags", "args": ["\\{{{)_a﻿\r"]}
+{"fn": "characters", "args": ["\\{{{)_a﻿\r"]}
+{"fn": "regexp_source_fix", "args": ["..﻿) "]}
+{"fn": "regexp_is_safe", "args": ["..﻿) "]}
+{"fn": "sort_regexp_flags", "args": ["..﻿) "]}
+{"fn": "characters", "args": ["..﻿) "]}
+{"fn": "regexp_source_fix", "args": ["\r }i\n ^]"]}
+{"fn": "regexp_is_safe", "args": ["\r }i\n ^]"]}
+{"fn": "sort_regexp_flags", "args": ["\r }i\n ^]"]}
+{"fn": "characters", "args": ["\r }i\n ^]"]}
+{"fn": "regexp_source_fix", "args": ["\\\u0000]s_^1^"]}
+{"fn": "regexp_is_safe", "args": ["\\\u0000]s_^1^"]}
+{"fn": "sort_regexp_flags", "args": ["\\\u0000]s_^1^"]}
+{"fn": "characters", "args": ["\\\u0000]s_^1^"]}
+{"fn": "regexp_source_fix", "args": ["i]^"]}
+{"fn": "regexp_is_safe", "args": ["i]^"]}
+{"fn": "sort_regexp_flags", "args": ["i]^"]}
+{"fn": "characters", "args": ["i]^"]}
+{"fn": "regexp_source_fix", "args": [")^ .g﻿}]"]}
+{"fn": "regexp_is_safe", "args": [")^ .g﻿}]"]}
+{"fn": "sort_regexp_flags", "args": [")^ .g﻿}]"]}
+{"fn": "characters", "args": [")^ .g﻿}]"]}
+{"fn": "regexp_source_fix", "args": ["/a"]}
+{"fn": "regexp_is_safe", "args": ["/a"]}
+{"fn": "sort_regexp_flags", "args": ["/a"]}
+{"fn": "characters", "args": ["/a"]}
+{"fn": "regexp_source_fix", "args": ["]s\u0000 [\u0000"]}
+{"fn": "regexp_is_safe", "args": ["]s\u0000 [\u0000"]}
+{"fn": "sort_regexp_flags", "args": ["]s\u0000 [\u0000"]}
+{"fn": "characters", "args": ["]s\u0000 [\u0000"]}
+{"fn": "regexp_source_fix", "args": ["ma{"]}
+{"fn": "regexp_is_safe", "args": ["ma{"]}
+{"fn": "sort_regexp_flags", "args": ["ma{"]}
+{"fn": "characters", "args": ["ma{"]}
+{"fn": "regexp_source_fix", "args": ["v{gb(😀 $|}😀"]}
+{"fn": "regexp_is_safe", "args": ["v{gb(😀 $|}😀"]}
+{"fn": "sort_regexp_flags", "args": ["v{gb(😀 $|}😀"]}
+{"fn": "characters", "args": ["v{gb(😀 $|}😀"]}
+{"fn": "regexp_source_fix", "args": ["[^"]}
+{"fn": "regexp_is_safe", "args": ["[^"]}
+{"fn": "sort_regexp_flags", "args": ["[^"]}
+{"fn": "characters", "args": ["[^"]}
+{"fn": "regexp_source_fix", "args": ["u/}ys "]}
+{"fn": "regexp_is_safe", "args": ["u/}ys "]}
+{"fn": "sort_regexp_flags", "args": ["u/}ys "]}
+{"fn": "characters", "args": ["u/}ys "]}
+{"fn": "regexp_source_fix", "args": ["v\\u﻿(]\\xu._"]}
+{"fn": "regexp_is_safe", "args": ["v\\u﻿(]\\xu._"]}
+{"fn": "sort_regexp_flags", "args": ["v\\u﻿(]\\xu._"]}
+{"fn": "characters", "args": ["v\\u﻿(]\\xu._"]}
+{"fn": "regexp_source_fix", "args": ["^\u0000a😀"]}
+{"fn": "regexp_is_safe", "args": ["^\u0000a😀"]}
+{"fn": "sort_regexp_flags", "args": ["^\u0000a😀"]}
+{"fn": "characters", "args": ["^\u0000a😀"]}
+{"fn": "regexp_source_fix", "args": [" "]}
+{"fn": "regexp_is_safe", "args": [" "]}
+{"fn": "sort_regexp_flags", "args": [" "]}
+{"fn": "characters", "args": [" "]}
+{"fn": "regexp_source_fix", "args": ["i\n{i"]}
+{"fn": "regexp_is_safe", "args": ["i\n{i"]}
+{"fn": "sort_regexp_flags", "args": ["i\n{i"]}
+{"fn": "characters", "args": ["i\n{i"]}
+{"fn": "regexp_source_fix", "args": ["b[g${ ^\t|s i"]}
+{"fn": "regexp_is_safe", "args": ["b[g${ ^\t|s i"]}
+{"fn": "sort_regexp_flags", "args": ["b[g${ ^\t|s i"]}
+{"fn": "characters", "args": ["b[g${ ^\t|s i"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["{[\u0000i\\p g 1😀\u0000"]}
+{"fn": "regexp_is_safe", "args": ["{[\u0000i\\p g 1😀\u0000"]}
+{"fn": "sort_regexp_flags", "args": ["{[\u0000i\\p g 1😀\u0000"]}
+{"fn": "characters", "args": ["{[\u0000i\\p g 1😀\u0000"]}
+{"fn": "regexp_source_fix", "args": ["a(\\u"]}
+{"fn": "regexp_is_safe", "args": ["a(\\u"]}
+{"fn": "sort_regexp_flags", "args": ["a(\\u"]}
+{"fn": "characters", "args": ["a(\\u"]}
+{"fn": "regexp_source_fix", "args": ["/i_b\n. a"]}
+{"fn": "regexp_is_safe", "args": ["/i_b\n. a"]}
+{"fn": "sort_regexp_flags", "args": ["/i_b\n. a"]}
+{"fn": "characters", "args": ["/i_b\n. a"]}
+{"fn": "regexp_source_fix", "args": ["g\r"]}
+{"fn": "regexp_is_safe", "args": ["g\r"]}
+{"fn": "sort_regexp_flags", "args": ["g\r"]}
+{"fn": "characters", "args": ["g\r"]}
+{"fn": "regexp_source_fix", "args": ["}m"]}
+{"fn": "regexp_is_safe", "args": ["}m"]}
+{"fn": "sort_regexp_flags", "args": ["}m"]}
+{"fn": "characters", "args": ["}m"]}
+{"fn": "regexp_source_fix", "args": ["m.éd]^{iy\\"]}
+{"fn": "regexp_is_safe", "args": ["m.éd]^{iy\\"]}
+{"fn": "sort_regexp_flags", "args": ["m.éd]^{iy\\"]}
+{"fn": "characters", "args": ["m.éd]^{iy\\"]}
+{"fn": "regexp_source_fix", "args": ["\n\\\\^"]}
+{"fn": "regexp_is_safe", "args": ["\n\\\\^"]}
+{"fn": "sort_regexp_flags", "args": ["\n\\\\^"]}
+{"fn": "characters", "args": ["\n\\\\^"]}
+{"fn": "regexp_source_fix", "args": ["}^) ] [|"]}
+{"fn": "regexp_is_safe", "args": ["}^) ] [|"]}
+{"fn": "sort_regexp_flags", "args": ["}^) ] [|"]}
+{"fn": "characters", "args": ["}^) ] [|"]}
+{"fn": "regexp_source_fix", "args": ["$^mé😀u}p"]}
+{"fn": "regexp_is_safe", "args": ["$^mé😀u}p"]}
+{"fn": "sort_regexp_flags", "args": ["$^mé😀u}p"]}
+{"fn": "characters", "args": ["$^mé😀u}p"]}
+{"fn": "regexp_source_fix", "args": ["$y"]}
+{"fn": "regexp_is_safe", "args": ["$y"]}
+{"fn": "sort_regexp_flags", "args": ["$y"]}
+{"fn": "characters", "args": ["$y"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["\\\u0000"]}
+{"fn": "regexp_is_safe", "args": ["\\\u0000"]}
+{"fn": "sort_regexp_flags", "args": ["\\\u0000"]}
+{"fn": "characters", "args": ["\\\u0000"]}
+{"fn": "regexp_source_fix", "args": ["g[}\r x^d1 "]}
+{"fn": "regexp_is_safe", "args": ["g[}\r x^d1 "]}
+{"fn": "sort_regexp_flags", "args": ["g[}\r x^d1 "]}
+{"fn": "characters", "args": ["g[}\r x^d1 "]}
+{"fn": "regexp_source_fix", "args": ["d\n({}i]\\gvu"]}
+{"fn": "regexp_is_safe", "args": ["d\n({}i]\\gvu"]}
+{"fn": "sort_regexp_flags", "args": ["d\n({}i]\\gvu"]}
+{"fn": "characters", "args": ["d\n({}i]\\gvu"]}
+{"fn": "regexp_source_fix", "args": ["s \nméy{\\"]}
+{"fn": "regexp_is_safe", "args": ["s \nméy{\\"]}
+{"fn": "sort_regexp_flags", "args": ["s \nméy{\\"]}
+{"fn": "characters", "args": ["s \nméy{\\"]}
+{"fn": "regexp_source_fix", "args": ["x )i^"]}
+{"fn": "regexp_is_safe", "args": ["x )i^"]}
+{"fn": "sort_regexp_flags", "args": ["x )i^"]}
+{"fn": "characters", "args": ["x )i^"]}
+{"fn": "regexp_source_fix", "args": ["} ^\\ g {$-"]}
+{"fn": "regexp_is_safe", "args": ["} ^\\ g {$-"]}
+{"fn": "sort_regexp_flags", "args": ["} ^\\ g {$-"]}
+{"fn": "characters", "args": ["} ^\\ g {$-"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["\\mmp😀 "]}
+{"fn": "regexp_is_safe", "args": ["\\mmp😀 "]}
+{"fn": "sort_regexp_flags", "args": ["\\mmp😀 "]}
+{"fn": "characters", "args": ["\\mmp😀 "]}
+{"fn": "regexp_source_fix", "args": [".{1xs|{d_"]}
+{"fn": "regexp_is_safe", "args": [".{1xs|{d_"]}
+{"fn": "sort_regexp_flags", "args": [".{1xs|{d_"]}
+{"fn": "characters", "args": [".{1xs|{d_"]}
+{"fn": "regexp_source_fix", "args": ["{\n^p[^b.^\t"]}
+{"fn": "regexp_is_safe", "args": ["{\n^p[^b.^\t"]}
+{"fn": "sort_regexp_flags", "args": ["{\n^p[^b.^\t"]}
+{"fn": "characters", "args": ["{\n^p[^b.^\t"]}
+{"fn": "regexp_source_fix", "args": ["\\-😀 \\\nbpv x]"]}
+{"fn": "regexp_is_safe", "args": ["\\-😀 \\\nbpv x]"]}
+{"fn": "sort_regexp_flags", "args": ["\\-😀 \\\nbpv x]"]}
+{"fn": "characters", "args": ["\\-😀 \\\nbpv x]"]}
+{"fn": "regexp_source_fix", "args": ["\rp\\p  |g"]}
+{"fn": "regexp_is_safe", "args": ["\rp\\p  |g"]}
+{"fn": "sort_regexp_flags", "args": ["\rp\\p  |g"]}
+{"fn": "characters", "args": ["\rp\\p  |g"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["\u0000^  .\u0000)"]}
+{"fn": "regexp_is_safe", "args": ["\u0000^  .\u0000)"]}
+{"fn": "sort_regexp_flags", "args": ["\u0000^  .\u0000)"]}
+{"fn": "characters", "args": ["\u0000^  .\u0000)"]}
+{"fn": "regexp_source_fix", "args": ["\u0000g é"]}
+{"fn": "regexp_is_safe", "args": ["\u0000g é"]}
+{"fn": "sort_regexp_flags", "args": ["\u0000g é"]}
+{"fn": "characters", "args": ["\u0000g é"]}
+{"fn": "regexp_source_fix", "args": ["(|x"]}
+{"fn": "regexp_is_safe", "args": ["(|x"]}
+{"fn": "sort_regexp_flags", "args": ["(|x"]}
+{"fn": "characters", "args": ["(|x"]}
+{"fn": "regexp_source_fix", "args": [")"]}
+{"fn": "regexp_is_safe", "args": [")"]}
+{"fn": "sort_regexp_flags", "args": [")"]}
+{"fn": "characters", "args": [")"]}
+{"fn": "regexp_source_fix", "args": ["d\n_p}\u00001{ug"]}
+{"fn": "regexp_is_safe", "args": ["d\n_p}\u00001{ug"]}
+{"fn": "sort_regexp_flags", "args": ["d\n_p}\u00001{ug"]}
+{"fn": "characters", "args": ["d\n_p}\u00001{ug"]}
+{"fn": "regexp_source_fix", "args": ["m_\tb\\)\r|i "]}
+{"fn": "regexp_is_safe", "args": ["m_\tb\\)\r|i "]}
+{"fn": "sort_regexp_flags", "args": ["m_\tb\\)\r|i "]}
+{"fn": "characters", "args": ["m_\tb\\)\r|i "]}
+{"fn": "regexp_source_fix", "args": ["é|d.d(((a﻿}"]}
+{"fn": "regexp_is_safe", "args": ["é|d.d(((a﻿}"]}
+{"fn": "sort_regexp_flags", "args": ["é|d.d(((a﻿}"]}
+{"fn": "characters", "args": ["é|d.d(((a﻿}"]}
+{"fn": "regexp_source_fix", "args": [" )\\d"]}
+{"fn": "regexp_is_safe", "args": [" )\\d"]}
+{"fn": "sort_regexp_flags", "args": [" )\\d"]}
+{"fn": "characters", "args": [" )\\d"]}
+{"fn": "regexp_source_fix", "args": ["\u0000^]ixéé"]}
+{"fn": "regexp_is_safe", "args": ["\u0000^]ixéé"]}
+{"fn": "sort_regexp_flags", "args": ["\u0000^]ixéé"]}
+{"fn": "characters", "args": ["\u0000^]ixéé"]}
+{"fn": "regexp_source_fix", "args": ["-"]}
+{"fn": "regexp_is_safe", "args": ["-"]}
+{"fn": "sort_regexp_flags", "args": ["-"]}
+{"fn": "characters", "args": ["-"]}
+{"fn": "regexp_source_fix", "args": ["{"]}
+{"fn": "regexp_is_safe", "args": ["{"]}
+{"fn": "sort_regexp_flags", "args": ["{"]}
+{"fn": "characters", "args": ["{"]}
+{"fn": "regexp_source_fix", "args": [".gvb1p^iav😀"]}
+{"fn": "regexp_is_safe", "args": [".gvb1p^iav😀"]}
+{"fn": "sort_regexp_flags", "args": [".gvb1p^iav😀"]}
+{"fn": "characters", "args": [".gvb1p^iav😀"]}
+{"fn": "regexp_source_fix", "args": ["|$\\}\\|]"]}
+{"fn": "regexp_is_safe", "args": ["|$\\}\\|]"]}
+{"fn": "sort_regexp_flags", "args": ["|$\\}\\|]"]}
+{"fn": "characters", "args": ["|$\\}\\|]"]}
+{"fn": "regexp_source_fix", "args": ["m{/yxs"]}
+{"fn": "regexp_is_safe", "args": ["m{/yxs"]}
+{"fn": "sort_regexp_flags", "args": ["m{/yxs"]}
+{"fn": "characters", "args": ["m{/yxs"]}
+{"fn": "regexp_source_fix", "args": ["u"]}
+{"fn": "regexp_is_safe", "args": ["u"]}
+{"fn": "sort_regexp_flags", "args": ["u"]}
+{"fn": "characters", "args": ["u"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["u$a}\\"]}
+{"fn": "regexp_is_safe", "args": ["u$a}\\"]}
+{"fn": "sort_regexp_flags", "args": ["u$a}\\"]}
+{"fn": "characters", "args": ["u$a}\\"]}
+{"fn": "regexp_source_fix", "args": ["dgv\u0000$x-\u0000v[i"]}
+{"fn": "regexp_is_safe", "args": ["dgv\u0000$x-\u0000v[i"]}
+{"fn": "sort_regexp_flags", "args": ["dgv\u0000$x-\u0000v[i"]}
+{"fn": "characters", "args": ["dgv\u0000$x-\u0000v[i"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": [" \rdp"]}
+{"fn": "regexp_is_safe", "args": [" \rdp"]}
+{"fn": "sort_regexp_flags", "args": [" \rdp"]}
+{"fn": "characters", "args": [" \rdp"]}
+{"fn": "regexp_source_fix", "args": [" i"]}
+{"fn": "regexp_is_safe", "args": [" i"]}
+{"fn": "sort_regexp_flags", "args": [" i"]}
+{"fn": "characters", "args": [" i"]}
+{"fn": "regexp_source_fix", "args": ["^s}v[\\"]}
+{"fn": "regexp_is_safe", "args": ["^s}v[\\"]}
+{"fn": "sort_regexp_flags", "args": ["^s}v[\\"]}
+{"fn": "characters", "args": ["^s}v[\\"]}
+{"fn": "regexp_source_fix", "args": ["p$﻿﻿é \r/]_bd"]}
+{"fn": "regexp_is_safe", "args": ["p$﻿﻿é \r/]_bd"]}
+{"fn": "sort_regexp_flags", "args": ["p$﻿﻿é \r/]_bd"]}
+{"fn": "characters", "args": ["p$﻿﻿é \r/]_bd"]}
+{"fn": "regexp_source_fix", "args": ["\r﻿b})/u"]}
+{"fn": "regexp_is_safe", "args": ["\r﻿b})/u"]}
+{"fn": "sort_regexp_flags", "args": ["\r﻿b})/u"]}
+{"fn": "characters", "args": ["\r﻿b})/u"]}
+{"fn": "regexp_source_fix", "args": ["mgg$"]}
+{"fn": "regexp_is_safe", "args": ["mgg$"]}
+{"fn": "sort_regexp_flags", "args": ["mgg$"]}
+{"fn": "characters", "args": ["mgg$"]}
+{"fn": "regexp_source_fix", "args": [" m)﻿$a}}\u0000é"]}
+{"fn": "regexp_is_safe", "args": [" m)﻿$a}}\u0000é"]}
+{"fn": "sort_regexp_flags", "args": [" m)﻿$a}}\u0000é"]}
+{"fn": "characters", "args": [" m)﻿$a}}\u0000é"]}
+{"fn": "regexp_source_fix", "args": ["|﻿😀]u][b"]}
+{"fn": "regexp_is_safe", "args": ["|﻿😀]u][b"]}
+{"fn": "sort_regexp_flags", "args": ["|﻿😀]u][b"]}
+{"fn": "characters", "args": ["|﻿😀]u][b"]}
+{"fn": "regexp_source_fix", "args": ["}  {u﻿ s"]}
+{"fn": "regexp_is_safe", "args": ["}  {u﻿ s"]}
+{"fn": "sort_regexp_flags", "args": ["}  {u﻿ s"]}
+{"fn": "characters", "args": ["}  {u﻿ s"]}
+{"fn": "regexp_source_fix", "args": ["vg\t"]}
+{"fn": "regexp_is_safe", "args": ["vg\t"]}
+{"fn": "sort_regexp_flags", "args": ["vg\t"]}
+{"fn": "characters", "args": ["vg\t"]}
+{"fn": "regexp_source_fix", "args": ["\\/x"]}
+{"fn": "regexp_is_safe", "args": ["\\/x"]}
+{"fn": "sort_regexp_flags", "args": ["\\/x"]}
+{"fn": "characters", "args": ["\\/x"]}
+{"fn": "regexp_source_fix", "args": [".éxiu\r"]}
+{"fn": "regexp_is_safe", "args": [".éxiu\r"]}
+{"fn": "sort_regexp_flags", "args": [".éxiu\r"]}
+{"fn": "characters", "args": [".éxiu\r"]}
+{"fn": "regexp_source_fix", "args": ["i\tvb^.p"]}
+{"fn": "regexp_is_safe", "args": ["i\tvb^.p"]}
+{"fn": "sort_regexp_flags", "args": ["i\tvb^.p"]}
+{"fn": "characters", "args": ["i\tvb^.p"]}
+{"fn": "regexp_source_fix", "args": ["é i x$][m\\b\n"]}
+{"fn": "regexp_is_safe", "args": ["é i x$][m\\b\n"]}
+{"fn": "sort_regexp_flags", "args": ["é i x$][m\\b\n"]}
+{"fn": "characters", "args": ["é i x$][m\\b\n"]}
+{"fn": "regexp_source_fix", "args": [")-|\\\u0000$"]}
+{"fn": "regexp_is_safe", "args": [")-|\\\u0000$"]}
+{"fn": "sort_regexp_flags", "args": [")-|\\\u0000$"]}
+{"fn": "characters", "args": [")-|\\\u0000$"]}
+{"fn": "regexp_source_fix", "args": ["(]  😀{{."]}
+{"fn": "regexp_is_safe", "args": ["(]  😀{{."]}
+{"fn": "sort_regexp_flags", "args": ["(]  😀{{."]}
+{"fn": "characters", "args": ["(]  😀{{."]}
+{"fn": "regexp_source_fix", "args": [" ( ﻿\n\\b😀\t\n"]}
+{"fn": "regexp_is_safe", "args": [" ( ﻿\n\\b😀\t\n"]}
+{"fn": "sort_regexp_flags", "args": [" ( ﻿\n\\b😀\t\n"]}
+{"fn": "characters", "args": [" ( ﻿\n\\b😀\t\n"]}
+{"fn": "regexp_source_fix", "args": ["mbpg.p[a \u0000"]}
+{"fn": "regexp_is_safe", "args": ["mbpg.p[a \u0000"]}
+{"fn": "sort_regexp_flags", "args": ["mbpg.p[a \u0000"]}
+{"fn": "characters", "args": ["mbpg.p[a \u0000"]}
+{"fn": "regexp_source_fix", "args": [".-}x"]}
+{"fn": "regexp_is_safe", "args": [".-}x"]}
+{"fn": "sort_regexp_flags", "args": [".-}x"]}
+{"fn": "characters", "args": [".-}x"]}
+{"fn": "regexp_source_fix", "args": ["😀1\\\\"]}
+{"fn": "regexp_is_safe", "args": ["😀1\\\\"]}
+{"fn": "sort_regexp_flags", "args": ["😀1\\\\"]}
+{"fn": "characters", "args": ["😀1\\\\"]}
+{"fn": "regexp_source_fix", "args": ["m(is ). "]}
+{"fn": "regexp_is_safe", "args": ["m(is ). "]}
+{"fn": "sort_regexp_flags", "args": ["m(is ). "]}
+{"fn": "characters", "args": ["m(is ). "]}
+{"fn": "regexp_source_fix", "args": [" \\/m\r\\}|"]}
+{"fn": "regexp_is_safe", "args": [" \\/m\r\\}|"]}
+{"fn": "sort_regexp_flags", "args": [" \\/m\r\\}|"]}
+{"fn": "characters", "args": [" \\/m\r\\}|"]}
+{"fn": "regexp_source_fix", "args": ["/ g😀[v😀|\nu"]}
+{"fn": "regexp_is_safe", "args": ["/ g😀[v😀|\nu"]}
+{"fn": "sort_regexp_flags", "args": ["/ g😀[v😀|\nu"]}
+{"fn": "characters", "args": ["/ g😀[v😀|\nu"]}
+{"fn": "regexp_source_fix", "args": ["/v$}\\d^\u0000é|}"]}
+{"fn": "regexp_is_safe", "args": ["/v$}\\d^\u0000é|}"]}
+{"fn": "sort_regexp_flags", "args": ["/v$}\\d^\u0000é|}"]}
+{"fn": "characters", "args": ["/v$}\\d^\u0000é|}"]}
+{"fn": "regexp_source_fix", "args": ["}😀(😀"]}
+{"fn": "regexp_is_safe", "args": ["}😀(😀"]}
+{"fn": "sort_regexp_flags", "args": ["}😀(😀"]}
+{"fn": "characters", "args": ["}😀(😀"]}
+{"fn": "regexp_source_fix", "args": ["d _|"]}
+{"fn": "regexp_is_safe", "args": ["d _|"]}
+{"fn": "sort_regexp_flags", "args": ["d _|"]}
+{"fn": "characters", "args": ["d _|"]}
+{"fn": "regexp_source_fix", "args": ["{😀|/\r1{$\r"]}
+{"fn": "regexp_is_safe", "args": ["{😀|/\r1{$\r"]}
+{"fn": "sort_regexp_flags", "args": ["{😀|/\r1{$\r"]}
+{"fn": "characters", "args": ["{😀|/\r1{$\r"]}
+{"fn": "regexp_source_fix", "args": ["\\1{"]}
+{"fn": "regexp_is_safe", "args": ["\\1{"]}
+{"fn": "sort_regexp_flags", "args": ["\\1{"]}
+{"fn": "characters", "args": ["\\1{"]}
+{"fn": "regexp_source_fix", "args": ["\r\r{$]s"]}
+{"fn": "regexp_is_safe", "args": ["\r\r{$]s"]}
+{"fn": "sort_regexp_flags", "args": ["\r\r{$]s"]}
+{"fn": "characters", "args": ["\r\r{$]s"]}
+{"fn": "regexp_source_fix", "args": ["a }u}{.(\nmx"]}
+{"fn": "regexp_is_safe", "args": ["a }u}{.(\nmx"]}
+{"fn": "sort_regexp_flags", "args": ["a }u}{.(\nmx"]}
+{"fn": "characters", "args": ["a }u}{.(\nmx"]}
+{"fn": "regexp_source_fix", "args": ["u]} \\"]}
+{"fn": "regexp_is_safe", "args": ["u]} \\"]}
+{"fn": "sort_regexp_flags", "args": ["u]} \\"]}
+{"fn": "characters", "args": ["u]} \\"]}
+{"fn": "regexp_source_fix", "args": ["i"]}
+{"fn": "regexp_is_safe", "args": ["i"]}
+{"fn": "sort_regexp_flags", "args": ["i"]}
+{"fn": "characters", "args": ["i"]}
+{"fn": "regexp_source_fix", "args": ["y"]}
+{"fn": "regexp_is_safe", "args": ["y"]}
+{"fn": "sort_regexp_flags", "args": ["y"]}
+{"fn": "characters", "args": ["y"]}
+{"fn": "regexp_source_fix", "args": ["a﻿éxym"]}
+{"fn": "regexp_is_safe", "args": ["a﻿éxym"]}
+{"fn": "sort_regexp_flags", "args": ["a﻿éxym"]}
+{"fn": "characters", "args": ["a﻿éxym"]}
+{"fn": "regexp_source_fix", "args": ["[ \r)}v ]}sv)"]}
+{"fn": "regexp_is_safe", "args": ["[ \r)}v ]}sv)"]}
+{"fn": "sort_regexp_flags", "args": ["[ \r)}v ]}sv)"]}
+{"fn": "characters", "args": ["[ \r)}v ]}sv)"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["/ p$\nx\n(\u0000\r"]}
+{"fn": "regexp_is_safe", "args": ["/ p$\nx\n(\u0000\r"]}
+{"fn": "sort_regexp_flags", "args": ["/ p$\nx\n(\u0000\r"]}
+{"fn": "characters", "args": ["/ p$\nx\n(\u0000\r"]}
+{"fn": "regexp_source_fix", "args": ["}\u00001u"]}
+{"fn": "regexp_is_safe", "args": ["}\u00001u"]}
+{"fn": "sort_regexp_flags", "args": ["}\u00001u"]}
+{"fn": "characters", "args": ["}\u00001u"]}
+{"fn": "regexp_source_fix", "args": ["iu_\ng"]}
+{"fn": "regexp_is_safe", "args": ["iu_\ng"]}
+{"fn": "sort_regexp_flags", "args": ["iu_\ng"]}
+{"fn": "characters", "args": ["iu_\ng"]}
+{"fn": "regexp_source_fix", "args": ["sim\\1p\u0000\\😀 )"]}
+{"fn": "regexp_is_safe", "args": ["sim\\1p\u0000\\😀 )"]}
+{"fn": "sort_regexp_flags", "args": ["sim\\1p\u0000\\😀 )"]}
+{"fn": "characters", "args": ["sim\\1p\u0000\\😀 )"]}
+{"fn": "regexp_source_fix", "args": ["(xg[|b|{\\m{"]}
+{"fn": "regexp_is_safe", "args": ["(xg[|b|{\\m{"]}
+{"fn": "sort_regexp_flags", "args": ["(xg[|b|{\\m{"]}
+{"fn": "characters", "args": ["(xg[|b|{\\m{"]}
+{"fn": "regexp_source_fix", "args": [" ss(v1 ^}"]}
+{"fn": "regexp_is_safe", "args": [" ss(v1 ^}"]}
+{"fn": "sort_regexp_flags", "args": [" ss(v1 ^}"]}
+{"fn": "characters", "args": [" ss(v1 ^}"]}
+{"fn": "regexp_source_fix", "args": ["} /\u0000\n)"]}
+{"fn": "regexp_is_safe", "args": ["} /\u0000\n)"]}
+{"fn": "sort_regexp_flags", "args": ["} /\u0000\n)"]}
+{"fn": "characters", "args": ["} /\u0000\n)"]}
+{"fn": "regexp_source_fix", "args": [" s}[ \u0000g_"]}
+{"fn": "regexp_is_safe", "args": [" s}[ \u0000g_"]}
+{"fn": "sort_regexp_flags", "args": [" s}[ \u0000g_"]}
+{"fn": "characters", "args": [" s}[ \u0000g_"]}
+{"fn": "regexp_source_fix", "args": ["é"]}
+{"fn": "regexp_is_safe", "args": ["é"]}
+{"fn": "sort_regexp_flags", "args": ["é"]}
+{"fn": "characters", "args": ["é"]}
+{"fn": "regexp_source_fix", "args": ["/"]}
+{"fn": "regexp_is_safe", "args": ["/"]}
+{"fn": "sort_regexp_flags", "args": ["/"]}
+{"fn": "characters", "args": ["/"]}
+{"fn": "regexp_source_fix", "args": ["]{😀b/(_"]}
+{"fn": "regexp_is_safe", "args": ["]{😀b/(_"]}
+{"fn": "sort_regexp_flags", "args": ["]{😀b/(_"]}
+{"fn": "characters", "args": ["]{😀b/(_"]}
+{"fn": "regexp_source_fix", "args": ["  addi\tivg"]}
+{"fn": "regexp_is_safe", "args": ["  addi\tivg"]}
+{"fn": "sort_regexp_flags", "args": ["  addi\tivg"]}
+{"fn": "characters", "args": ["  addi\tivg"]}
+{"fn": "regexp_source_fix", "args": ["g}] {  {d-}"]}
+{"fn": "regexp_is_safe", "args": ["g}] {  {d-}"]}
+{"fn": "sort_regexp_flags", "args": ["g}] {  {d-}"]}
+{"fn": "characters", "args": ["g}] {  {d-}"]}
+{"fn": "regexp_source_fix", "args": ["\u0000$g ^"]}
+{"fn": "regexp_is_safe", "args": ["\u0000$g ^"]}
+{"fn": "sort_regexp_flags", "args": ["\u0000$g ^"]}
+{"fn": "characters", "args": ["\u0000$g ^"]}
+{"fn": "regexp_source_fix", "args": ["😀 (\n \\)😀"]}
+{"fn": "regexp_is_safe", "args": ["😀 (\n \\)😀"]}
+{"fn": "sort_regexp_flags", "args": ["😀 (\n \\)😀"]}
+{"fn": "characters", "args": ["😀 (\n \\)😀"]}
+{"fn": "regexp_source_fix", "args": ["v\nd😀a\r}"]}
+{"fn": "regexp_is_safe", "args": ["v\nd😀a\r}"]}
+{"fn": "sort_regexp_flags", "args": ["v\nd😀a\r}"]}
+{"fn": "characters", "args": ["v\nd😀a\r}"]}
+{"fn": "regexp_source_fix", "args": ["-}\u0000v^{]1g"]}
+{"fn": "regexp_is_safe", "args": ["-}\u0000v^{]1g"]}
+{"fn": "sort_regexp_flags", "args": ["-}\u0000v^{]1g"]}
+{"fn": "characters", "args": ["-}\u0000v^{]1g"]}
+{"fn": "regexp_source_fix", "args": ["\\ p1_yé\nvu{\n"]}
+{"fn": "regexp_is_safe", "args": ["\\ p1_yé\nvu{\n"]}
+{"fn": "sort_regexp_flags", "args": ["\\ p1_yé\nvu{\n"]}
+{"fn": "characters", "args": ["\\ p1_yé\nvu{\n"]}
+{"fn": "regexp_source_fix", "args": ["g\n1"]}
+{"fn": "regexp_is_safe", "args": ["g\n1"]}
+{"fn": "sort_regexp_flags", "args": ["g\n1"]}
+{"fn": "characters", "args": ["g\n1"]}
+{"fn": "regexp_source_fix", "args": ["é\\s/v{_m\u0000é\n"]}
+{"fn": "regexp_is_safe", "args": ["é\\s/v{_m\u0000é\n"]}
+{"fn": "sort_regexp_flags", "args": ["é\\s/v{_m\u0000é\n"]}
+{"fn": "characters", "args": ["é\\s/v{_m\u0000é\n"]}
+{"fn": "regexp_source_fix", "args": ["|﻿)\u0000/ $﻿{p  "]}
+{"fn": "regexp_is_safe", "args": ["|﻿)\u0000/ $﻿{p  "]}
+{"fn": "sort_regexp_flags", "args": ["|﻿)\u0000/ $﻿{p  "]}
+{"fn": "characters", "args": ["|﻿)\u0000/ $﻿{p  "]}
+{"fn": "regexp_source_fix", "args": ["}$i/dm/\rm\t"]}
+{"fn": "regexp_is_safe", "args": ["}$i/dm/\rm\t"]}
+{"fn": "sort_regexp_flags", "args": ["}$i/dm/\rm\t"]}
+{"fn": "characters", "args": ["}$i/dm/\rm\t"]}
+{"fn": "regexp_source_fix", "args": ["//\\v}"]}
+{"fn": "regexp_is_safe", "args": ["//\\v}"]}
+{"fn": "sort_regexp_flags", "args": ["//\\v}"]}
+{"fn": "characters", "args": ["//\\v}"]}
+{"fn": "regexp_source_fix", "args": ["$é\\[}["]}
+{"fn": "regexp_is_safe", "args": ["$é\\[}["]}
+{"fn": "sort_regexp_flags", "args": ["$é\\[}["]}
+{"fn": "characters", "args": ["$é\\[}["]}
+{"fn": "regexp_source_fix", "args": [" "]}
+{"fn": "regexp_is_safe", "args": [" "]}
+{"fn": "sort_regexp_flags", "args": [" "]}
+{"fn": "characters", "args": [" "]}
+{"fn": "regexp_source_fix", "args": ["\tv(}b\\"]}
+{"fn": "regexp_is_safe", "args": ["\tv(}b\\"]}
+{"fn": "sort_regexp_flags", "args": ["\tv(}b\\"]}
+{"fn": "characters", "args": ["\tv(}b\\"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["{$ \t_v^}"]}
+{"fn": "regexp_is_safe", "args": ["{$ \t_v^}"]}
+{"fn": "sort_regexp_flags", "args": ["{$ \t_v^}"]}
+{"fn": "characters", "args": ["{$ \t_v^}"]}
+{"fn": "regexp_source_fix", "args": ["yd"]}
+{"fn": "regexp_is_safe", "args": ["yd"]}
+{"fn": "sort_regexp_flags", "args": ["yd"]}
+{"fn": "characters", "args": ["yd"]}
+{"fn": "regexp_source_fix", "args": [".}"]}
+{"fn": "regexp_is_safe", "args": [".}"]}
+{"fn": "sort_regexp_flags", "args": [".}"]}
+{"fn": "characters", "args": [".}"]}
+{"fn": "regexp_source_fix", "args": [" "]}
+{"fn": "regexp_is_safe", "args": [" "]}
+{"fn": "sort_regexp_flags", "args": [" "]}
+{"fn": "characters", "args": [" "]}
+{"fn": "regexp_source_fix", "args": ["|}mb\n)"]}
+{"fn": "regexp_is_safe", "args": ["|}mb\n)"]}
+{"fn": "sort_regexp_flags", "args": ["|}mb\n)"]}
+{"fn": "characters", "args": ["|}mb\n)"]}
+{"fn": "regexp_source_fix", "args": ["\r1px "]}
+{"fn": "regexp_is_safe", "args": ["\r1px "]}
+{"fn": "sort_regexp_flags", "args": ["\r1px "]}
+{"fn": "characters", "args": ["\r1px "]}
+{"fn": "regexp_source_fix", "args": ["_}p😀_$_}){\t"]}
+{"fn": "regexp_is_safe", "args": ["_}p😀_$_}){\t"]}
+{"fn": "sort_regexp_flags", "args": ["_}p😀_$_}){\t"]}
+{"fn": "characters", "args": ["_}p😀_$_}){\t"]}
+{"fn": "regexp_source_fix", "args": ["\n$."]}
+{"fn": "regexp_is_safe", "args": ["\n$."]}
+{"fn": "sort_regexp_flags", "args": ["\n$."]}
+{"fn": "characters", "args": ["\n$."]}
+{"fn": "regexp_source_fix", "args": ["xy"]}
+{"fn": "regexp_is_safe", "args": ["xy"]}
+{"fn": "sort_regexp_flags", "args": ["xy"]}
+{"fn": "characters", "args": ["xy"]}
+{"fn": "regexp_source_fix", "args": ["{"]}
+{"fn": "regexp_is_safe", "args": ["{"]}
+{"fn": "sort_regexp_flags", "args": ["{"]}
+{"fn": "characters", "args": ["{"]}
+{"fn": "regexp_source_fix", "args": ["}\n﻿"]}
+{"fn": "regexp_is_safe", "args": ["}\n﻿"]}
+{"fn": "sort_regexp_flags", "args": ["}\n﻿"]}
+{"fn": "characters", "args": ["}\n﻿"]}
+{"fn": "regexp_source_fix", "args": ["\nsax1(﻿pm/m-"]}
+{"fn": "regexp_is_safe", "args": ["\nsax1(﻿pm/m-"]}
+{"fn": "sort_regexp_flags", "args": ["\nsax1(﻿pm/m-"]}
+{"fn": "characters", "args": ["\nsax1(﻿pm/m-"]}
+{"fn": "regexp_source_fix", "args": ["[xv"]}
+{"fn": "regexp_is_safe", "args": ["[xv"]}
+{"fn": "sort_regexp_flags", "args": ["[xv"]}
+{"fn": "characters", "args": ["[xv"]}
+{"fn": "regexp_source_fix", "args": ["^]{\\\\_|"]}
+{"fn": "regexp_is_safe", "args": ["^]{\\\\_|"]}
+{"fn": "sort_regexp_flags", "args": ["^]{\\\\_|"]}
+{"fn": "characters", "args": ["^]{\\\\_|"]}
+{"fn": "regexp_source_fix", "args": [" ]_({)$"]}
+{"fn": "regexp_is_safe", "args": [" ]_({)$"]}
+{"fn": "sort_regexp_flags", "args": [" ]_({)$"]}
+{"fn": "characters", "args": [" ]_({)$"]}
+{"fn": "regexp_source_fix", "args": ["\u0000"]}
+{"fn": "regexp_is_safe", "args": ["\u0000"]}
+{"fn": "sort_regexp_flags", "args": ["\u0000"]}
+{"fn": "characters", "args": ["\u0000"]}
+{"fn": "regexp_source_fix", "args": ["y["]}
+{"fn": "regexp_is_safe", "args": ["y["]}
+{"fn": "sort_regexp_flags", "args": ["y["]}
+{"fn": "characters", "args": ["y["]}
+{"fn": "regexp_source_fix", "args": [" ]^^\n"]}
+{"fn": "regexp_is_safe", "args": [" ]^^\n"]}
+{"fn": "sort_regexp_flags", "args": [" ]^^\n"]}
+{"fn": "characters", "args": [" ]^^\n"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["b s^ \r^xb\\"]}
+{"fn": "regexp_is_safe", "args": ["b s^ \r^xb\\"]}
+{"fn": "sort_regexp_flags", "args": ["b s^ \r^xb\\"]}
+{"fn": "characters", "args": ["b s^ \r^xb\\"]}
+{"fn": "regexp_source_fix", "args": ["_"]}
+{"fn": "regexp_is_safe", "args": ["_"]}
+{"fn": "sort_regexp_flags", "args": ["_"]}
+{"fn": "characters", "args": ["_"]}
+{"fn": "regexp_source_fix", "args": ["a}b|d}😀\u0000y_g"]}
+{"fn": "regexp_is_safe", "args": ["a}b|d}😀\u0000y_g"]}
+{"fn": "sort_regexp_flags", "args": ["a}b|d}😀\u0000y_g"]}
+{"fn": "characters", "args": ["a}b|d}😀\u0000y_g"]}
+{"fn": "regexp_source_fix", "args": ["s_"]}
+{"fn": "regexp_is_safe", "args": ["s_"]}
+{"fn": "sort_regexp_flags", "args": ["s_"]}
+{"fn": "characters", "args": ["s_"]}
+{"fn": "regexp_source_fix", "args": ["({g^"]}
+{"fn": "regexp_is_safe", "args": ["({g^"]}
+{"fn": "sort_regexp_flags", "args": ["({g^"]}
+{"fn": "characters", "args": ["({g^"]}
+{"fn": "regexp_source_fix", "args": ["é-g_^ s"]}
+{"fn": "regexp_is_safe", "args": ["é-g_^ s"]}
+{"fn": "sort_regexp_flags", "args": ["é-g_^ s"]}
+{"fn": "characters", "args": ["é-g_^ s"]}
+{"fn": "regexp_source_fix", "args": ["\n}{$}"]}
+{"fn": "regexp_is_safe", "args": ["\n}{$}"]}
+{"fn": "sort_regexp_flags", "args": ["\n}{$}"]}
+{"fn": "characters", "args": ["\n}{$}"]}
+{"fn": "regexp_source_fix", "args": ["isx}ga.\rpv"]}
+{"fn": "regexp_is_safe", "args": ["isx}ga.\rpv"]}
+{"fn": "sort_regexp_flags", "args": ["isx}ga.\rpv"]}
+{"fn": "characters", "args": ["isx}ga.\rpv"]}
+{"fn": "regexp_source_fix", "args": ["﻿.- g p"]}
+{"fn": "regexp_is_safe", "args": ["﻿.- g p"]}
+{"fn": "sort_regexp_flags", "args": ["﻿.- g p"]}
+{"fn": "characters", "args": ["﻿.- g p"]}
+{"fn": "regexp_source_fix", "args": ["vgxv\t{"]}
+{"fn": "regexp_is_safe", "args": ["vgxv\t{"]}
+{"fn": "sort_regexp_flags", "args": ["vgxv\t{"]}
+{"fn": "characters", "args": ["vgxv\t{"]}
+{"fn": "regexp_source_fix", "args": ["u ]😀{"]}
+{"fn": "regexp_is_safe", "args": ["u ]😀{"]}
+{"fn": "sort_regexp_flags", "args": ["u ]😀{"]}
+{"fn": "characters", "args": ["u ]😀{"]}
+{"fn": "regexp_source_fix", "args": ["\rd.gmp-s\\"]}
+{"fn": "regexp_is_safe", "args": ["\rd.gmp-s\\"]}
+{"fn": "sort_regexp_flags", "args": ["\rd.gmp-s\\"]}
+{"fn": "characters", "args": ["\rd.gmp-s\\"]}
+{"fn": "regexp_source_fix", "args": ["\n😀{d_p[/^v\r"]}
+{"fn": "regexp_is_safe", "args": ["\n😀{d_p[/^v\r"]}
+{"fn": "sort_regexp_flags", "args": ["\n😀{d_p[/^v\r"]}
+{"fn": "characters", "args": ["\n😀{d_p[/^v\r"]}
+{"fn": "regexp_source_fix", "args": ["|😀"]}
+{"fn": "regexp_is_safe", "args": ["|😀"]}
+{"fn": "sort_regexp_flags", "args": ["|😀"]}
+{"fn": "characters", "args": ["|😀"]}
+{"fn": "regexp_source_fix", "args": ["\n\\\r\\\tym ."]}
+{"fn": "regexp_is_safe", "args": ["\n\\\r\\\tym ."]}
+{"fn": "sort_regexp_flags", "args": ["\n\\\r\\\tym ."]}
+{"fn": "characters", "args": ["\n\\\r\\\tym ."]}
+{"fn": "regexp_source_fix", "args": [" 😀/-m"]}
+{"fn": "regexp_is_safe", "args": [" 😀/-m"]}
+{"fn": "sort_regexp_flags", "args": [" 😀/-m"]}
+{"fn": "characters", "args": [" 😀/-m"]}
+{"fn": "regexp_source_fix", "args": ["bév_)}b\\ "]}
+{"fn": "regexp_is_safe", "args": ["bév_)}b\\ "]}
+{"fn": "sort_regexp_flags", "args": ["bév_)}b\\ "]}
+{"fn": "characters", "args": ["bév_)}b\\ "]}
+{"fn": "regexp_source_fix", "args": ["{] \u0000p{i$g\\\r"]}
+{"fn": "regexp_is_safe", "args": ["{] \u0000p{i$g\\\r"]}
+{"fn": "sort_regexp_flags", "args": ["{] \u0000p{i$g\\\r"]}
+{"fn": "characters", "args": ["{] \u0000p{i$g\\\r"]}
+{"fn": "regexp_source_fix", "args": ["﻿y1-]1.| }"]}
+{"fn": "regexp_is_safe", "args": ["﻿y1-]1.| }"]}
+{"fn": "sort_regexp_flags", "args": ["﻿y1-]1.| }"]}
+{"fn": "characters", "args": ["﻿y1-]1.| }"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["\\${ }\r \\"]}
+{"fn": "regexp_is_safe", "args": ["\\${ }\r \\"]}
+{"fn": "sort_regexp_flags", "args": ["\\${ }\r \\"]}
+{"fn": "characters", "args": ["\\${ }\r \\"]}
+{"fn": "regexp_source_fix", "args": ["﻿}{/}.1^/"]}
+{"fn": "regexp_is_safe", "args": ["﻿}{/}.1^/"]}
+{"fn": "sort_regexp_flags", "args": ["﻿}{/}.1^/"]}
+{"fn": "characters", "args": ["﻿}{/}.1^/"]}
+{"fn": "regexp_source_fix", "args": ["{^m\u0000mp\r) "]}
+{"fn": "regexp_is_safe", "args": ["{^m\u0000mp\r) "]}
+{"fn": "sort_regexp_flags", "args": ["{^m\u0000mp\r) "]}
+{"fn": "characters", "args": ["{^m\u0000mp\r) "]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["[( ]{😀"]}
+{"fn": "regexp_is_safe", "args": ["[( ]{😀"]}
+{"fn": "sort_regexp_flags", "args": ["[( ]{😀"]}
+{"fn": "characters", "args": ["[( ]{😀"]}
+{"fn": "regexp_source_fix", "args": ["g"]}
+{"fn": "regexp_is_safe", "args": ["g"]}
+{"fn": "sort_regexp_flags", "args": ["g"]}
+{"fn": "characters", "args": ["g"]}
+{"fn": "regexp_source_fix", "args": ["\nau"]}
+{"fn": "regexp_is_safe", "args": ["\nau"]}
+{"fn": "sort_regexp_flags", "args": ["\nau"]}
+{"fn": "characters", "args": ["\nau"]}
+{"fn": "regexp_source_fix", "args": ["g\rip﻿[.gdé "]}
+{"fn": "regexp_is_safe", "args": ["g\rip﻿[.gdé "]}
+{"fn": "sort_regexp_flags", "args": ["g\rip﻿[.gdé "]}
+{"fn": "characters", "args": ["g\rip﻿[.gdé "]}
+{"fn": "regexp_source_fix", "args": ["\\}g }}s}"]}
+{"fn": "regexp_is_safe", "args": ["\\}g }}s}"]}
+{"fn": "sort_regexp_flags", "args": ["\\}g }}s}"]}
+{"fn": "characters", "args": ["\\}g }}s}"]}
+{"fn": "regexp_source_fix", "args": ["u1 xp "]}
+{"fn": "regexp_is_safe", "args": ["u1 xp "]}
+{"fn": "sort_regexp_flags", "args": ["u1 xp "]}
+{"fn": "characters", "args": ["u1 xp "]}
+{"fn": "regexp_source_fix", "args": [").\\\\[😀\t"]}
+{"fn": "regexp_is_safe", "args": [").\\\\[😀\t"]}
+{"fn": "sort_regexp_flags", "args": [").\\\\[😀\t"]}
+{"fn": "characters", "args": [").\\\\[😀\t"]}
+{"fn": "regexp_source_fix", "args": ["é$_-"]}
+{"fn": "regexp_is_safe", "args": ["é$_-"]}
+{"fn": "sort_regexp_flags", "args": ["é$_-"]}
+{"fn": "characters", "args": ["é$_-"]}
+{"fn": "regexp_source_fix", "args": ["\t"]}
+{"fn": "regexp_is_safe", "args": ["\t"]}
+{"fn": "sort_regexp_flags", "args": ["\t"]}
+{"fn": "characters", "args": ["\t"]}
+{"fn": "regexp_source_fix", "args": ["{\n"]}
+{"fn": "regexp_is_safe", "args": ["{\n"]}
+{"fn": "sort_regexp_flags", "args": ["{\n"]}
+{"fn": "characters", "args": ["{\n"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": [" "]}
+{"fn": "regexp_is_safe", "args": [" "]}
+{"fn": "sort_regexp_flags", "args": [" "]}
+{"fn": "characters", "args": [" "]}
+{"fn": "regexp_source_fix", "args": ["}y{\\\\\nbp\n"]}
+{"fn": "regexp_is_safe", "args": ["}y{\\\\\nbp\n"]}
+{"fn": "sort_regexp_flags", "args": ["}y{\\\\\nbp\n"]}
+{"fn": "characters", "args": ["}y{\\\\\nbp\n"]}
+{"fn": "regexp_source_fix", "args": ["\u0000\n\u0000-v} \u0000x  "]}
+{"fn": "regexp_is_safe", "args": ["\u0000\n\u0000-v} \u0000x  "]}
+{"fn": "sort_regexp_flags", "args": ["\u0000\n\u0000-v} \u0000x  "]}
+{"fn": "characters", "args": ["\u0000\n\u0000-v} \u0000x  "]}
+{"fn": "regexp_source_fix", "args": ["éa\n"]}
+{"fn": "regexp_is_safe", "args": ["éa\n"]}
+{"fn": "sort_regexp_flags", "args": ["éa\n"]}
+{"fn": "characters", "args": ["éa\n"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["p ppd) b éds"]}
+{"fn": "regexp_is_safe", "args": ["p ppd) b éds"]}
+{"fn": "sort_regexp_flags", "args": ["p ppd) b éds"]}
+{"fn": "characters", "args": ["p ppd) b éds"]}
+{"fn": "regexp_source_fix", "args": ["[g\\yg"]}
+{"fn": "regexp_is_safe", "args": ["[g\\yg"]}
+{"fn": "sort_regexp_flags", "args": ["[g\\yg"]}
+{"fn": "characters", "args": ["[g\\yg"]}
+{"fn": "regexp_source_fix", "args": ["\rvs1"]}
+{"fn": "regexp_is_safe", "args": ["\rvs1"]}
+{"fn": "sort_regexp_flags", "args": ["\rvs1"]}
+{"fn": "characters", "args": ["\rvs1"]}
+{"fn": "regexp_source_fix", "args": [")d_\\/\\[."]}
+{"fn": "regexp_is_safe", "args": [")d_\\/\\[."]}
+{"fn": "sort_regexp_flags", "args": [")d_\\/\\[."]}
+{"fn": "characters", "args": [")d_\\/\\[."]}
+{"fn": "regexp_source_fix", "args": [" y)\r \té \td}["]}
+{"fn": "regexp_is_safe", "args": [" y)\r \té \td}["]}
+{"fn": "sort_regexp_flags", "args": [" y)\r \té \td}["]}
+{"fn": "characters", "args": [" y)\r \té \td}["]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["}d\r\\y| |"]}
+{"fn": "regexp_is_safe", "args": ["}d\r\\y| |"]}
+{"fn": "sort_regexp_flags", "args": ["}d\r\\y| |"]}
+{"fn": "characters", "args": ["}d\r\\y| |"]}
+{"fn": "regexp_source_fix", "args": ["{|-y^g\t}dé😀"]}
+{"fn": "regexp_is_safe", "args": ["{|-y^g\t}dé😀"]}
+{"fn": "sort_regexp_flags", "args": ["{|-y^g\t}dé😀"]}
+{"fn": "characters", "args": ["{|-y^g\t}dé😀"]}
+{"fn": "regexp_source_fix", "args": ["}ap |﻿ "]}
+{"fn": "regexp_is_safe", "args": ["}ap |﻿ "]}
+{"fn": "sort_regexp_flags", "args": ["}ap |﻿ "]}
+{"fn": "characters", "args": ["}ap |﻿ "]}
+{"fn": "regexp_source_fix", "args": ["sy $$ [\\vé"]}
+{"fn": "regexp_is_safe", "args": ["sy $$ [\\vé"]}
+{"fn": "sort_regexp_flags", "args": ["sy $$ [\\vé"]}
+{"fn": "characters", "args": ["sy $$ [\\vé"]}
+{"fn": "regexp_source_fix", "args": ["g[ ^"]}
+{"fn": "regexp_is_safe", "args": ["g[ ^"]}
+{"fn": "sort_regexp_flags", "args": ["g[ ^"]}
+{"fn": "characters", "args": ["g[ ^"]}
+{"fn": "regexp_source_fix", "args": ["xp"]}
+{"fn": "regexp_is_safe", "args": ["xp"]}
+{"fn": "sort_regexp_flags", "args": ["xp"]}
+{"fn": "characters", "args": ["xp"]}
+{"fn": "regexp_source_fix", "args": ["(b "]}
+{"fn": "regexp_is_safe", "args": ["(b "]}
+{"fn": "sort_regexp_flags", "args": ["(b "]}
+{"fn": "characters", "args": ["(b "]}
+{"fn": "regexp_source_fix", "args": ["1\ny-s.{]﻿"]}
+{"fn": "regexp_is_safe", "args": ["1\ny-s.{]﻿"]}
+{"fn": "sort_regexp_flags", "args": ["1\ny-s.{]﻿"]}
+{"fn": "characters", "args": ["1\ny-s.{]﻿"]}
+{"fn": "regexp_source_fix", "args": ["s}(]g-😀bu( "]}
+{"fn": "regexp_is_safe", "args": ["s}(]g-😀bu( "]}
+{"fn": "sort_regexp_flags", "args": ["s}(]g-😀bu( "]}
+{"fn": "characters", "args": ["s}(]g-😀bu( "]}
+{"fn": "regexp_source_fix", "args": ["}im_{{ s"]}
+{"fn": "regexp_is_safe", "args": ["}im_{{ s"]}
+{"fn": "sort_regexp_flags", "args": ["}im_{{ s"]}
+{"fn": "characters", "args": ["}im_{{ s"]}
+{"fn": "regexp_source_fix", "args": [".y} s}g }"]}
+{"fn": "regexp_is_safe", "args": [".y} s}g }"]}
+{"fn": "sort_regexp_flags", "args": [".y} s}g }"]}
+{"fn": "characters", "args": [".y} s}g }"]}
+{"fn": "regexp_source_fix", "args": [" }x{{mm[i}"]}
+{"fn": "regexp_is_safe", "args": [" }x{{mm[i}"]}
+{"fn": "sort_regexp_flags", "args": [" }x{{mm[i}"]}
+{"fn": "characters", "args": [" }x{{mm[i}"]}
+{"fn": "regexp_source_fix", "args": ["p"]}
+{"fn": "regexp_is_safe", "args": ["p"]}
+{"fn": "sort_regexp_flags", "args": ["p"]}
+{"fn": "characters", "args": ["p"]}
+{"fn": "regexp_source_fix", "args": ["i"]}
+{"fn": "regexp_is_safe", "args": ["i"]}
+{"fn": "sort_regexp_flags", "args": ["i"]}
+{"fn": "characters", "args": ["i"]}
+{"fn": "regexp_source_fix", "args": ["x(\n"]}
+{"fn": "regexp_is_safe", "args": ["x(\n"]}
+{"fn": "sort_regexp_flags", "args": ["x(\n"]}
+{"fn": "characters", "args": ["x(\n"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["[😀^pd("]}
+{"fn": "regexp_is_safe", "args": ["[😀^pd("]}
+{"fn": "sort_regexp_flags", "args": ["[😀^pd("]}
+{"fn": "characters", "args": ["[😀^pd("]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["g1"]}
+{"fn": "regexp_is_safe", "args": ["g1"]}
+{"fn": "sort_regexp_flags", "args": ["g1"]}
+{"fn": "characters", "args": ["g1"]}
+{"fn": "regexp_source_fix", "args": ["$\\ [\t-/😀-😀{"]}
+{"fn": "regexp_is_safe", "args": ["$\\ [\t-/😀-😀{"]}
+{"fn": "sort_regexp_flags", "args": ["$\\ [\t-/😀-😀{"]}
+{"fn": "characters", "args": ["$\\ [\t-/😀-😀{"]}
+{"fn": "regexp_source_fix", "args": ["a([sgp / $"]}
+{"fn": "regexp_is_safe", "args": ["a([sgp / $"]}
+{"fn": "sort_regexp_flags", "args": ["a([sgp / $"]}
+{"fn": "characters", "args": ["a([sgp / $"]}
+{"fn": "regexp_source_fix", "args": ["p}g[)(\\_/.{"]}
+{"fn": "regexp_is_safe", "args": ["p}g[)(\\_/.{"]}
+{"fn": "sort_regexp_flags", "args": ["p}g[)(\\_/.{"]}
+{"fn": "characters", "args": ["p}g[)(\\_/.{"]}
+{"fn": "regexp_source_fix", "args": ["s\\x| \ng é}"]}
+{"fn": "regexp_is_safe", "args": ["s\\x| \ng é}"]}
+{"fn": "sort_regexp_flags", "args": ["s\\x| \ng é}"]}
+{"fn": "characters", "args": ["s\\x| \ng é}"]}
+{"fn": "regexp_source_fix", "args": ["}.y \t( é)^\\"]}
+{"fn": "regexp_is_safe", "args": ["}.y \t( é)^\\"]}
+{"fn": "sort_regexp_flags", "args": ["}.y \t( é)^\\"]}
+{"fn": "characters", "args": ["}.y \t( é)^\\"]}
+{"fn": "regexp_source_fix", "args": ["v.u/(é{$^a"]}
+{"fn": "regexp_is_safe", "args": ["v.u/(é{$^a"]}
+{"fn": "sort_regexp_flags", "args": ["v.u/(é{$^a"]}
+{"fn": "characters", "args": ["v.u/(é{$^a"]}
+{"fn": "regexp_source_fix", "args": ["_yp\rgix$\r\\\u0000"]}
+{"fn": "regexp_is_safe", "args": ["_yp\rgix$\r\\\u0000"]}
+{"fn": "sort_regexp_flags", "args": ["_yp\rgix$\r\\\u0000"]}
+{"fn": "characters", "args": ["_yp\rgix$\r\\\u0000"]}
+{"fn": "regexp_source_fix", "args": ["/py-g "]}
+{"fn": "regexp_is_safe", "args": ["/py-g "]}
+{"fn": "sort_regexp_flags", "args": ["/py-g "]}
+{"fn": "characters", "args": ["/py-g "]}
+{"fn": "regexp_source_fix", "args": ["m$."]}
+{"fn": "regexp_is_safe", "args": ["m$."]}
+{"fn": "sort_regexp_flags", "args": ["m$."]}
+{"fn": "characters", "args": ["m$."]}
+{"fn": "regexp_source_fix", "args": ["$(é"]}
+{"fn": "regexp_is_safe", "args": ["$(é"]}
+{"fn": "sort_regexp_flags", "args": ["$(é"]}
+{"fn": "characters", "args": ["$(é"]}
+{"fn": "regexp_source_fix", "args": ["b\u0000"]}
+{"fn": "regexp_is_safe", "args": ["b\u0000"]}
+{"fn": "sort_regexp_flags", "args": ["b\u0000"]}
+{"fn": "characters", "args": ["b\u0000"]}
+{"fn": "regexp_source_fix", "args": ["p})﻿😀{yp/(d﻿"]}
+{"fn": "regexp_is_safe", "args": ["p})﻿😀{yp/(d﻿"]}
+{"fn": "sort_regexp_flags", "args": ["p})﻿😀{yp/(d﻿"]}
+{"fn": "characters", "args": ["p})﻿😀{yp/(d﻿"]}
+{"fn": "regexp_source_fix", "args": ["b)y😀ixg[{)"]}
+{"fn": "regexp_is_safe", "args": ["b)y😀ixg[{)"]}
+{"fn": "sort_regexp_flags", "args": ["b)y😀ixg[{)"]}
+{"fn": "characters", "args": ["b)y😀ixg[{)"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["iy ms)|[_p v"]}
+{"fn": "regexp_is_safe", "args": ["iy ms)|[_p v"]}
+{"fn": "sort_regexp_flags", "args": ["iy ms)|[_p v"]}
+{"fn": "characters", "args": ["iy ms)|[_p v"]}
+{"fn": "regexp_source_fix", "args": ["mx"]}
+{"fn": "regexp_is_safe", "args": ["mx"]}
+{"fn": "sort_regexp_flags", "args": ["mx"]}
+{"fn": "characters", "args": ["mx"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["\t"]}
+{"fn": "regexp_is_safe", "args": ["\t"]}
+{"fn": "sort_regexp_flags", "args": ["\t"]}
+{"fn": "characters", "args": ["\t"]}
+{"fn": "regexp_source_fix", "args": ["b.yp-"]}
+{"fn": "regexp_is_safe", "args": ["b.yp-"]}
+{"fn": "sort_regexp_flags", "args": ["b.yp-"]}
+{"fn": "characters", "args": ["b.yp-"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["\\é\u0000dg1 -{😀"]}
+{"fn": "regexp_is_safe", "args": ["\\é\u0000dg1 -{😀"]}
+{"fn": "sort_regexp_flags", "args": ["\\é\u0000dg1 -{😀"]}
+{"fn": "characters", "args": ["\\é\u0000dg1 -{😀"]}
+{"fn": "regexp_source_fix", "args": ["]y"]}
+{"fn": "regexp_is_safe", "args": ["]y"]}
+{"fn": "sort_regexp_flags", "args": ["]y"]}
+{"fn": "characters", "args": ["]y"]}
+{"fn": "regexp_source_fix", "args": ["{é$ }_1 ﻿pm}"]}
+{"fn": "regexp_is_safe", "args": ["{é$ }_1 ﻿pm}"]}
+{"fn": "sort_regexp_flags", "args": ["{é$ }_1 ﻿pm}"]}
+{"fn": "characters", "args": ["{é$ }_1 ﻿pm}"]}
+{"fn": "regexp_source_fix", "args": ["é. ]a﻿a"]}
+{"fn": "regexp_is_safe", "args": ["é. ]a﻿a"]}
+{"fn": "sort_regexp_flags", "args": ["é. ]a﻿a"]}
+{"fn": "characters", "args": ["é. ]a﻿a"]}
+{"fn": "regexp_source_fix", "args": ["/😀b)"]}
+{"fn": "regexp_is_safe", "args": ["/😀b)"]}
+{"fn": "sort_regexp_flags", "args": ["/😀b)"]}
+{"fn": "characters", "args": ["/😀b)"]}
+{"fn": "regexp_source_fix", "args": ["﻿\r)({| "]}
+{"fn": "regexp_is_safe", "args": ["﻿\r)({| "]}
+{"fn": "sort_regexp_flags", "args": ["﻿\r)({| "]}
+{"fn": "characters", "args": ["﻿\r)({| "]}
+{"fn": "regexp_source_fix", "args": ["} 1\\}s("]}
+{"fn": "regexp_is_safe", "args": ["} 1\\}s("]}
+{"fn": "sort_regexp_flags", "args": ["} 1\\}s("]}
+{"fn": "characters", "args": ["} 1\\}s("]}
+{"fn": "regexp_source_fix", "args": ["\t|d(v[/\u0000{pv"]}
+{"fn": "regexp_is_safe", "args": ["\t|d(v[/\u0000{pv"]}
+{"fn": "sort_regexp_flags", "args": ["\t|d(v[/\u0000{pv"]}
+{"fn": "characters", "args": ["\t|d(v[/\u0000{pv"]}
+{"fn": "regexp_source_fix", "args": ["\\\\_\nu ^)|{"]}
+{"fn": "regexp_is_safe", "args": ["\\\\_\nu ^)|{"]}
+{"fn": "sort_regexp_flags", "args": ["\\\\_\nu ^)|{"]}
+{"fn": "characters", "args": ["\\\\_\nu ^)|{"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["/pb"]}
+{"fn": "regexp_is_safe", "args": ["/pb"]}
+{"fn": "sort_regexp_flags", "args": ["/pb"]}
+{"fn": "characters", "args": ["/pb"]}
+{"fn": "regexp_source_fix", "args": [" vu)."]}
+{"fn": "regexp_is_safe", "args": [" vu)."]}
+{"fn": "sort_regexp_flags", "args": [" vu)."]}
+{"fn": "characters", "args": [" vu)."]}
+{"fn": "regexp_source_fix", "args": ["éd[u[g﻿\r"]}
+{"fn": "regexp_is_safe", "args": ["éd[u[g﻿\r"]}
+{"fn": "sort_regexp_flags", "args": ["éd[u[g﻿\r"]}
+{"fn": "characters", "args": ["éd[u[g﻿\r"]}
+{"fn": "regexp_source_fix", "args": ["dy|$"]}
+{"fn": "regexp_is_safe", "args": ["dy|$"]}
+{"fn": "sort_regexp_flags", "args": ["dy|$"]}
+{"fn": "characters", "args": ["dy|$"]}
+{"fn": "regexp_source_fix", "args": ["^i^yé"]}
+{"fn": "regexp_is_safe", "args": ["^i^yé"]}
+{"fn": "sort_regexp_flags", "args": ["^i^yé"]}
+{"fn": "characters", "args": ["^i^yé"]}
+{"fn": "regexp_source_fix", "args": ["|au}smb-p "]}
+{"fn": "regexp_is_safe", "args": ["|au}smb-p "]}
+{"fn": "sort_regexp_flags", "args": ["|au}smb-p "]}
+{"fn": "characters", "args": ["|au}smb-p "]}
+{"fn": "regexp_source_fix", "args": ["\n$﻿$ \t\r$m \\\n"]}
+{"fn": "regexp_is_safe", "args": ["\n$﻿$ \t\r$m \\\n"]}
+{"fn": "sort_regexp_flags", "args": ["\n$﻿$ \t\r$m \\\n"]}
+{"fn": "characters", "args": ["\n$﻿$ \t\r$m \\\n"]}
+{"fn": "regexp_source_fix", "args": [")1\r"]}
+{"fn": "regexp_is_safe", "args": [")1\r"]}
+{"fn": "sort_regexp_flags", "args": [")1\r"]}
+{"fn": "characters", "args": [")1\r"]}
+{"fn": "regexp_source_fix", "args": ["^ _x_{p1 é\np"]}
+{"fn": "regexp_is_safe", "args": ["^ _x_{p1 é\np"]}
+{"fn": "sort_regexp_flags", "args": ["^ _x_{p1 é\np"]}
+{"fn": "characters", "args": ["^ _x_{p1 é\np"]}
+{"fn": "regexp_source_fix", "args": ["p{ {\n/ "]}
+{"fn": "regexp_is_safe", "args": ["p{ {\n/ "]}
+{"fn": "sort_regexp_flags", "args": ["p{ {\n/ "]}
+{"fn": "characters", "args": ["p{ {\n/ "]}
+{"fn": "regexp_source_fix", "args": ["\\vbm﻿gm{/\n"]}
+{"fn": "regexp_is_safe", "args": ["\\vbm﻿gm{/\n"]}
+{"fn": "sort_regexp_flags", "args": ["\\vbm﻿gm{/\n"]}
+{"fn": "characters", "args": ["\\vbm﻿gm{/\n"]}
+{"fn": "regexp_source_fix", "args": ["\\[\t-\r"]}
+{"fn": "regexp_is_safe", "args": ["\\[\t-\r"]}
+{"fn": "sort_regexp_flags", "args": ["\\[\t-\r"]}
+{"fn": "characters", "args": ["\\[\t-\r"]}
+{"fn": "regexp_source_fix", "args": ["\t.\na/\t$"]}
+{"fn": "regexp_is_safe", "args": ["\t.\na/\t$"]}
+{"fn": "sort_regexp_flags", "args": ["\t.\na/\t$"]}
+{"fn": "characters", "args": ["\t.\na/\t$"]}
+{"fn": "regexp_source_fix", "args": ["\u0000\\x1-{)"]}
+{"fn": "regexp_is_safe", "args": ["\u0000\\x1-{)"]}
+{"fn": "sort_regexp_flags", "args": ["\u0000\\x1-{)"]}
+{"fn": "characters", "args": ["\u0000\\x1-{)"]}
+{"fn": "regexp_source_fix", "args": ["/﻿  )é{p\\[\\\\"]}
+{"fn": "regexp_is_safe", "args": ["/﻿  )é{p\\[\\\\"]}
+{"fn": "sort_regexp_flags", "args": ["/﻿  )é{p\\[\\\\"]}
+{"fn": "characters", "args": ["/﻿  )é{p\\[\\\\"]}
+{"fn": "regexp_source_fix", "args": ["a éab)\\i\t "]}
+{"fn": "regexp_is_safe", "args": ["a éab)\\i\t "]}
+{"fn": "sort_regexp_flags", "args": ["a éab)\\i\t "]}
+{"fn": "characters", "args": ["a éab)\\i\t "]}
+{"fn": "regexp_source_fix", "args": ["{\rv{ dp"]}
+{"fn": "regexp_is_safe", "args": ["{\rv{ dp"]}
+{"fn": "sort_regexp_flags", "args": ["{\rv{ dp"]}
+{"fn": "characters", "args": ["{\rv{ dp"]}
+{"fn": "regexp_source_fix", "args": ["|(g\r\n\\\r\\"]}
+{"fn": "regexp_is_safe", "args": ["|(g\r\n\\\r\\"]}
+{"fn": "sort_regexp_flags", "args": ["|(g\r\n\\\r\\"]}
+{"fn": "characters", "args": ["|(g\r\n\\\r\\"]}
+{"fn": "regexp_source_fix", "args": ["_ xmm1}|1\r"]}
+{"fn": "regexp_is_safe", "args": ["_ xmm1}|1\r"]}
+{"fn": "sort_regexp_flags", "args": ["_ xmm1}|1\r"]}
+{"fn": "characters", "args": ["_ xmm1}|1\r"]}
+{"fn": "regexp_source_fix", "args": ["v\t])}"]}
+{"fn": "regexp_is_safe", "args": ["v\t])}"]}
+{"fn": "sort_regexp_flags", "args": ["v\t])}"]}
+{"fn": "characters", "args": ["v\t])}"]}
+{"fn": "regexp_source_fix", "args": ["av"]}
+{"fn": "regexp_is_safe", "args": ["av"]}
+{"fn": "sort_regexp_flags", "args": ["av"]}
+{"fn": "characters", "args": ["av"]}
+{"fn": "regexp_source_fix", "args": ["}p/)x]i\tud"]}
+{"fn": "regexp_is_safe", "args": ["}p/)x]i\tud"]}
+{"fn": "sort_regexp_flags", "args": ["}p/)x]i\tud"]}
+{"fn": "characters", "args": ["}p/)x]i\tud"]}
+{"fn": "regexp_source_fix", "args": ["\r_1u"]}
+{"fn": "regexp_is_safe", "args": ["\r_1u"]}
+{"fn": "sort_regexp_flags", "args": ["\r_1u"]}
+{"fn": "characters", "args": ["\r_1u"]}
+{"fn": "regexp_source_fix", "args": ["\\{1m-[ xx"]}
+{"fn": "regexp_is_safe", "args": ["\\{1m-[ xx"]}
+{"fn": "sort_regexp_flags", "args": ["\\{1m-[ xx"]}
+{"fn": "characters", "args": ["\\{1m-[ xx"]}
+{"fn": "regexp_source_fix", "args": ["x1😀]d\\sgi["]}
+{"fn": "regexp_is_safe", "args": ["x1😀]d\\sgi["]}
+{"fn": "sort_regexp_flags", "args": ["x1😀]d\\sgi["]}
+{"fn": "characters", "args": ["x1😀]d\\sgi["]}
+{"fn": "regexp_source_fix", "args": ["-\n"]}
+{"fn": "regexp_is_safe", "args": ["-\n"]}
+{"fn": "sort_regexp_flags", "args": ["-\n"]}
+{"fn": "characters", "args": ["-\n"]}
+{"fn": "regexp_source_fix", "args": ["{\t{i"]}
+{"fn": "regexp_is_safe", "args": ["{\t{i"]}
+{"fn": "sort_regexp_flags", "args": ["{\t{i"]}
+{"fn": "characters", "args": ["{\t{i"]}
+{"fn": "regexp_source_fix", "args": ["﻿|y   ﻿|x}😀m"]}
+{"fn": "regexp_is_safe", "args": ["﻿|y   ﻿|x}😀m"]}
+{"fn": "sort_regexp_flags", "args": ["﻿|y   ﻿|x}😀m"]}
+{"fn": "characters", "args": ["﻿|y   ﻿|x}😀m"]}
+{"fn": "regexp_source_fix", "args": ["\r$(ég-\\x("]}
+{"fn": "regexp_is_safe", "args": ["\r$(ég-\\x("]}
+{"fn": "sort_regexp_flags", "args": ["\r$(ég-\\x("]}
+{"fn": "characters", "args": ["\r$(ég-\\x("]}
+{"fn": "regexp_source_fix", "args": ["  y\u0000😀$-."]}
+{"fn": "regexp_is_safe", "args": ["  y\u0000😀$-."]}
+{"fn": "sort_regexp_flags", "args": ["  y\u0000😀$-."]}
+{"fn": "characters", "args": ["  y\u0000😀$-."]}
+{"fn": "regexp_source_fix", "args": [".s)^"]}
+{"fn": "regexp_is_safe", "args": [".s)^"]}
+{"fn": "sort_regexp_flags", "args": [".s)^"]}
+{"fn": "characters", "args": [".s)^"]}
+{"fn": "regexp_source_fix", "args": ["}}é} {dv\t"]}
+{"fn": "regexp_is_safe", "args": ["}}é} {dv\t"]}
+{"fn": "sort_regexp_flags", "args": ["}}é} {dv\t"]}
+{"fn": "characters", "args": ["}}é} {dv\t"]}
+{"fn": "regexp_source_fix", "args": ["y$.{ \n|v "]}
+{"fn": "regexp_is_safe", "args": ["y$.{ \n|v "]}
+{"fn": "sort_regexp_flags", "args": ["y$.{ \n|v "]}
+{"fn": "characters", "args": ["y$.{ \n|v "]}
+{"fn": "regexp_source_fix", "args": ["p( {s"]}
+{"fn": "regexp_is_safe", "args": ["p( {s"]}
+{"fn": "sort_regexp_flags", "args": ["p( {s"]}
+{"fn": "characters", "args": ["p( {s"]}
+{"fn": "regexp_source_fix", "args": ["\\yi.1\\ \né"]}
+{"fn": "regexp_is_safe", "args": ["\\yi.1\\ \né"]}
+{"fn": "sort_regexp_flags", "args": ["\\yi.1\\ \né"]}
+{"fn": "characters", "args": ["\\yi.1\\ \né"]}
+{"fn": "regexp_source_fix", "args": ["|-\tégi[ ]"]}
+{"fn": "regexp_is_safe", "args": ["|-\tégi[ ]"]}
+{"fn": "sort_regexp_flags", "args": ["|-\tégi[ ]"]}
+{"fn": "characters", "args": ["|-\tégi[ ]"]}
+{"fn": "regexp_source_fix", "args": ["-1bg\nu}{x \\\r"]}
+{"fn": "regexp_is_safe", "args": ["-1bg\nu}{x \\\r"]}
+{"fn": "sort_regexp_flags", "args": ["-1bg\nu}{x \\\r"]}
+{"fn": "characters", "args": ["-1bg\nu}{x \\\r"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["v(|\u00001p$a"]}
+{"fn": "regexp_is_safe", "args": ["v(|\u00001p$a"]}
+{"fn": "sort_regexp_flags", "args": ["v(|\u00001p$a"]}
+{"fn": "characters", "args": ["v(|\u00001p$a"]}
+{"fn": "regexp_source_fix", "args": [" gs\t😀 ^${]}"]}
+{"fn": "regexp_is_safe", "args": [" gs\t😀 ^${]}"]}
+{"fn": "sort_regexp_flags", "args": [" gs\t😀 ^${]}"]}
+{"fn": "characters", "args": [" gs\t😀 ^${]}"]}
+{"fn": "regexp_source_fix", "args": [" 😀{\ng"]}
+{"fn": "regexp_is_safe", "args": [" 😀{\ng"]}
+{"fn": "sort_regexp_flags", "args": [" 😀{\ng"]}
+{"fn": "characters", "args": [" 😀{\ng"]}
+{"fn": "regexp_source_fix", "args": ["\r﻿\\\rg"]}
+{"fn": "regexp_is_safe", "args": ["\r﻿\\\rg"]}
+{"fn": "sort_regexp_flags", "args": ["\r﻿\\\rg"]}
+{"fn": "characters", "args": ["\r﻿\\\rg"]}
+{"fn": "regexp_source_fix", "args": ["^)\r {s\\}m--]"]}
+{"fn": "regexp_is_safe", "args": ["^)\r {s\\}m--]"]}
+{"fn": "sort_regexp_flags", "args": ["^)\r {s\\}m--]"]}
+{"fn": "characters", "args": ["^)\r {s\\}m--]"]}
+{"fn": "regexp_source_fix", "args": [" )svgxav)x}]"]}
+{"fn": "regexp_is_safe", "args": [" )svgxav)x}]"]}
+{"fn": "sort_regexp_flags", "args": [" )svgxav)x}]"]}
+{"fn": "characters", "args": [" )svgxav)x}]"]}
+{"fn": "regexp_source_fix", "args": ["{\\("]}
+{"fn": "regexp_is_safe", "args": ["{\\("]}
+{"fn": "sort_regexp_flags", "args": ["{\\("]}
+{"fn": "characters", "args": ["{\\("]}
+{"fn": "regexp_source_fix", "args": ["}\n}😀\u0000_vb] x"]}
+{"fn": "regexp_is_safe", "args": ["}\n}😀\u0000_vb] x"]}
+{"fn": "sort_regexp_flags", "args": ["}\n}😀\u0000_vb] x"]}
+{"fn": "characters", "args": ["}\n}😀\u0000_vb] x"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["\u0000]us😀)apv{"]}
+{"fn": "regexp_is_safe", "args": ["\u0000]us😀)apv{"]}
+{"fn": "sort_regexp_flags", "args": ["\u0000]us😀)apv{"]}
+{"fn": "characters", "args": ["\u0000]us😀)apv{"]}
+{"fn": "regexp_source_fix", "args": ["😀\r{]﻿"]}
+{"fn": "regexp_is_safe", "args": ["😀\r{]﻿"]}
+{"fn": "sort_regexp_flags", "args": ["😀\r{]﻿"]}
+{"fn": "characters", "args": ["😀\r{]﻿"]}
+{"fn": "regexp_source_fix", "args": ["]{"]}
+{"fn": "regexp_is_safe", "args": ["]{"]}
+{"fn": "sort_regexp_flags", "args": ["]{"]}
+{"fn": "characters", "args": ["]{"]}
+{"fn": "regexp_source_fix", "args": ["// {"]}
+{"fn": "regexp_is_safe", "args": ["// {"]}
+{"fn": "sort_regexp_flags", "args": ["// {"]}
+{"fn": "characters", "args": ["// {"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["\tdu}"]}
+{"fn": "regexp_is_safe", "args": ["\tdu}"]}
+{"fn": "sort_regexp_flags", "args": ["\tdu}"]}
+{"fn": "characters", "args": ["\tdu}"]}
+{"fn": "regexp_source_fix", "args": ["| s("]}
+{"fn": "regexp_is_safe", "args": ["| s("]}
+{"fn": "sort_regexp_flags", "args": ["| s("]}
+{"fn": "characters", "args": ["| s("]}
+{"fn": "regexp_source_fix", "args": ["a{^\rpé﻿"]}
+{"fn": "regexp_is_safe", "args": ["a{^\rpé﻿"]}
+{"fn": "sort_regexp_flags", "args": ["a{^\rpé﻿"]}
+{"fn": "characters", "args": ["a{^\rpé﻿"]}
+{"fn": "regexp_source_fix", "args": ["dag}v[g"]}
+{"fn": "regexp_is_safe", "args": ["dag}v[g"]}
+{"fn": "sort_regexp_flags", "args": ["dag}v[g"]}
+{"fn": "characters", "args": ["dag}v[g"]}
+{"fn": "regexp_source_fix", "args": ["  x"]}
+{"fn": "regexp_is_safe", "args": ["  x"]}
+{"fn": "sort_regexp_flags", "args": ["  x"]}
+{"fn": "characters", "args": ["  x"]}
+{"fn": "regexp_source_fix", "args": ["/}\rd"]}
+{"fn": "regexp_is_safe", "args": ["/}\rd"]}
+{"fn": "sort_regexp_flags", "args": ["/}\rd"]}
+{"fn": "characters", "args": ["/}\rd"]}
+{"fn": "regexp_source_fix", "args": ["p\\"]}
+{"fn": "regexp_is_safe", "args": ["p\\"]}
+{"fn": "sort_regexp_flags", "args": ["p\\"]}
+{"fn": "characters", "args": ["p\\"]}
+{"fn": "regexp_source_fix", "args": ["^u^b]\\."]}
+{"fn": "regexp_is_safe", "args": ["^u^b]\\."]}
+{"fn": "sort_regexp_flags", "args": ["^u^b]\\."]}
+{"fn": "characters", "args": ["^u^b]\\."]}
+{"fn": "regexp_source_fix", "args": ["{v[\n"]}
+{"fn": "regexp_is_safe", "args": ["{v[\n"]}
+{"fn": "sort_regexp_flags", "args": ["{v[\n"]}
+{"fn": "characters", "args": ["{v[\n"]}
+{"fn": "regexp_source_fix", "args": ["éi\t{b{"]}
+{"fn": "regexp_is_safe", "args": ["éi\t{b{"]}
+{"fn": "sort_regexp_flags", "args": ["éi\t{b{"]}
+{"fn": "characters", "args": ["éi\t{b{"]}
+{"fn": "regexp_source_fix", "args": ["😀{}1  1|"]}
+{"fn": "regexp_is_safe", "args": ["😀{}1  1|"]}
+{"fn": "sort_regexp_flags", "args": ["😀{}1  1|"]}
+{"fn": "characters", "args": ["😀{}1  1|"]}
+{"fn": "regexp_source_fix", "args": ["i{éb_p}-m}\\\u0000"]}
+{"fn": "regexp_is_safe", "args": ["i{éb_p}-m}\\\u0000"]}
+{"fn": "sort_regexp_flags", "args": ["i{éb_p}-m}\\\u0000"]}
+{"fn": "characters", "args": ["i{éb_p}-m}\\\u0000"]}
+{"fn": "regexp_source_fix", "args": ["./\r.yudp| \\"]}
+{"fn": "regexp_is_safe", "args": ["./\r.yudp| \\"]}
+{"fn": "sort_regexp_flags", "args": ["./\r.yudp| \\"]}
+{"fn": "characters", "args": ["./\r.yudp| \\"]}
+{"fn": "regexp_source_fix", "args": [")bi {\t"]}
+{"fn": "regexp_is_safe", "args": [")bi {\t"]}
+{"fn": "sort_regexp_flags", "args": [")bi {\t"]}
+{"fn": "characters", "args": [")bi {\t"]}
+{"fn": "regexp_source_fix", "args": ["\n}v\t1"]}
+{"fn": "regexp_is_safe", "args": ["\n}v\t1"]}
+{"fn": "sort_regexp_flags", "args": ["\n}v\t1"]}
+{"fn": "characters", "args": ["\n}v\t1"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": [".].\u0000a"]}
+{"fn": "regexp_is_safe", "args": [".].\u0000a"]}
+{"fn": "sort_regexp_flags", "args": [".].\u0000a"]}
+{"fn": "characters", "args": [".].\u0000a"]}
+{"fn": "regexp_source_fix", "args": [" sx\t\r"]}
+{"fn": "regexp_is_safe", "args": [" sx\t\r"]}
+{"fn": "sort_regexp_flags", "args": [" sx\t\r"]}
+{"fn": "characters", "args": [" sx\t\r"]}
+{"fn": "regexp_source_fix", "args": [" |]^"]}
+{"fn": "regexp_is_safe", "args": [" |]^"]}
+{"fn": "sort_regexp_flags", "args": [" |]^"]}
+{"fn": "characters", "args": [" |]^"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": [" b\\  😀_{"]}
+{"fn": "regexp_is_safe", "args": [" b\\  😀_{"]}
+{"fn": "sort_regexp_flags", "args": [" b\\  😀_{"]}
+{"fn": "characters", "args": [" b\\  😀_{"]}
+{"fn": "regexp_source_fix", "args": [" m"]}
+{"fn": "regexp_is_safe", "args": [" m"]}
+{"fn": "sort_regexp_flags", "args": [" m"]}
+{"fn": "characters", "args": [" m"]}
+{"fn": "regexp_source_fix", "args": ["﻿\\\\ "]}
+{"fn": "regexp_is_safe", "args": ["﻿\\\\ "]}
+{"fn": "sort_regexp_flags", "args": ["﻿\\\\ "]}
+{"fn": "characters", "args": ["﻿\\\\ "]}
+{"fn": "regexp_source_fix", "args": ["}g\\1p\t(. ] "]}
+{"fn": "regexp_is_safe", "args": ["}g\\1p\t(. ] "]}
+{"fn": "sort_regexp_flags", "args": ["}g\\1p\t(. ] "]}
+{"fn": "characters", "args": ["}g\\1p\t(. ] "]}
+{"fn": "regexp_source_fix", "args": [" {\nia"]}
+{"fn": "regexp_is_safe", "args": [" {\nia"]}
+{"fn": "sort_regexp_flags", "args": [" {\nia"]}
+{"fn": "characters", "args": [" {\nia"]}
+{"fn": "regexp_source_fix", "args": ["|-^iaaa"]}
+{"fn": "regexp_is_safe", "args": ["|-^iaaa"]}
+{"fn": "sort_regexp_flags", "args": ["|-^iaaa"]}
+{"fn": "characters", "args": ["|-^iaaa"]}
+{"fn": "regexp_source_fix", "args": ["b -😀😀{"]}
+{"fn": "regexp_is_safe", "args": ["b -😀😀{"]}
+{"fn": "sort_regexp_flags", "args": ["b -😀😀{"]}
+{"fn": "characters", "args": ["b -😀😀{"]}
+{"fn": "regexp_source_fix", "args": ["\t($}\\px/11"]}
+{"fn": "regexp_is_safe", "args": ["\t($}\\px/11"]}
+{"fn": "sort_regexp_flags", "args": ["\t($}\\px/11"]}
+{"fn": "characters", "args": ["\t($}\\px/11"]}
+{"fn": "regexp_source_fix", "args": ["\n$\rvu$ u"]}
+{"fn": "regexp_is_safe", "args": ["\n$\rvu$ u"]}
+{"fn": "sort_regexp_flags", "args": ["\n$\rvu$ u"]}
+{"fn": "characters", "args": ["\n$\rvu$ u"]}
+{"fn": "regexp_source_fix", "args": ["[\ts$﻿\rs.{y "]}
+{"fn": "regexp_is_safe", "args": ["[\ts$﻿\rs.{y "]}
+{"fn": "sort_regexp_flags", "args": ["[\ts$﻿\rs.{y "]}
+{"fn": "characters", "args": ["[\ts$﻿\rs.{y "]}
+{"fn": "regexp_source_fix", "args": ["p\\v .{"]}
+{"fn": "regexp_is_safe", "args": ["p\\v .{"]}
+{"fn": "sort_regexp_flags", "args": ["p\\v .{"]}
+{"fn": "characters", "args": ["p\\v .{"]}
+{"fn": "regexp_source_fix", "args": ["s"]}
+{"fn": "regexp_is_safe", "args": ["s"]}
+{"fn": "sort_regexp_flags", "args": ["s"]}
+{"fn": "characters", "args": ["s"]}
+{"fn": "regexp_source_fix", "args": ["}^\\😀b/"]}
+{"fn": "regexp_is_safe", "args": ["}^\\😀b/"]}
+{"fn": "sort_regexp_flags", "args": ["}^\\😀b/"]}
+{"fn": "characters", "args": ["}^\\😀b/"]}
+{"fn": "regexp_source_fix", "args": ["(p\n\n\n_"]}
+{"fn": "regexp_is_safe", "args": ["(p\n\n\n_"]}
+{"fn": "sort_regexp_flags", "args": ["(p\n\n\n_"]}
+{"fn": "characters", "args": ["(p\n\n\n_"]}
+{"fn": "regexp_source_fix", "args": ["_ip "]}
+{"fn": "regexp_is_safe", "args": ["_ip "]}
+{"fn": "sort_regexp_flags", "args": ["_ip "]}
+{"fn": "characters", "args": ["_ip "]}
+{"fn": "regexp_source_fix", "args": ["\n_ ga.\\[ \nda"]}
+{"fn": "regexp_is_safe", "args": ["\n_ ga.\\[ \nda"]}
+{"fn": "sort_regexp_flags", "args": ["\n_ ga.\\[ \nda"]}
+{"fn": "characters", "args": ["\n_ ga.\\[ \nda"]}
+{"fn": "regexp_source_fix", "args": ["y}a\r"]}
+{"fn": "regexp_is_safe", "args": ["y}a\r"]}
+{"fn": "sort_regexp_flags", "args": ["y}a\r"]}
+{"fn": "characters", "args": ["y}a\r"]}
+{"fn": "regexp_source_fix", "args": ["^i (- {]a"]}
+{"fn": "regexp_is_safe", "args": ["^i (- {]a"]}
+{"fn": "sort_regexp_flags", "args": ["^i (- {]a"]}
+{"fn": "characters", "args": ["^i (- {]a"]}
+{"fn": "regexp_source_fix", "args": ["bd/\tdi  "]}
+{"fn": "regexp_is_safe", "args": ["bd/\tdi  "]}
+{"fn": "sort_regexp_flags", "args": ["bd/\tdi  "]}
+{"fn": "characters", "args": ["bd/\tdi  "]}
+{"fn": "regexp_source_fix", "args": [" d(_\t😀x}﻿v("]}
+{"fn": "regexp_is_safe", "args": [" d(_\t😀x}﻿v("]}
+{"fn": "sort_regexp_flags", "args": [" d(_\t😀x}﻿v("]}
+{"fn": "characters", "args": [" d(_\t😀x}﻿v("]}
+{"fn": "regexp_source_fix", "args": ["m_))m\\ u"]}
+{"fn": "regexp_is_safe", "args": ["m_))m\\ u"]}
+{"fn": "sort_regexp_flags", "args": ["m_))m\\ u"]}
+{"fn": "characters", "args": ["m_))m\\ u"]}
+{"fn": "regexp_source_fix", "args": ["}^ "]}
+{"fn": "regexp_is_safe", "args": ["}^ "]}
+{"fn": "sort_regexp_flags", "args": ["}^ "]}
+{"fn": "characters", "args": ["}^ "]}
+{"fn": "regexp_source_fix", "args": ["-$\\y} "]}
+{"fn": "regexp_is_safe", "args": ["-$\\y} "]}
+{"fn": "sort_regexp_flags", "args": ["-$\\y} "]}
+{"fn": "characters", "args": ["-$\\y} "]}
+{"fn": "regexp_source_fix", "args": ["﻿s|id"]}
+{"fn": "regexp_is_safe", "args": ["﻿s|id"]}
+{"fn": "sort_regexp_flags", "args": ["﻿s|id"]}
+{"fn": "characters", "args": ["﻿s|id"]}
+{"fn": "regexp_source_fix", "args": ["d\r\\"]}
+{"fn": "regexp_is_safe", "args": ["d\r\\"]}
+{"fn": "sort_regexp_flags", "args": ["d\r\\"]}
+{"fn": "characters", "args": ["d\r\\"]}
+{"fn": "regexp_source_fix", "args": ["﻿\u0000"]}
+{"fn": "regexp_is_safe", "args": ["﻿\u0000"]}
+{"fn": "sort_regexp_flags", "args": ["﻿\u0000"]}
+{"fn": "characters", "args": ["﻿\u0000"]}
+{"fn": "regexp_source_fix", "args": ["y]\r.x]y ."]}
+{"fn": "regexp_is_safe", "args": ["y]\r.x]y ."]}
+{"fn": "sort_regexp_flags", "args": ["y]\r.x]y ."]}
+{"fn": "characters", "args": ["y]\r.x]y ."]}
+{"fn": "regexp_source_fix", "args": ["{/u"]}
+{"fn": "regexp_is_safe", "args": ["{/u"]}
+{"fn": "sort_regexp_flags", "args": ["{/u"]}
+{"fn": "characters", "args": ["{/u"]}
+{"fn": "regexp_source_fix", "args": ["yb}__i. )i"]}
+{"fn": "regexp_is_safe", "args": ["yb}__i. )i"]}
+{"fn": "sort_regexp_flags", "args": ["yb}__i. )i"]}
+{"fn": "characters", "args": ["yb}__i. )i"]}
+{"fn": "regexp_source_fix", "args": ["ppb/ \\/﻿-a|$"]}
+{"fn": "regexp_is_safe", "args": ["ppb/ \\/﻿-a|$"]}
+{"fn": "sort_regexp_flags", "args": ["ppb/ \\/﻿-a|$"]}
+{"fn": "characters", "args": ["ppb/ \\/﻿-a|$"]}
+{"fn": "regexp_source_fix", "args": ["{/i_1ax]("]}
+{"fn": "regexp_is_safe", "args": ["{/i_1ax]("]}
+{"fn": "sort_regexp_flags", "args": ["{/i_1ax]("]}
+{"fn": "characters", "args": ["{/i_1ax]("]}
+{"fn": "regexp_source_fix", "args": ["ydy$"]}
+{"fn": "regexp_is_safe", "args": ["ydy$"]}
+{"fn": "sort_regexp_flags", "args": ["ydy$"]}
+{"fn": "characters", "args": ["ydy$"]}
+{"fn": "regexp_source_fix", "args": ["﻿1xs\\|x]"]}
+{"fn": "regexp_is_safe", "args": ["﻿1xs\\|x]"]}
+{"fn": "sort_regexp_flags", "args": ["﻿1xs\\|x]"]}
+{"fn": "characters", "args": ["﻿1xs\\|x]"]}
+{"fn": "regexp_source_fix", "args": ["{ m{"]}
+{"fn": "regexp_is_safe", "args": ["{ m{"]}
+{"fn": "sort_regexp_flags", "args": ["{ m{"]}
+{"fn": "characters", "args": ["{ m{"]}
+{"fn": "regexp_source_fix", "args": ["\tx-😀 u"]}
+{"fn": "regexp_is_safe", "args": ["\tx-😀 u"]}
+{"fn": "sort_regexp_flags", "args": ["\tx-😀 u"]}
+{"fn": "characters", "args": ["\tx-😀 u"]}
+{"fn": "regexp_source_fix", "args": ["1 sé["]}
+{"fn": "regexp_is_safe", "args": ["1 sé["]}
+{"fn": "sort_regexp_flags", "args": ["1 sé["]}
+{"fn": "characters", "args": ["1 sé["]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["\t|m "]}
+{"fn": "regexp_is_safe", "args": ["\t|m "]}
+{"fn": "sort_regexp_flags", "args": ["\t|m "]}
+{"fn": "characters", "args": ["\t|m "]}
+{"fn": "regexp_source_fix", "args": ["m _[..[x(y\n1"]}
+{"fn": "regexp_is_safe", "args": ["m _[..[x(y\n1"]}
+{"fn": "sort_regexp_flags", "args": ["m _[..[x(y\n1"]}
+{"fn": "characters", "args": ["m _[..[x(y\n1"]}
+{"fn": "regexp_source_fix", "args": ["y]\\\u0000.😀 /v^"]}
+{"fn": "regexp_is_safe", "args": ["y]\\\u0000.😀 /v^"]}
+{"fn": "sort_regexp_flags", "args": ["y]\\\u0000.😀 /v^"]}
+{"fn": "characters", "args": ["y]\\\u0000.😀 /v^"]}
+{"fn": "regexp_source_fix", "args": ["﻿\t{}/|"]}
+{"fn": "regexp_is_safe", "args": ["﻿\t{}/|"]}
+{"fn": "sort_regexp_flags", "args": ["﻿\t{}/|"]}
+{"fn": "characters", "args": ["﻿\t{}/|"]}
+{"fn": "regexp_source_fix", "args": ["]_-u. "]}
+{"fn": "regexp_is_safe", "args": ["]_-u. "]}
+{"fn": "sort_regexp_flags", "args": ["]_-u. "]}
+{"fn": "characters", "args": ["]_-u. "]}
+{"fn": "regexp_source_fix", "args": ["vs"]}
+{"fn": "regexp_is_safe", "args": ["vs"]}
+{"fn": "sort_regexp_flags", "args": ["vs"]}
+{"fn": "characters", "args": ["vs"]}
+{"fn": "regexp_source_fix", "args": ["\u0000m^{a"]}
+{"fn": "regexp_is_safe", "args": ["\u0000m^{a"]}
+{"fn": "sort_regexp_flags", "args": ["\u0000m^{a"]}
+{"fn": "characters", "args": ["\u0000m^{a"]}
+{"fn": "regexp_source_fix", "args": ["du^/p}.d^é"]}
+{"fn": "regexp_is_safe", "args": ["du^/p}.d^é"]}
+{"fn": "sort_regexp_flags", "args": ["du^/p}.d^é"]}
+{"fn": "characters", "args": ["du^/p}.d^é"]}
+{"fn": "regexp_source_fix", "args": ["}/{\rp\t1 "]}
+{"fn": "regexp_is_safe", "args": ["}/{\rp\t1 "]}
+{"fn": "sort_regexp_flags", "args": ["}/{\rp\t1 "]}
+{"fn": "characters", "args": ["}/{\rp\t1 "]}
+{"fn": "regexp_source_fix", "args": ["\tpp\n/"]}
+{"fn": "regexp_is_safe", "args": ["\tpp\n/"]}
+{"fn": "sort_regexp_flags", "args": ["\tpp\n/"]}
+{"fn": "characters", "args": ["\tpp\n/"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["\\m﻿\\m$ -\\\\}{"]}
+{"fn": "regexp_is_safe", "args": ["\\m﻿\\m$ -\\\\}{"]}
+{"fn": "sort_regexp_flags", "args": ["\\m﻿\\m$ -\\\\}{"]}
+{"fn": "characters", "args": ["\\m﻿\\m$ -\\\\}{"]}
+{"fn": "regexp_source_fix", "args": ["﻿\ti ^{\t"]}
+{"fn": "regexp_is_safe", "args": ["﻿\ti ^{\t"]}
+{"fn": "sort_regexp_flags", "args": ["﻿\ti ^{\t"]}
+{"fn": "characters", "args": ["﻿\ti ^{\t"]}
+{"fn": "regexp_source_fix", "args": ["/1a"]}
+{"fn": "regexp_is_safe", "args": ["/1a"]}
+{"fn": "sort_regexp_flags", "args": ["/1a"]}
+{"fn": "characters", "args": ["/1a"]}
+{"fn": "regexp_source_fix", "args": ["}."]}
+{"fn": "regexp_is_safe", "args": ["}."]}
+{"fn": "sort_regexp_flags", "args": ["}."]}
+{"fn": "characters", "args": ["}."]}
+{"fn": "regexp_source_fix", "args": ["^ \\ \u0000}.|(_[\r"]}
+{"fn": "regexp_is_safe", "args": ["^ \\ \u0000}.|(_[\r"]}
+{"fn": "sort_regexp_flags", "args": ["^ \\ \u0000}.|(_[\r"]}
+{"fn": "characters", "args": ["^ \\ \u0000}.|(_[\r"]}
+{"fn": "regexp_source_fix", "args": ["\\-s{ yi}\ni"]}
+{"fn": "regexp_is_safe", "args": ["\\-s{ yi}\ni"]}
+{"fn": "sort_regexp_flags", "args": ["\\-s{ yi}\ni"]}
+{"fn": "characters", "args": ["\\-s{ yi}\ni"]}
+{"fn": "regexp_source_fix", "args": [" -\u0000y}]_x\\\r"]}
+{"fn": "regexp_is_safe", "args": [" -\u0000y}]_x\\\r"]}
+{"fn": "sort_regexp_flags", "args": [" -\u0000y}]_x\\\r"]}
+{"fn": "characters", "args": [" -\u0000y}]_x\\\r"]}
+{"fn": "regexp_source_fix", "args": ["$-\n"]}
+{"fn": "regexp_is_safe", "args": ["$-\n"]}
+{"fn": "sort_regexp_flags", "args": ["$-\n"]}
+{"fn": "characters", "args": ["$-\n"]}
+{"fn": "regexp_source_fix", "args": ["\r_  😀\n}"]}
+{"fn": "regexp_is_safe", "args": ["\r_  😀\n}"]}
+{"fn": "sort_regexp_flags", "args": ["\r_  😀\n}"]}
+{"fn": "characters", "args": ["\r_  😀\n}"]}
+{"fn": "regexp_source_fix", "args": ["{s\\(m/1g|"]}
+{"fn": "regexp_is_safe", "args": ["{s\\(m/1g|"]}
+{"fn": "sort_regexp_flags", "args": ["{s\\(m/1g|"]}
+{"fn": "characters", "args": ["{s\\(m/1g|"]}
+{"fn": "regexp_source_fix", "args": [" "]}
+{"fn": "regexp_is_safe", "args": [" "]}
+{"fn": "sort_regexp_flags", "args": [" "]}
+{"fn": "characters", "args": [" "]}
+{"fn": "regexp_source_fix", "args": ["x-😀/m$|\\  "]}
+{"fn": "regexp_is_safe", "args": ["x-😀/m$|\\  "]}
+{"fn": "sort_regexp_flags", "args": ["x-😀/m$|\\  "]}
+{"fn": "characters", "args": ["x-😀/m$|\\  "]}
+{"fn": "regexp_source_fix", "args": ["}y"]}
+{"fn": "regexp_is_safe", "args": ["}y"]}
+{"fn": "sort_regexp_flags", "args": ["}y"]}
+{"fn": "characters", "args": ["}y"]}
+{"fn": "regexp_source_fix", "args": ["{\\d$﻿v"]}
+{"fn": "regexp_is_safe", "args": ["{\\d$﻿v"]}
+{"fn": "sort_regexp_flags", "args": ["{\\d$﻿v"]}
+{"fn": "characters", "args": ["{\\d$﻿v"]}
+{"fn": "regexp_source_fix", "args": ["u"]}
+{"fn": "regexp_is_safe", "args": ["u"]}
+{"fn": "sort_regexp_flags", "args": ["u"]}
+{"fn": "characters", "args": ["u"]}
+{"fn": "regexp_source_fix", "args": ["xu$\u0000a[y﻿"]}
+{"fn": "regexp_is_safe", "args": ["xu$\u0000a[y﻿"]}
+{"fn": "sort_regexp_flags", "args": ["xu$\u0000a[y﻿"]}
+{"fn": "characters", "args": ["xu$\u0000a[y﻿"]}
+{"fn": "regexp_source_fix", "args": ["x}("]}
+{"fn": "regexp_is_safe", "args": ["x}("]}
+{"fn": "sort_regexp_flags", "args": ["x}("]}
+{"fn": "characters", "args": ["x}("]}
+{"fn": "regexp_source_fix", "args": ["y [\n"]}
+{"fn": "regexp_is_safe", "args": ["y [\n"]}
+{"fn": "sort_regexp_flags", "args": ["y [\n"]}
+{"fn": "characters", "args": ["y [\n"]}
+{"fn": "regexp_source_fix", "args": ["\\u{ "]}
+{"fn": "regexp_is_safe", "args": ["\\u{ "]}
+{"fn": "sort_regexp_flags", "args": ["\\u{ "]}
+{"fn": "characters", "args": ["\\u{ "]}
+{"fn": "regexp_source_fix", "args": ["b }i b﻿]( }"]}
+{"fn": "regexp_is_safe", "args": ["b }i b﻿]( }"]}
+{"fn": "sort_regexp_flags", "args": ["b }i b﻿]( }"]}
+{"fn": "characters", "args": ["b }i b﻿]( }"]}
+{"fn": "regexp_source_fix", "args": ["yé$xp"]}
+{"fn": "regexp_is_safe", "args": ["yé$xp"]}
+{"fn": "sort_regexp_flags", "args": ["yé$xp"]}
+{"fn": "characters", "args": ["yé$xp"]}
+{"fn": "regexp_source_fix", "args": ["ém)^é😀]bg"]}
+{"fn": "regexp_is_safe", "args": ["ém)^é😀]bg"]}
+{"fn": "sort_regexp_flags", "args": ["ém)^é😀]bg"]}
+{"fn": "characters", "args": ["ém)^é😀]bg"]}
+{"fn": "regexp_source_fix", "args": ["]-v  $1^é"]}
+{"fn": "regexp_is_safe", "args": ["]-v  $1^é"]}
+{"fn": "sort_regexp_flags", "args": ["]-v  $1^é"]}
+{"fn": "characters", "args": ["]-v  $1^é"]}
+{"fn": "regexp_source_fix", "args": ["a^"]}
+{"fn": "regexp_is_safe", "args": ["a^"]}
+{"fn": "sort_regexp_flags", "args": ["a^"]}
+{"fn": "characters", "args": ["a^"]}
+{"fn": "regexp_source_fix", "args": [" "]}
+{"fn": "regexp_is_safe", "args": [" "]}
+{"fn": "sort_regexp_flags", "args": [" "]}
+{"fn": "characters", "args": [" "]}
+{"fn": "regexp_source_fix", "args": ["x\\\t{"]}
+{"fn": "regexp_is_safe", "args": ["x\\\t{"]}
+{"fn": "sort_regexp_flags", "args": ["x\\\t{"]}
+{"fn": "characters", "args": ["x\\\t{"]}
+{"fn": "regexp_source_fix", "args": ["\\x {"]}
+{"fn": "regexp_is_safe", "args": ["\\x {"]}
+{"fn": "sort_regexp_flags", "args": ["\\x {"]}
+{"fn": "characters", "args": ["\\x {"]}
+{"fn": "regexp_source_fix", "args": ["😀s} \u0000﻿v^m}\u0000m"]}
+{"fn": "regexp_is_safe", "args": ["😀s} \u0000﻿v^m}\u0000m"]}
+{"fn": "sort_regexp_flags", "args": ["😀s} \u0000﻿v^m}\u0000m"]}
+{"fn": "characters", "args": ["😀s} \u0000﻿v^m}\u0000m"]}
+{"fn": "regexp_source_fix", "args": ["😀"]}
+{"fn": "regexp_is_safe", "args": ["😀"]}
+{"fn": "sort_regexp_flags", "args": ["😀"]}
+{"fn": "characters", "args": ["😀"]}
+{"fn": "regexp_source_fix", "args": ["b$dy"]}
+{"fn": "regexp_is_safe", "args": ["b$dy"]}
+{"fn": "sort_regexp_flags", "args": ["b$dy"]}
+{"fn": "characters", "args": ["b$dy"]}
+{"fn": "regexp_source_fix", "args": ["(ppbi{"]}
+{"fn": "regexp_is_safe", "args": ["(ppbi{"]}
+{"fn": "sort_regexp_flags", "args": ["(ppbi{"]}
+{"fn": "characters", "args": ["(ppbi{"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["y/\\( "]}
+{"fn": "regexp_is_safe", "args": ["y/\\( "]}
+{"fn": "sort_regexp_flags", "args": ["y/\\( "]}
+{"fn": "characters", "args": ["y/\\( "]}
+{"fn": "regexp_source_fix", "args": ["yp {da"]}
+{"fn": "regexp_is_safe", "args": ["yp {da"]}
+{"fn": "sort_regexp_flags", "args": ["yp {da"]}
+{"fn": "characters", "args": ["yp {da"]}
+{"fn": "regexp_source_fix", "args": ["1😀\n$"]}
+{"fn": "regexp_is_safe", "args": ["1😀\n$"]}
+{"fn": "sort_regexp_flags", "args": ["1😀\n$"]}
+{"fn": "characters", "args": ["1😀\n$"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["}[}m{x\n﻿m"]}
+{"fn": "regexp_is_safe", "args": ["}[}m{x\n﻿m"]}
+{"fn": "sort_regexp_flags", "args": ["}[}m{x\n﻿m"]}
+{"fn": "characters", "args": ["}[}m{x\n﻿m"]}
+{"fn": "regexp_source_fix", "args": ["p{\t😀\t|.g[\t"]}
+{"fn": "regexp_is_safe", "args": ["p{\t😀\t|.g[\t"]}
+{"fn": "sort_regexp_flags", "args": ["p{\t😀\t|.g[\t"]}
+{"fn": "characters", "args": ["p{\t😀\t|.g[\t"]}
+{"fn": "regexp_source_fix", "args": ["\\ad\n-"]}
+{"fn": "regexp_is_safe", "args": ["\\ad\n-"]}
+{"fn": "sort_regexp_flags", "args": ["\\ad\n-"]}
+{"fn": "characters", "args": ["\\ad\n-"]}
+{"fn": "regexp_source_fix", "args": ["\r a\nséy /"]}
+{"fn": "regexp_is_safe", "args": ["\r a\nséy /"]}
+{"fn": "sort_regexp_flags", "args": ["\r a\nséy /"]}
+{"fn": "characters", "args": ["\r a\nséy /"]}
+{"fn": "regexp_source_fix", "args": ["$_😀i. y[]u^"]}
+{"fn": "regexp_is_safe", "args": ["$_😀i. y[]u^"]}
+{"fn": "sort_regexp_flags", "args": ["$_😀i. y[]u^"]}
+{"fn": "characters", "args": ["$_😀i. y[]u^"]}
+{"fn": "regexp_source_fix", "args": ["pp]^\ré[^b|}"]}
+{"fn": "regexp_is_safe", "args": ["pp]^\ré[^b|}"]}
+{"fn": "sort_regexp_flags", "args": ["pp]^\ré[^b|}"]}
+{"fn": "characters", "args": ["pp]^\ré[^b|}"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["﻿g{ }p  g \r"]}
+{"fn": "regexp_is_safe", "args": ["﻿g{ }p  g \r"]}
+{"fn": "sort_regexp_flags", "args": ["﻿g{ }p  g \r"]}
+{"fn": "characters", "args": ["﻿g{ }p  g \r"]}
+{"fn": "regexp_source_fix", "args": ["yy"]}
+{"fn": "regexp_is_safe", "args": ["yy"]}
+{"fn": "sort_regexp_flags", "args": ["yy"]}
+{"fn": "characters", "args": ["yy"]}
+{"fn": "regexp_source_fix", "args": [" }pmbb"]}
+{"fn": "regexp_is_safe", "args": [" }pmbb"]}
+{"fn": "sort_regexp_flags", "args": [" }pmbb"]}
+{"fn": "characters", "args": [" }pmbb"]}
+{"fn": "regexp_source_fix", "args": ["|)  \\^]bym"]}
+{"fn": "regexp_is_safe", "args": ["|)  \\^]bym"]}
+{"fn": "sort_regexp_flags", "args": ["|)  \\^]bym"]}
+{"fn": "characters", "args": ["|)  \\^]bym"]}
+{"fn": "regexp_source_fix", "args": ["{-"]}
+{"fn": "regexp_is_safe", "args": ["{-"]}
+{"fn": "sort_regexp_flags", "args": ["{-"]}
+{"fn": "characters", "args": ["{-"]}
+{"fn": "regexp_source_fix", "args": [" upa﻿[}{1"]}
+{"fn": "regexp_is_safe", "args": [" upa﻿[}{1"]}
+{"fn": "sort_regexp_flags", "args": [" upa﻿[}{1"]}
+{"fn": "characters", "args": [" upa﻿[}{1"]}
+{"fn": "regexp_source_fix", "args": ["$éad\\v|"]}
+{"fn": "regexp_is_safe", "args": ["$éad\\v|"]}
+{"fn": "sort_regexp_flags", "args": ["$éad\\v|"]}
+{"fn": "characters", "args": ["$éad\\v|"]}
+{"fn": "regexp_source_fix", "args": ["\n\ri"]}
+{"fn": "regexp_is_safe", "args": ["\n\ri"]}
+{"fn": "sort_regexp_flags", "args": ["\n\ri"]}
+{"fn": "characters", "args": ["\n\ri"]}
+{"fn": "regexp_source_fix", "args": ["}am]"]}
+{"fn": "regexp_is_safe", "args": ["}am]"]}
+{"fn": "sort_regexp_flags", "args": ["}am]"]}
+{"fn": "characters", "args": ["}am]"]}
+{"fn": "regexp_source_fix", "args": ["}"]}
+{"fn": "regexp_is_safe", "args": ["}"]}
+{"fn": "sort_regexp_flags", "args": ["}"]}
+{"fn": "characters", "args": ["}"]}
+{"fn": "regexp_source_fix", "args": ["](\tvd"]}
+{"fn": "regexp_is_safe", "args": ["](\tvd"]}
+{"fn": "sort_regexp_flags", "args": ["](\tvd"]}
+{"fn": "characters", "args": ["](\tvd"]}
+{"fn": "regexp_source_fix", "args": ["﻿\u0000"]}
+{"fn": "regexp_is_safe", "args": ["﻿\u0000"]}
+{"fn": "sort_regexp_flags", "args": ["﻿\u0000"]}
+{"fn": "characters", "args": ["﻿\u0000"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["| u\tg |"]}
+{"fn": "regexp_is_safe", "args": ["| u\tg |"]}
+{"fn": "sort_regexp_flags", "args": ["| u\tg |"]}
+{"fn": "characters", "args": ["| u\tg |"]}
+{"fn": "regexp_source_fix", "args": ["|} s\\y"]}
+{"fn": "regexp_is_safe", "args": ["|} s\\y"]}
+{"fn": "sort_regexp_flags", "args": ["|} s\\y"]}
+{"fn": "characters", "args": ["|} s\\y"]}
+{"fn": "regexp_source_fix", "args": ["d"]}
+{"fn": "regexp_is_safe", "args": ["d"]}
+{"fn": "sort_regexp_flags", "args": ["d"]}
+{"fn": "characters", "args": ["d"]}
+{"fn": "regexp_source_fix", "args": ["_g  b\\\\${d"]}
+{"fn": "regexp_is_safe", "args": ["_g  b\\\\${d"]}
+{"fn": "sort_regexp_flags", "args": ["_g  b\\\\${d"]}
+{"fn": "characters", "args": ["_g  b\\\\${d"]}
+{"fn": "regexp_source_fix", "args": ["{p.} "]}
+{"fn": "regexp_is_safe", "args": ["{p.} "]}
+{"fn": "sort_regexp_flags", "args": ["{p.} "]}
+{"fn": "characters", "args": ["{p.} "]}
+{"fn": "regexp_source_fix", "args": ["m_sx{ys😀vb﻿v"]}
+{"fn": "regexp_is_safe", "args": ["m_sx{ys😀vb﻿v"]}
+{"fn": "sort_regexp_flags", "args": ["m_sx{ys😀vb﻿v"]}
+{"fn": "characters", "args": ["m_sx{ys😀vb﻿v"]}
+{"fn": "regexp_source_fix", "args": [" \r\n "]}
+{"fn": "regexp_is_safe", "args": [" \r\n "]}
+{"fn": "sort_regexp_flags", "args": [" \r\n "]}
+{"fn": "characters", "args": [" \r\n "]}
+{"fn": "regexp_source_fix", "args": ["p$\ré|[|}m"]}
+{"fn": "regexp_is_safe", "args": ["p$\ré|[|}m"]}
+{"fn": "sort_regexp_flags", "args": ["p$\ré|[|}m"]}
+{"fn": "characters", "args": ["p$\ré|[|}m"]}
+{"fn": "regexp_source_fix", "args": ["-p {😀}b]p"]}
+{"fn": "regexp_is_safe", "args": ["-p {😀}b]p"]}
+{"fn": "sort_regexp_flags", "args": ["-p {😀}b]p"]}
+{"fn": "characters", "args": ["-p {😀}b]p"]}
+{"fn": "regexp_source_fix", "args": [" \n])}é"]}
+{"fn": "regexp_is_safe", "args": [" \n])}é"]}
+{"fn": "sort_regexp_flags", "args": [" \n])}é"]}
+{"fn": "characters", "args": [" \n])}é"]}
+{"fn": "regexp_source_fix", "args": ["v\\\n_^[{d\u0000\r^"]}
+{"fn": "regexp_is_safe", "args": ["v\\\n_^[{d\u0000\r^"]}
+{"fn": "sort_regexp_flags", "args": ["v\\\n_^[{d\u0000\r^"]}
+{"fn": "characters", "args": ["v\\\n_^[{d\u0000\r^"]}
+{"fn": "regexp_source_fix", "args": ["/u\u0000]\\{}xd\\]"]}
+{"fn": "regexp_is_safe", "args": ["/u\u0000]\\{}xd\\]"]}
+{"fn": "sort_regexp_flags", "args": ["/u\u0000]\\{}xd\\]"]}
+{"fn": "characters", "args": ["/u\u0000]\\{}xd\\]"]}
+{"fn": "regexp_source_fix", "args": ["\ty\t})  s.([ "]}
+{"fn": "regexp_is_safe", "args": ["\ty\t})  s.([ "]}
+{"fn": "sort_regexp_flags", "args": ["\ty\t})  s.([ "]}
+{"fn": "characters", "args": ["\ty\t})  s.([ "]}
+{"fn": "regexp_source_fix", "args": ["{$1_ \ru1m\t"]}
+{"fn": "regexp_is_safe", "args": ["{$1_ \ru1m\t"]}
+{"fn": "sort_regexp_flags", "args": ["{$1_ \ru1m\t"]}
+{"fn": "characters", "args": ["{$1_ \ru1m\t"]}
+{"fn": "regexp_source_fix", "args": ["/v)bmu.p\\"]}
+{"fn": "regexp_is_safe", "args": ["/v)bmu.p\\"]}
+{"fn": "sort_regexp_flags", "args": ["/v)bmu.p\\"]}
+{"fn": "characters", "args": ["/v)bmu.p\\"]}
+{"fn": "regexp_source_fix", "args": ["😀] "]}
+{"fn": "regexp_is_safe", "args": ["😀] "]}
+{"fn": "sort_regexp_flags", "args": ["😀] "]}
+{"fn": "characters", "args": ["😀] "]}
+{"fn": "regexp_source_fix", "args": ["-v"]}
+{"fn": "regexp_is_safe", "args": ["-v"]}
+{"fn": "sort_regexp_flags", "args": ["-v"]}
+{"fn": "characters", "args": ["-v"]}
+{"fn": "regexp_source_fix", "args": ["-/v. \t]$"]}
+{"fn": "regexp_is_safe", "args": ["-/v. \t]$"]}
+{"fn": "sort_regexp_flags", "args": ["-/v. \t]$"]}
+{"fn": "characters", "args": ["-/v. \t]$"]}
+{"fn": "regexp_source_fix", "args": ["a😀{}"]}
+{"fn": "regexp_is_safe", "args": ["a😀{}"]}
+{"fn": "sort_regexp_flags", "args": ["a😀{}"]}
+{"fn": "characters", "args": ["a😀{}"]}
+{"fn": "regexp_source_fix", "args": ["a😀g }.g|"]}
+{"fn": "regexp_is_safe", "args": ["a😀g }.g|"]}
+{"fn": "sort_regexp_flags", "args": ["a😀g }.g|"]}
+{"fn": "characters", "args": ["a😀g }.g|"]}
+{"fn": "regexp_source_fix", "args": ["﻿(😀"]}
+{"fn": "regexp_is_safe", "args": ["﻿(😀"]}
+{"fn": "sort_regexp_flags", "args": ["﻿(😀"]}
+{"fn": "characters", "args": ["﻿(😀"]}
+{"fn": "regexp_source_fix", "args": ["\ta^-\t /\u0000"]}
+{"fn": "regexp_is_safe", "args": ["\ta^-\t /\u0000"]}
+{"fn": "sort_regexp_flags", "args": ["\ta^-\t /\u0000"]}
+{"fn": "characters", "args": ["\ta^-\t /\u0000"]}
+{"fn": "regexp_source_fix", "args": ["]b^﻿^ap^ ($ "]}
+{"fn": "regexp_is_safe", "args": ["]b^﻿^ap^ ($ "]}
+{"fn": "sort_regexp_flags", "args": ["]b^﻿^ap^ ($ "]}
+{"fn": "characters", "args": ["]b^﻿^ap^ ($ "]}
+{"fn": "regexp_source_fix", "args": ["}\t"]}
+{"fn": "regexp_is_safe", "args": ["}\t"]}
+{"fn": "sort_regexp_flags", "args": ["}\t"]}
+{"fn": "characters", "args": ["}\t"]}
+{"fn": "regexp_source_fix", "args": [" bv_\r$ "]}
+{"fn": "regexp_is_safe", "args": [" bv_\r$ "]}
+{"fn": "sort_regexp_flags", "args": [" bv_\r$ "]}
+{"fn": "characters", "args": [" bv_\r$ "]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["\n\\1é("]}
+{"fn": "regexp_is_safe", "args": ["\n\\1é("]}
+{"fn": "sort_regexp_flags", "args": ["\n\\1é("]}
+{"fn": "characters", "args": ["\n\\1é("]}
+{"fn": "regexp_source_fix", "args": ["ab[ "]}
+{"fn": "regexp_is_safe", "args": ["ab[ "]}
+{"fn": "sort_regexp_flags", "args": ["ab[ "]}
+{"fn": "characters", "args": ["ab[ "]}
+{"fn": "regexp_source_fix", "args": ["}\tay}vu\\g"]}
+{"fn": "regexp_is_safe", "args": ["}\tay}vu\\g"]}
+{"fn": "sort_regexp_flags", "args": ["}\tay}vu\\g"]}
+{"fn": "characters", "args": ["}\tay}vu\\g"]}
+{"fn": "regexp_source_fix", "args": [" "]}
+{"fn": "regexp_is_safe", "args": [" "]}
+{"fn": "sort_regexp_flags", "args": [" "]}
+{"fn": "characters", "args": [" "]}
+{"fn": "regexp_source_fix", "args": ["^.y|\n"]}
+{"fn": "regexp_is_safe", "args": ["^.y|\n"]}
+{"fn": "sort_regexp_flags", "args": ["^.y|\n"]}
+{"fn": "characters", "args": ["^.y|\n"]}
+{"fn": "regexp_source_fix", "args": ["y y﻿s1a\n "]}
+{"fn": "regexp_is_safe", "args": ["y y﻿s1a\n "]}
+{"fn": "sort_regexp_flags", "args": ["y y﻿s1a\n "]}
+{"fn": "characters", "args": ["y y﻿s1a\n "]}
+{"fn": "regexp_source_fix", "args": ["y}]\\"]}
+{"fn": "regexp_is_safe", "args": ["y}]\\"]}
+{"fn": "sort_regexp_flags", "args": ["y}]\\"]}
+{"fn": "characters", "args": ["y}]\\"]}
+{"fn": "regexp_source_fix", "args": ["]a\\|a\u0000g{{"]}
+{"fn": "regexp_is_safe", "args": ["]a\\|a\u0000g{{"]}
+{"fn": "sort_regexp_flags", "args": ["]a\\|a\u0000g{{"]}
+{"fn": "characters", "args": ["]a\\|a\u0000g{{"]}
+{"fn": "regexp_source_fix", "args": ["dx{-g i]"]}
+{"fn": "regexp_is_safe", "args": ["dx{-g i]"]}
+{"fn": "sort_regexp_flags", "args": ["dx{-g i]"]}
+{"fn": "characters", "args": ["dx{-g i]"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["{|^)\n"]}
+{"fn": "regexp_is_safe", "args": ["{|^)\n"]}
+{"fn": "sort_regexp_flags", "args": ["{|^)\n"]}
+{"fn": "characters", "args": ["{|^)\n"]}
+{"fn": "regexp_source_fix", "args": ["\n\u0000{_1$)}]$😀_"]}
+{"fn": "regexp_is_safe", "args": ["\n\u0000{_1$)}]$😀_"]}
+{"fn": "sort_regexp_flags", "args": ["\n\u0000{_1$)}]$😀_"]}
+{"fn": "characters", "args": ["\n\u0000{_1$)}]$😀_"]}
+{"fn": "regexp_source_fix", "args": ["\u0000vu.émb-"]}
+{"fn": "regexp_is_safe", "args": ["\u0000vu.émb-"]}
+{"fn": "sort_regexp_flags", "args": ["\u0000vu.émb-"]}
+{"fn": "characters", "args": ["\u0000vu.émb-"]}
+{"fn": "regexp_source_fix", "args": ["\né}v(u\t(x"]}
+{"fn": "regexp_is_safe", "args": ["\né}v(u\t(x"]}
+{"fn": "sort_regexp_flags", "args": ["\né}v(u\t(x"]}
+{"fn": "characters", "args": ["\né}v(u\t(x"]}
+{"fn": "regexp_source_fix", "args": ["s\\u-)"]}
+{"fn": "regexp_is_safe", "args": ["s\\u-)"]}
+{"fn": "sort_regexp_flags", "args": ["s\\u-)"]}
+{"fn": "characters", "args": ["s\\u-)"]}
+{"fn": "regexp_source_fix", "args": ["😀\\ (1"]}
+{"fn": "regexp_is_safe", "args": ["😀\\ (1"]}
+{"fn": "sort_regexp_flags", "args": ["😀\\ (1"]}
+{"fn": "characters", "args": ["😀\\ (1"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["{{ixi\u0000^gy\t"]}
+{"fn": "regexp_is_safe", "args": ["{{ixi\u0000^gy\t"]}
+{"fn": "sort_regexp_flags", "args": ["{{ixi\u0000^gy\t"]}
+{"fn": "characters", "args": ["{{ixi\u0000^gy\t"]}
+{"fn": "regexp_source_fix", "args": [".-b\n﻿ }[p"]}
+{"fn": "regexp_is_safe", "args": [".-b\n﻿ }[p"]}
+{"fn": "sort_regexp_flags", "args": [".-b\n﻿ }[p"]}
+{"fn": "characters", "args": [".-b\n﻿ }[p"]}
+{"fn": "regexp_source_fix", "args": ["p vd {\u0000mu"]}
+{"fn": "regexp_is_safe", "args": ["p vd {\u0000mu"]}
+{"fn": "sort_regexp_flags", "args": ["p vd {\u0000mu"]}
+{"fn": "characters", "args": ["p vd {\u0000mu"]}
+{"fn": "regexp_source_fix", "args": ["v^p y﻿$u\rus"]}
+{"fn": "regexp_is_safe", "args": ["v^p y﻿$u\rus"]}
+{"fn": "sort_regexp_flags", "args": ["v^p y﻿$u\rus"]}
+{"fn": "characters", "args": ["v^p y﻿$u\rus"]}
+{"fn": "regexp_source_fix", "args": [")^v  y{bé\\($"]}
+{"fn": "regexp_is_safe", "args": [")^v  y{bé\\($"]}
+{"fn": "sort_regexp_flags", "args": [")^v  y{bé\\($"]}
+{"fn": "characters", "args": [")^v  y{bé\\($"]}
+{"fn": "regexp_source_fix", "args": ["$\tm}-\u0000{"]}
+{"fn": "regexp_is_safe", "args": ["$\tm}-\u0000{"]}
+{"fn": "sort_regexp_flags", "args": ["$\tm}-\u0000{"]}
+{"fn": "characters", "args": ["$\tm}-\u0000{"]}
+{"fn": "regexp_source_fix", "args": ["mg\t﻿"]}
+{"fn": "regexp_is_safe", "args": ["mg\t﻿"]}
+{"fn": "sort_regexp_flags", "args": ["mg\t﻿"]}
+{"fn": "characters", "args": ["mg\t﻿"]}
+{"fn": "regexp_source_fix", "args": ["u\u0000}- -{m-y"]}
+{"fn": "regexp_is_safe", "args": ["u\u0000}- -{m-y"]}
+{"fn": "sort_regexp_flags", "args": ["u\u0000}- -{m-y"]}
+{"fn": "characters", "args": ["u\u0000}- -{m-y"]}
+{"fn": "regexp_source_fix", "args": ["y[\u0000|s{i"]}
+{"fn": "regexp_is_safe", "args": ["y[\u0000|s{i"]}
+{"fn": "sort_regexp_flags", "args": ["y[\u0000|s{i"]}
+{"fn": "characters", "args": ["y[\u0000|s{i"]}
+{"fn": "regexp_source_fix", "args": [" \\}p"]}
+{"fn": "regexp_is_safe", "args": [" \\}p"]}
+{"fn": "sort_regexp_flags", "args": [" \\}p"]}
+{"fn": "characters", "args": [" \\}p"]}
+{"fn": "regexp_source_fix", "args": [" \\é\r"]}
+{"fn": "regexp_is_safe", "args": [" \\é\r"]}
+{"fn": "sort_regexp_flags", "args": [" \\é\r"]}
+{"fn": "characters", "args": [" \\é\r"]}
+{"fn": "regexp_source_fix", "args": ["]}1d^ "]}
+{"fn": "regexp_is_safe", "args": ["]}1d^ "]}
+{"fn": "sort_regexp_flags", "args": ["]}1d^ "]}
+{"fn": "characters", "args": ["]}1d^ "]}
+{"fn": "regexp_source_fix", "args": [" \rb"]}
+{"fn": "regexp_is_safe", "args": [" \rb"]}
+{"fn": "sort_regexp_flags", "args": [" \rb"]}
+{"fn": "characters", "args": [" \rb"]}
+{"fn": "regexp_source_fix", "args": ["\r \u0000\tub\\}i"]}
+{"fn": "regexp_is_safe", "args": ["\r \u0000\tub\\}i"]}
+{"fn": "sort_regexp_flags", "args": ["\r \u0000\tub\\}i"]}
+{"fn": "characters", "args": ["\r \u0000\tub\\}i"]}
+{"fn": "regexp_source_fix", "args": ["\\ps\\éss\\"]}
+{"fn": "regexp_is_safe", "args": ["\\ps\\éss\\"]}
+{"fn": "sort_regexp_flags", "args": ["\\ps\\éss\\"]}
+{"fn": "characters", "args": ["\\ps\\éss\\"]}
+{"fn": "regexp_source_fix", "args": ["|$_u{\r/\n p"]}
+{"fn": "regexp_is_safe", "args": ["|$_u{\r/\n p"]}
+{"fn": "sort_regexp_flags", "args": ["|$_u{\r/\n p"]}
+{"fn": "characters", "args": ["|$_u{\r/\n p"]}
+{"fn": "regexp_source_fix", "args": ["u|1$g(\\\\s"]}
+{"fn": "regexp_is_safe", "args": ["u|1$g(\\\\s"]}
+{"fn": "sort_regexp_flags", "args": ["u|1$g(\\\\s"]}
+{"fn": "characters", "args": ["u|1$g(\\\\s"]}
+{"fn": "regexp_source_fix", "args": ["s\r/_u} \\{"]}
+{"fn": "regexp_is_safe", "args": ["s\r/_u} \\{"]}
+{"fn": "sort_regexp_flags", "args": ["s\r/_u} \\{"]}
+{"fn": "characters", "args": ["s\r/_u} \\{"]}
+{"fn": "regexp_source_fix", "args": ["{. "]}
+{"fn": "regexp_is_safe", "args": ["{. "]}
+{"fn": "sort_regexp_flags", "args": ["{. "]}
+{"fn": "characters", "args": ["{. "]}
+{"fn": "regexp_source_fix", "args": ["v[y -"]}
+{"fn": "regexp_is_safe", "args": ["v[y -"]}
+{"fn": "sort_regexp_flags", "args": ["v[y -"]}
+{"fn": "characters", "args": ["v[y -"]}
+{"fn": "regexp_source_fix", "args": ["{1\tu😀_g)"]}
+{"fn": "regexp_is_safe", "args": ["{1\tu😀_g)"]}
+{"fn": "sort_regexp_flags", "args": ["{1\tu😀_g)"]}
+{"fn": "characters", "args": ["{1\tu😀_g)"]}
+{"fn": "regexp_source_fix", "args": ["\nm﻿(﻿iv..ibg"]}
+{"fn": "regexp_is_safe", "args": ["\nm﻿(﻿iv..ibg"]}
+{"fn": "sort_regexp_flags", "args": ["\nm﻿(﻿iv..ibg"]}
+{"fn": "characters", "args": ["\nm﻿(﻿iv..ibg"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": [") v{p😀$ "]}
+{"fn": "regexp_is_safe", "args": [") v{p😀$ "]}
+{"fn": "sort_regexp_flags", "args": [") v{p😀$ "]}
+{"fn": "characters", "args": [") v{p😀$ "]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["ba\r ^é﻿{g"]}
+{"fn": "regexp_is_safe", "args": ["ba\r ^é﻿{g"]}
+{"fn": "sort_regexp_flags", "args": ["ba\r ^é﻿{g"]}
+{"fn": "characters", "args": ["ba\r ^é﻿{g"]}
+{"fn": "regexp_source_fix", "args": ["v{{}.\\y ]"]}
+{"fn": "regexp_is_safe", "args": ["v{{}.\\y ]"]}
+{"fn": "sort_regexp_flags", "args": ["v{{}.\\y ]"]}
+{"fn": "characters", "args": ["v{{}.\\y ]"]}
+{"fn": "regexp_source_fix", "args": ["épyx(és"]}
+{"fn": "regexp_is_safe", "args": ["épyx(és"]}
+{"fn": "sort_regexp_flags", "args": ["épyx(és"]}
+{"fn": "characters", "args": ["épyx(és"]}
+{"fn": "regexp_source_fix", "args": ["\\ \\\u0000$y\r😀\tx/x"]}
+{"fn": "regexp_is_safe", "args": ["\\ \\\u0000$y\r😀\tx/x"]}
+{"fn": "sort_regexp_flags", "args": ["\\ \\\u0000$y\r😀\tx/x"]}
+{"fn": "characters", "args": ["\\ \\\u0000$y\r😀\tx/x"]}
+{"fn": "regexp_source_fix", "args": ["p😀\\g\\g[ 😀y"]}
+{"fn": "regexp_is_safe", "args": ["p😀\\g\\g[ 😀y"]}
+{"fn": "sort_regexp_flags", "args": ["p😀\\g\\g[ 😀y"]}
+{"fn": "characters", "args": ["p😀\\g\\g[ 😀y"]}
+{"fn": "regexp_source_fix", "args": ["s[i"]}
+{"fn": "regexp_is_safe", "args": ["s[i"]}
+{"fn": "sort_regexp_flags", "args": ["s[i"]}
+{"fn": "characters", "args": ["s[i"]}
+{"fn": "regexp_source_fix", "args": ["|é\t}"]}
+{"fn": "regexp_is_safe", "args": ["|é\t}"]}
+{"fn": "sort_regexp_flags", "args": ["|é\t}"]}
+{"fn": "characters", "args": ["|é\t}"]}
+{"fn": "regexp_source_fix", "args": ["ibmd u\\"]}
+{"fn": "regexp_is_safe", "args": ["ibmd u\\"]}
+{"fn": "sort_regexp_flags", "args": ["ibmd u\\"]}
+{"fn": "characters", "args": ["ibmd u\\"]}
+{"fn": "regexp_source_fix", "args": [" }s_1]é"]}
+{"fn": "regexp_is_safe", "args": [" }s_1]é"]}
+{"fn": "sort_regexp_flags", "args": [" }s_1]é"]}
+{"fn": "characters", "args": [" }s_1]é"]}
+{"fn": "regexp_source_fix", "args": ["\rév\n]{[bm"]}
+{"fn": "regexp_is_safe", "args": ["\rév\n]{[bm"]}
+{"fn": "sort_regexp_flags", "args": ["\rév\n]{[bm"]}
+{"fn": "characters", "args": ["\rév\n]{[bm"]}
+{"fn": "regexp_source_fix", "args": ["\\a{\\bm{^y "]}
+{"fn": "regexp_is_safe", "args": ["\\a{\\bm{^y "]}
+{"fn": "sort_regexp_flags", "args": ["\\a{\\bm{^y "]}
+{"fn": "characters", "args": ["\\a{\\bm{^y "]}
+{"fn": "regexp_source_fix", "args": ["}($ /u$u\n- }"]}
+{"fn": "regexp_is_safe", "args": ["}($ /u$u\n- }"]}
+{"fn": "sort_regexp_flags", "args": ["}($ /u$u\n- }"]}
+{"fn": "characters", "args": ["}($ /u$u\n- }"]}
+{"fn": "regexp_source_fix", "args": ["p\\\nb^1😀\t[ \\\r"]}
+{"fn": "regexp_is_safe", "args": ["p\\\nb^1😀\t[ \\\r"]}
+{"fn": "sort_regexp_flags", "args": ["p\\\nb^1😀\t[ \\\r"]}
+{"fn": "characters", "args": ["p\\\nb^1😀\t[ \\\r"]}
+{"fn": "regexp_source_fix", "args": ["\u0000aa|b"]}
+{"fn": "regexp_is_safe", "args": ["\u0000aa|b"]}
+{"fn": "sort_regexp_flags", "args": ["\u0000aa|b"]}
+{"fn": "characters", "args": ["\u0000aa|b"]}
+{"fn": "regexp_source_fix", "args": ["[\\{😀 {p "]}
+{"fn": "regexp_is_safe", "args": ["[\\{😀 {p "]}
+{"fn": "sort_regexp_flags", "args": ["[\\{😀 {p "]}
+{"fn": "characters", "args": ["[\\{😀 {p "]}
+{"fn": "regexp_source_fix", "args": ["a.y|\u0000yé😀"]}
+{"fn": "regexp_is_safe", "args": ["a.y|\u0000yé😀"]}
+{"fn": "sort_regexp_flags", "args": ["a.y|\u0000yé😀"]}
+{"fn": "characters", "args": ["a.y|\u0000yé😀"]}
+{"fn": "regexp_source_fix", "args": ["\u0000i{\\gi\u0000\n}^\r"]}
+{"fn": "regexp_is_safe", "args": ["\u0000i{\\gi\u0000\n}^\r"]}
+{"fn": "sort_regexp_flags", "args": ["\u0000i{\\gi\u0000\n}^\r"]}
+{"fn": "characters", "args": ["\u0000i{\\gi\u0000\n}^\r"]}
+{"fn": "regexp_source_fix", "args": ["﻿vi\\s\n"]}
+{"fn": "regexp_is_safe", "args": ["﻿vi\\s\n"]}
+{"fn": "sort_regexp_flags", "args": ["﻿vi\\s\n"]}
+{"fn": "characters", "args": ["﻿vi\\s\n"]}
+{"fn": "regexp_source_fix", "args": ["( d﻿u/i$[s"]}
+{"fn": "regexp_is_safe", "args": ["( d﻿u/i$[s"]}
+{"fn": "sort_regexp_flags", "args": ["( d﻿u/i$[s"]}
+{"fn": "characters", "args": ["( d﻿u/i$[s"]}
+{"fn": "regexp_source_fix", "args": ["/x{xx/{p"]}
+{"fn": "regexp_is_safe", "args": ["/x{xx/{p"]}
+{"fn": "sort_regexp_flags", "args": ["/x{xx/{p"]}
+{"fn": "characters", "args": ["/x{xx/{p"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["1^g"]}
+{"fn": "regexp_is_safe", "args": ["1^g"]}
+{"fn": "sort_regexp_flags", "args": ["1^g"]}
+{"fn": "characters", "args": ["1^g"]}
+{"fn": "regexp_source_fix", "args": ["_x }a _\n\r$﻿"]}
+{"fn": "regexp_is_safe", "args": ["_x }a _\n\r$﻿"]}
+{"fn": "sort_regexp_flags", "args": ["_x }a _\n\r$﻿"]}
+{"fn": "characters", "args": ["_x }a _\n\r$﻿"]}
+{"fn": "regexp_source_fix", "args": ["]﻿s(\t"]}
+{"fn": "regexp_is_safe", "args": ["]﻿s(\t"]}
+{"fn": "sort_regexp_flags", "args": ["]﻿s(\t"]}
+{"fn": "characters", "args": ["]﻿s(\t"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": [")^u- x "]}
+{"fn": "regexp_is_safe", "args": [")^u- x "]}
+{"fn": "sort_regexp_flags", "args": [")^u- x "]}
+{"fn": "characters", "args": [")^u- x "]}
+{"fn": "regexp_source_fix", "args": ["xy\u0000$.i_s\u0000p"]}
+{"fn": "regexp_is_safe", "args": ["xy\u0000$.i_s\u0000p"]}
+{"fn": "sort_regexp_flags", "args": ["xy\u0000$.i_s\u0000p"]}
+{"fn": "characters", "args": ["xy\u0000$.i_s\u0000p"]}
+{"fn": "regexp_source_fix", "args": [" 😀_gg)y.-)\t😀"]}
+{"fn": "regexp_is_safe", "args": [" 😀_gg)y.-)\t😀"]}
+{"fn": "sort_regexp_flags", "args": [" 😀_gg)y.-)\t😀"]}
+{"fn": "characters", "args": [" 😀_gg)y.-)\t😀"]}
+{"fn": "regexp_source_fix", "args": ["\u0000."]}
+{"fn": "regexp_is_safe", "args": ["\u0000."]}
+{"fn": "sort_regexp_flags", "args": ["\u0000."]}
+{"fn": "characters", "args": ["\u0000."]}
+{"fn": "regexp_source_fix", "args": [".é.}v"]}
+{"fn": "regexp_is_safe", "args": [".é.}v"]}
+{"fn": "sort_regexp_flags", "args": [".é.}v"]}
+{"fn": "characters", "args": [".é.}v"]}
+{"fn": "regexp_source_fix", "args": ["{{("]}
+{"fn": "regexp_is_safe", "args": ["{{("]}
+{"fn": "sort_regexp_flags", "args": ["{{("]}
+{"fn": "characters", "args": ["{{("]}
+{"fn": "regexp_source_fix", "args": ["p\n"]}
+{"fn": "regexp_is_safe", "args": ["p\n"]}
+{"fn": "sort_regexp_flags", "args": ["p\n"]}
+{"fn": "characters", "args": ["p\n"]}
+{"fn": "regexp_source_fix", "args": ["xv[a/"]}
+{"fn": "regexp_is_safe", "args": ["xv[a/"]}
+{"fn": "sort_regexp_flags", "args": ["xv[a/"]}
+{"fn": "characters", "args": ["xv[a/"]}
+{"fn": "regexp_source_fix", "args": ["gx"]}
+{"fn": "regexp_is_safe", "args": ["gx"]}
+{"fn": "sort_regexp_flags", "args": ["gx"]}
+{"fn": "characters", "args": ["gx"]}
+{"fn": "regexp_source_fix", "args": ["v"]}
+{"fn": "regexp_is_safe", "args": ["v"]}
+{"fn": "sort_regexp_flags", "args": ["v"]}
+{"fn": "characters", "args": ["v"]}
+{"fn": "regexp_source_fix", "args": ["..m] "]}
+{"fn": "regexp_is_safe", "args": ["..m] "]}
+{"fn": "sort_regexp_flags", "args": ["..m] "]}
+{"fn": "characters", "args": ["..m] "]}
+{"fn": "regexp_source_fix", "args": ["$d]a"]}
+{"fn": "regexp_is_safe", "args": ["$d]a"]}
+{"fn": "sort_regexp_flags", "args": ["$d]a"]}
+{"fn": "characters", "args": ["$d]a"]}
+{"fn": "regexp_source_fix", "args": ["p){.{\\b"]}
+{"fn": "regexp_is_safe", "args": ["p){.{\\b"]}
+{"fn": "sort_regexp_flags", "args": ["p){.{\\b"]}
+{"fn": "characters", "args": ["p){.{\\b"]}
+{"fn": "regexp_source_fix", "args": ["|. _v"]}
+{"fn": "regexp_is_safe", "args": ["|. _v"]}
+{"fn": "sort_regexp_flags", "args": ["|. _v"]}
+{"fn": "characters", "args": ["|. _v"]}
+{"fn": "regexp_source_fix", "args": ["uxg\\﻿}\\\t"]}
+{"fn": "regexp_is_safe", "args": ["uxg\\﻿}\\\t"]}
+{"fn": "sort_regexp_flags", "args": ["uxg\\﻿}\\\t"]}
+{"fn": "characters", "args": ["uxg\\﻿}\\\t"]}
+{"fn": "regexp_source_fix", "args": ["\r-{m"]}
+{"fn": "regexp_is_safe", "args": ["\r-{m"]}
+{"fn": "sort_regexp_flags", "args": ["\r-{m"]}
+{"fn": "characters", "args": ["\r-{m"]}
+{"fn": "regexp_source_fix", "args": [" isg g] .p|"]}
+{"fn": "regexp_is_safe", "args": [" isg g] .p|"]}
+{"fn": "sort_regexp_flags", "args": [" isg g] .p|"]}
+{"fn": "characters", "args": [" isg g] .p|"]}
+{"fn": "regexp_source_fix", "args": ["}"]}
+{"fn": "regexp_is_safe", "args": ["}"]}
+{"fn": "sort_regexp_flags", "args": ["}"]}
+{"fn": "characters", "args": ["}"]}
+{"fn": "regexp_source_fix", "args": ["[d"]}
+{"fn": "regexp_is_safe", "args": ["[d"]}
+{"fn": "sort_regexp_flags", "args": ["[d"]}
+{"fn": "characters", "args": ["[d"]}
+{"fn": "regexp_source_fix", "args": ["v\n]xv\nd/["]}
+{"fn": "regexp_is_safe", "args": ["v\n]xv\nd/["]}
+{"fn": "sort_regexp_flags", "args": ["v\n]xv\nd/["]}
+{"fn": "characters", "args": ["v\n]xv\nd/["]}
+{"fn": "regexp_source_fix", "args": ["1gy x-b_}-"]}
+{"fn": "regexp_is_safe", "args": ["1gy x-b_}-"]}
+{"fn": "sort_regexp_flags", "args": ["1gy x-b_}-"]}
+{"fn": "characters", "args": ["1gy x-b_}-"]}
+{"fn": "regexp_source_fix", "args": ["\u0000éu\u0000 "]}
+{"fn": "regexp_is_safe", "args": ["\u0000éu\u0000 "]}
+{"fn": "sort_regexp_flags", "args": ["\u0000éu\u0000 "]}
+{"fn": "characters", "args": ["\u0000éu\u0000 "]}
+{"fn": "regexp_source_fix", "args": ["]x$./|\\ -\t(("]}
+{"fn": "regexp_is_safe", "args": ["]x$./|\\ -\t(("]}
+{"fn": "sort_regexp_flags", "args": ["]x$./|\\ -\t(("]}
+{"fn": "characters", "args": ["]x$./|\\ -\t(("]}
+{"fn": "regexp_source_fix", "args": ["[/){\u0000]$|b^\\"]}
+{"fn": "regexp_is_safe", "args": ["[/){\u0000]$|b^\\"]}
+{"fn": "sort_regexp_flags", "args": ["[/){\u0000]$|b^\\"]}
+{"fn": "characters", "args": ["[/){\u0000]$|b^\\"]}
+{"fn": "regexp_source_fix", "args": ["😀}$ \nd﻿ux("]}
+{"fn": "regexp_is_safe", "args": ["😀}$ \nd﻿ux("]}
+{"fn": "sort_regexp_flags", "args": ["😀}$ \nd﻿ux("]}
+{"fn": "characters", "args": ["😀}$ \nd﻿ux("]}
+{"fn": "regexp_source_fix", "args": [" "]}
+{"fn": "regexp_is_safe", "args": [" "]}
+{"fn": "sort_regexp_flags", "args": [" "]}
+{"fn": "characters", "args": [" "]}
+{"fn": "regexp_source_fix", "args": ["\u0000\t\\"]}
+{"fn": "regexp_is_safe", "args": ["\u0000\t\\"]}
+{"fn": "sort_regexp_flags", "args": ["\u0000\t\\"]}
+{"fn": "characters", "args": ["\u0000\t\\"]}
+{"fn": "regexp_source_fix", "args": ["|"]}
+{"fn": "regexp_is_safe", "args": ["|"]}
+{"fn": "sort_regexp_flags", "args": ["|"]}
+{"fn": "characters", "args": ["|"]}
+{"fn": "regexp_source_fix", "args": ["é"]}
+{"fn": "regexp_is_safe", "args": ["é"]}
+{"fn": "sort_regexp_flags", "args": ["é"]}
+{"fn": "characters", "args": ["é"]}
+{"fn": "regexp_source_fix", "args": ["(\r}u)\r﻿/-"]}
+{"fn": "regexp_is_safe", "args": ["(\r}u)\r﻿/-"]}
+{"fn": "sort_regexp_flags", "args": ["(\r}u)\r﻿/-"]}
+{"fn": "characters", "args": ["(\r}u)\r﻿/-"]}
+{"fn": "regexp_source_fix", "args": ["/\r"]}
+{"fn": "regexp_is_safe", "args": ["/\r"]}
+{"fn": "sort_regexp_flags", "args": ["/\r"]}
+{"fn": "characters", "args": ["/\r"]}
+{"fn": "regexp_source_fix", "args": ["{su}.\\{ i."]}
+{"fn": "regexp_is_safe", "args": ["{su}.\\{ i."]}
+{"fn": "sort_regexp_flags", "args": ["{su}.\\{ i."]}
+{"fn": "characters", "args": ["{su}.\\{ i."]}
+{"fn": "regexp_source_fix", "args": [" sxg"]}
+{"fn": "regexp_is_safe", "args": [" sxg"]}
+{"fn": "sort_regexp_flags", "args": [" sxg"]}
+{"fn": "characters", "args": [" sxg"]}
+{"fn": "regexp_source_fix", "args": ["m﻿$^/\rmm x"]}
+{"fn": "regexp_is_safe", "args": ["m﻿$^/\rmm x"]}
+{"fn": "sort_regexp_flags", "args": ["m﻿$^/\rmm x"]}
+{"fn": "characters", "args": ["m﻿$^/\rmm x"]}
+{"fn": "regexp_source_fix", "args": ["[ gm}b\ré v(|"]}
+{"fn": "regexp_is_safe", "args": ["[ gm}b\ré v(|"]}
+{"fn": "sort_regexp_flags", "args": ["[ gm}b\ré v(|"]}
+{"fn": "characters", "args": ["[ gm}b\ré v(|"]}
+{"fn": "regexp_source_fix", "args": ["-{vu}(﻿\rs\\ "]}
+{"fn": "regexp_is_safe", "args": ["-{vu}(﻿\rs\\ "]}
+{"fn": "sort_regexp_flags", "args": ["-{vu}(﻿\rs\\ "]}
+{"fn": "characters", "args": ["-{vu}(﻿\rs\\ "]}
+{"fn": "regexp_source_fix", "args": ["/"]}
+{"fn": "regexp_is_safe", "args": ["/"]}
+{"fn": "sort_regexp_flags", "args": ["/"]}
+{"fn": "characters", "args": ["/"]}
+{"fn": "regexp_source_fix", "args": ["s\ni😀]d}é-"]}
+{"fn": "regexp_is_safe", "args": ["s\ni😀]d}é-"]}
+{"fn": "sort_regexp_flags", "args": ["s\ni😀]d}é-"]}
+{"fn": "characters", "args": ["s\ni😀]d}é-"]}
+{"fn": "regexp_source_fix", "args": ["($]éé\r{[p"]}
+{"fn": "regexp_is_safe", "args": ["($]éé\r{[p"]}
+{"fn": "sort_regexp_flags", "args": ["($]éé\r{[p"]}
+{"fn": "characters", "args": ["($]éé\r{[p"]}
+{"fn": "regexp_source_fix", "args": ["\r"]}
+{"fn": "regexp_is_safe", "args": ["\r"]}
+{"fn": "sort_regexp_flags", "args": ["\r"]}
+{"fn": "characters", "args": ["\r"]}
+{"fn": "regexp_source_fix", "args": ["\u00001"]}
+{"fn": "regexp_is_safe", "args": ["\u00001"]}
+{"fn": "sort_regexp_flags", "args": ["\u00001"]}
+{"fn": "characters", "args": ["\u00001"]}
+{"fn": "regexp_source_fix", "args": ["{\\﻿}|😀d"]}
+{"fn": "regexp_is_safe", "args": ["{\\﻿}|😀d"]}
+{"fn": "sort_regexp_flags", "args": ["{\\﻿}|😀d"]}
+{"fn": "characters", "args": ["{\\﻿}|😀d"]}
+{"fn": "regexp_source_fix", "args": ["é }{é. ( } \r"]}
+{"fn": "regexp_is_safe", "args": ["é }{é. ( } \r"]}
+{"fn": "sort_regexp_flags", "args": ["é }{é. ( } \r"]}
+{"fn": "characters", "args": ["é }{é. ( } \r"]}
+{"fn": "regexp_source_fix", "args": ["😀g][{\r"]}
+{"fn": "regexp_is_safe", "args": ["😀g][{\r"]}
+{"fn": "sort_regexp_flags", "args": ["😀g][{\r"]}
+{"fn": "characters", "args": ["😀g][{\r"]}
+{"fn": "regexp_source_fix", "args": ["b\n}]d😀-s﻿{m"]}
+{"fn": "regexp_is_safe", "args": ["b\n}]d😀-s﻿{m"]}
+{"fn": "sort_regexp_flags", "args": ["b\n}]d😀-s﻿{m"]}
+{"fn": "characters", "args": ["b\n}]d😀-s﻿{m"]}
+{"fn": "regexp_source_fix", "args": ["s﻿é{"]}
+{"fn": "regexp_is_safe", "args": ["s﻿é{"]}
+{"fn": "sort_regexp_flags", "args": ["s﻿é{"]}
+{"fn": "characters", "args": ["s﻿é{"]}
+{"fn": "regexp_source_fix", "args": ["😀$\nsx{d😀  }("]}
+{"fn": "regexp_is_safe", "args": ["😀$\nsx{d😀  }("]}
+{"fn": "sort_regexp_flags", "args": ["😀$\nsx{d😀  }("]}
+{"fn": "characters", "args": ["😀$\nsx{d😀  }("]}
+{"fn": "regexp_source_fix", "args": ["{["]}
+{"fn": "regexp_is_safe", "args": ["{["]}
+{"fn": "sort_regexp_flags", "args": ["{["]}
+{"fn": "characters", "args": ["{["]}
+{"fn": "regexp_source_fix", "args": ["$a\nya"]}
+{"fn": "regexp_is_safe", "args": ["$a\nya"]}
+{"fn": "sort_regexp_flags", "args": ["$a\nya"]}
+{"fn": "characters", "args": ["$a\nya"]}
+{"fn": "regexp_source_fix", "args": ["é..\u0000d|y\\| "]}
+{"fn": "regexp_is_safe", "args": ["é..\u0000d|y\\| "]}
+{"fn": "sort_regexp_flags", "args": ["é..\u0000d|y\\| "]}
+{"fn": "characters", "args": ["é..\u0000d|y\\| "]}
+{"fn": "regexp_source_fix", "args": ["|im"]}
+{"fn": "regexp_is_safe", "args": ["|im"]}
+{"fn": "sort_regexp_flags", "args": ["|im"]}
+{"fn": "characters", "args": ["|im"]}
+{"fn": "regexp_source_fix", "args": ["-  }b)i😀-"]}
+{"fn": "regexp_is_safe", "args": ["-  }b)i😀-"]}
+{"fn": "sort_regexp_flags", "args": ["-  }b)i😀-"]}
+{"fn": "characters", "args": ["-  }b)i😀-"]}
+{"fn": "regexp_source_fix", "args": ["\n-1 "]}
+{"fn": "regexp_is_safe", "args": ["\n-1 "]}
+{"fn": "sort_regexp_flags", "args": ["\n-1 "]}
+{"fn": "characters", "args": ["\n-1 "]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["}{m\r{"]}
+{"fn": "regexp_is_safe", "args": ["}{m\r{"]}
+{"fn": "sort_regexp_flags", "args": ["}{m\r{"]}
+{"fn": "characters", "args": ["}{m\r{"]}
+{"fn": "regexp_source_fix", "args": ["y]) u"]}
+{"fn": "regexp_is_safe", "args": ["y]) u"]}
+{"fn": "sort_regexp_flags", "args": ["y]) u"]}
+{"fn": "characters", "args": ["y]) u"]}
+{"fn": "regexp_source_fix", "args": ["v{am\u0000﻿( ﻿a}"]}
+{"fn": "regexp_is_safe", "args": ["v{am\u0000﻿( ﻿a}"]}
+{"fn": "sort_regexp_flags", "args": ["v{am\u0000﻿( ﻿a}"]}
+{"fn": "characters", "args": ["v{am\u0000﻿( ﻿a}"]}
+{"fn": "regexp_source_fix", "args": ["$(\n\n\n^- /"]}
+{"fn": "regexp_is_safe", "args": ["$(\n\n\n^- /"]}
+{"fn": "sort_regexp_flags", "args": ["$(\n\n\n^- /"]}
+{"fn": "characters", "args": ["$(\n\n\n^- /"]}
+{"fn": "regexp_source_fix", "args": ["b/\ty\u0000v}v} "]}
+{"fn": "regexp_is_safe", "args": ["b/\ty\u0000v}v} "]}
+{"fn": "sort_regexp_flags", "args": ["b/\ty\u0000v}v} "]}
+{"fn": "characters", "args": ["b/\ty\u0000v}v} "]}
+{"fn": "regexp_source_fix", "args": ["\\)m{g"]}
+{"fn": "regexp_is_safe", "args": ["\\)m{g"]}
+{"fn": "sort_regexp_flags", "args": ["\\)m{g"]}
+{"fn": "characters", "args": ["\\)m{g"]}
+{"fn": "regexp_source_fix", "args": [" "]}
+{"fn": "regexp_is_safe", "args": [" "]}
+{"fn": "sort_regexp_flags", "args": [" "]}
+{"fn": "characters", "args": [" "]}
+{"fn": "regexp_source_fix", "args": ["a{|"]}
+{"fn": "regexp_is_safe", "args": ["a{|"]}
+{"fn": "sort_regexp_flags", "args": ["a{|"]}
+{"fn": "characters", "args": ["a{|"]}
+{"fn": "regexp_source_fix", "args": ["  as"]}
+{"fn": "regexp_is_safe", "args": ["  as"]}
+{"fn": "sort_regexp_flags", "args": ["  as"]}
+{"fn": "characters", "args": ["  as"]}
+{"fn": "regexp_source_fix", "args": [" }\t \n^g"]}
+{"fn": "regexp_is_safe", "args": [" }\t \n^g"]}
+{"fn": "sort_regexp_flags", "args": [" }\t \n^g"]}
+{"fn": "characters", "args": [" }\t \n^g"]}
+{"fn": "regexp_source_fix", "args": ["}d$﻿é"]}
+{"fn": "regexp_is_safe", "args": ["}d$﻿é"]}
+{"fn": "sort_regexp_flags", "args": ["}d$﻿é"]}
+{"fn": "characters", "args": ["}d$﻿é"]}
+{"fn": "regexp_source_fix", "args": ["  "]}
+{"fn": "regexp_is_safe", "args": ["  "]}
+{"fn": "sort_regexp_flags", "args": ["  "]}
+{"fn": "characters", "args": ["  "]}
+{"fn": "regexp_source_fix", "args": ["  \\ \r|\té"]}
+{"fn": "regexp_is_safe", "args": ["  \\ \r|\té"]}
+{"fn": "sort_regexp_flags", "args": ["  \\ \r|\té"]}
+{"fn": "characters", "args": ["  \\ \r|\té"]}
+{"fn": "regexp_source_fix", "args": ["😀 }{g\\[$_.a"]}
+{"fn": "regexp_is_safe", "args": ["😀 }{g\\[$_.a"]}
+{"fn": "sort_regexp_flags", "args": ["😀 }{g\\[$_.a"]}
+{"fn": "characters", "args": ["😀 }{g\\[$_.a"]}
+{"fn": "regexp_source_fix", "args": ["\ta -"]}
+{"fn": "regexp_is_safe", "args": ["\ta -"]}
+{"fn": "sort_regexp_flags", "args": ["\ta -"]}
+{"fn": "characters", "args": ["\ta -"]}
+{"fn": "regexp_source_fix", "args": ["😀 1"]}
+{"fn": "regexp_is_safe", "args": ["😀 1"]}
+{"fn": "sort_regexp_flags", "args": ["😀 1"]}
+{"fn": "characters", "args": ["😀 1"]}
+{"fn": "regexp_source_fix", "args": ["^\r \u00001u \né_{m"]}
+{"fn": "regexp_is_safe", "args": ["^\r \u00001u \né_{m"]}
+{"fn": "sort_regexp_flags", "args": ["^\r \u00001u \né_{m"]}
+{"fn": "characters", "args": ["^\r \u00001u \né_{m"]}
+{"fn": "regexp_source_fix", "args": [" (-{\\"]}
+{"fn": "regexp_is_safe", "args": [" (-{\\"]}
+{"fn": "sort_regexp_flags", "args": [" (-{\\"]}
+{"fn": "characters", "args": [" (-{\\"]}
+{"fn": "regexp_source_fix", "args": ["//\n  "]}
+{"fn": "regexp_is_safe", "args": ["//\n  "]}
+{"fn": "sort_regexp_flags", "args": ["//\n  "]}
+{"fn": "characters", "args": ["//\n  "]}
+{"fn": "regexp_source_fix", "args": ["^}"]}
+{"fn": "regexp_is_safe", "args": ["^}"]}
+{"fn": "sort_regexp_flags", "args": ["^}"]}
+{"fn": "characters", "args": ["^}"]}
+{"fn": "regexp_source_fix", "args": ["yb"]}
+{"fn": "regexp_is_safe", "args": ["yb"]}
+{"fn": "sort_regexp_flags", "args": ["yb"]}
+{"fn": "characters", "args": ["yb"]}
+{"fn": "regexp_source_fix", "args": ["}😀u"]}
+{"fn": "regexp_is_safe", "args": ["}😀u"]}
+{"fn": "sort_regexp_flags", "args": ["}😀u"]}
+{"fn": "characters", "args": ["}😀u"]}
+{"fn": "regexp_source_fix", "args": ["\u0000\\)\n|.u\u00001p\u0000"]}
+{"fn": "regexp_is_safe", "args": ["\u0000\\)\n|.u\u00001p\u0000"]}
+{"fn": "sort_regexp_flags", "args": ["\u0000\\)\n|.u\u00001p\u0000"]}
+{"fn": "characters", "args": ["\u0000\\)\n|.u\u00001p\u0000"]}
+{"fn": "regexp_source_fix", "args": ["p\rv"]}
+{"fn": "regexp_is_safe", "args": ["p\rv"]}
+{"fn": "sort_regexp_flags", "args": ["p\rv"]}
+{"fn": "characters", "args": ["p\rv"]}
+{"fn": "regexp_source_fix", "args": ["/ y-}||bgm\r("]}
+{"fn": "regexp_is_safe", "args": ["/ y-}||bgm\r("]}
+{"fn": "sort_regexp_flags", "args": ["/ y-}||bgm\r("]}
+{"fn": "characters", "args": ["/ y-}||bgm\r("]}
+{"fn": "regexp_source_fix", "args": ["-}[xp^m- pa\u0000"]}
+{"fn": "regexp_is_safe", "args": ["-}[xp^m- pa\u0000"]}
+{"fn": "sort_regexp_flags", "args": ["-}[xp^m- pa\u0000"]}
+{"fn": "characters", "args": ["-}[xp^m- pa\u0000"]}
+{"fn": "regexp_source_fix", "args": ["g😀 }-(﻿ |\t\r$"]}
+{"fn": "regexp_is_safe", "args": ["g😀 }-(﻿ |\t\r$"]}
+{"fn": "sort_regexp_flags", "args": ["g😀 }-(﻿ |\t\r$"]}
+{"fn": "characters", "args": ["g😀 }-(﻿ |\t\r$"]}
+{"fn": "regexp_source_fix", "args": ["$pux$ 😀u1["]}
+{"fn": "regexp_is_safe", "args": ["$pux$ 😀u1["]}
+{"fn": "sort_regexp_flags", "args": ["$pux$ 😀u1["]}
+{"fn": "characters", "args": ["$pux$ 😀u1["]}
+{"fn": "regexp_source_fix", "args": ["m\\m|1\\a)//1m"]}
+{"fn": "regexp_is_safe", "args": ["m\\m|1\\a)//1m"]}
+{"fn": "sort_regexp_flags", "args": ["m\\m|1\\a)//1m"]}
+{"fn": "characters", "args": ["m\\m|1\\a)//1m"]}
+{"fn": "regexp_source_fix", "args": ["{u é y$"]}
+{"fn": "regexp_is_safe", "args": ["{u é y$"]}
+{"fn": "sort_regexp_flags", "args": ["{u é y$"]}
+{"fn": "characters", "args": ["{u é y$"]}
+{"fn": "regexp_source_fix", "args": ["_\ndu i{"]}
+{"fn": "regexp_is_safe", "args": ["_\ndu i{"]}
+{"fn": "sort_regexp_flags", "args": ["_\ndu i{"]}
+{"fn": "characters", "args": ["_\ndu i{"]}
+{"fn": "regexp_source_fix", "args": ["]/  aép\nx{x"]}
+{"fn": "regexp_is_safe", "args": ["]/  aép\nx{x"]}
+{"fn": "sort_regexp_flags", "args": ["]/  aép\nx{x"]}
+{"fn": "characters", "args": ["]/  aép\nx{x"]}
+{"fn": "regexp_source_fix", "args": ["u{v}"]}
+{"fn": "regexp_is_safe", "args": ["u{v}"]}
+{"fn": "sort_regexp_flags", "args": ["u{v}"]}
+{"fn": "characters", "args": ["u{v}"]}
+{"fn": "regexp_source_fix", "args": ["y_$"]}
+{"fn": "regexp_is_safe", "args": ["y_$"]}
+{"fn": "sort_regexp_flags", "args": ["y_$"]}
+{"fn": "characters", "args": ["y_$"]}
+{"fn": "regexp_source_fix", "args": ["|s^1"]}
+{"fn": "regexp_is_safe", "args": ["|s^1"]}
+{"fn": "sort_regexp_flags", "args": ["|s^1"]}
+{"fn": "characters", "args": ["|s^1"]}
+{"fn": "regexp_source_fix", "args": ["}$."]}
+{"fn": "regexp_is_safe", "args": ["}$."]}
+{"fn": "sort_regexp_flags", "args": ["}$."]}
+{"fn": "characters", "args": ["}$."]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["  "]}
+{"fn": "regexp_is_safe", "args": ["  "]}
+{"fn": "sort_regexp_flags", "args": ["  "]}
+{"fn": "characters", "args": ["  "]}
+{"fn": "regexp_source_fix", "args": ["\tgy ﻿^x"]}
+{"fn": "regexp_is_safe", "args": ["\tgy ﻿^x"]}
+{"fn": "sort_regexp_flags", "args": ["\tgy ﻿^x"]}
+{"fn": "characters", "args": ["\tgy ﻿^x"]}
+{"fn": "regexp_source_fix", "args": ["g/"]}
+{"fn": "regexp_is_safe", "args": ["g/"]}
+{"fn": "sort_regexp_flags", "args": ["g/"]}
+{"fn": "characters", "args": ["g/"]}
+{"fn": "regexp_source_fix", "args": ["^"]}
+{"fn": "regexp_is_safe", "args": ["^"]}
+{"fn": "sort_regexp_flags", "args": ["^"]}
+{"fn": "characters", "args": ["^"]}
+{"fn": "regexp_source_fix", "args": ["u]idvmpx."]}
+{"fn": "regexp_is_safe", "args": ["u]idvmpx."]}
+{"fn": "sort_regexp_flags", "args": ["u]idvmpx."]}
+{"fn": "characters", "args": ["u]idvmpx."]}
+{"fn": "regexp_source_fix", "args": ["\r||v\\\ra﻿x]m^"]}
+{"fn": "regexp_is_safe", "args": ["\r||v\\\ra﻿x]m^"]}
+{"fn": "sort_regexp_flags", "args": ["\r||v\\\ra﻿x]m^"]}
+{"fn": "characters", "args": ["\r||v\\\ra﻿x]m^"]}
+{"fn": "regexp_source_fix", "args": ["1("]}
+{"fn": "regexp_is_safe", "args": ["1("]}
+{"fn": "sort_regexp_flags", "args": ["1("]}
+{"fn": "characters", "args": ["1("]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": [")b\\i{"]}
+{"fn": "regexp_is_safe", "args": [")b\\i{"]}
+{"fn": "sort_regexp_flags", "args": [")b\\i{"]}
+{"fn": "characters", "args": [")b\\i{"]}
+{"fn": "regexp_source_fix", "args": ["-\t^"]}
+{"fn": "regexp_is_safe", "args": ["-\t^"]}
+{"fn": "sort_regexp_flags", "args": ["-\t^"]}
+{"fn": "characters", "args": ["-\t^"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": ["{-ip d"]}
+{"fn": "regexp_is_safe", "args": ["{-ip d"]}
+{"fn": "sort_regexp_flags", "args": ["{-ip d"]}
+{"fn": "characters", "args": ["{-ip d"]}
+{"fn": "regexp_source_fix", "args": [" \\/﻿/ px|vis"]}
+{"fn": "regexp_is_safe", "args": [" \\/﻿/ px|vis"]}
+{"fn": "sort_regexp_flags", "args": [" \\/﻿/ px|vis"]}
+{"fn": "characters", "args": [" \\/﻿/ px|vis"]}
+{"fn": "regexp_source_fix", "args": ["\t|"]}
+{"fn": "regexp_is_safe", "args": ["\t|"]}
+{"fn": "sort_regexp_flags", "args": ["\t|"]}
+{"fn": "characters", "args": ["\t|"]}
+{"fn": "regexp_source_fix", "args": [""]}
+{"fn": "regexp_is_safe", "args": [""]}
+{"fn": "sort_regexp_flags", "args": [""]}
+{"fn": "characters", "args": [""]}
+{"fn": "regexp_source_fix", "args": [" yb}.\r}m.}m\r"]}
+{"fn": "regexp_is_safe", "args": [" yb}.\r}m.}m\r"]}
+{"fn": "sort_regexp_flags", "args": [" yb}.\r}m.}m\r"]}
+{"fn": "characters", "args": [" yb}.\r}m.}m\r"]}
+{"fn": "regexp_source_fix", "args": ["mxv{im)}_"]}
+{"fn": "regexp_is_safe", "args": ["mxv{im)}_"]}
+{"fn": "sort_regexp_flags", "args": ["mxv{im)}_"]}
+{"fn": "characters", "args": ["mxv{im)}_"]}
+{"fn": "regexp_source_fix", "args": ["]$ gv"]}
+{"fn": "regexp_is_safe", "args": ["]$ gv"]}
+{"fn": "sort_regexp_flags", "args": ["]$ gv"]}
+{"fn": "characters", "args": ["]$ gv"]}
+{"fn": "regexp_source_fix", "args": ["sx)iaé"]}
+{"fn": "regexp_is_safe", "args": ["sx)iaé"]}
+{"fn": "sort_regexp_flags", "args": ["sx)iaé"]}
+{"fn": "characters", "args": ["sx)iaé"]}
+{"fn": "regexp_source_fix", "args": ["]^/p}s\n{i"]}
+{"fn": "regexp_is_safe", "args": ["]^/p}s\n{i"]}
+{"fn": "sort_regexp_flags", "args": ["]^/p}s\n{i"]}
+{"fn": "characters", "args": ["]^/p}s\n{i"]}
+{"fn": "regexp_source_fix", "args": [" )﻿/\u0000i$v$.dp"]}
+{"fn": "regexp_is_safe", "args": [" )﻿/\u0000i$v$.dp"]}
+{"fn": "sort_regexp_flags", "args": [" )﻿/\u0000i$v$.dp"]}
+{"fn": "characters", "args": [" )﻿/\u0000i$v$.dp"]}
+{"fn": "regexp_source_fix", "args": ["g"]}
+{"fn": "regexp_is_safe", "args": ["g"]}
+{"fn": "sort_regexp_flags", "args": ["g"]}
+{"fn": "characters", "args": ["g"]}
+{"fn": "regexp_source_fix", "args": ["\\\n \tmy1"]}
+{"fn": "regexp_is_safe", "args": ["\\\n \tmy1"]}
+{"fn": "sort_regexp_flags", "args": ["\\\n \tmy1"]}
+{"fn": "characters", "args": ["\\\n \tmy1"]}
+{"fn": "regexp_source_fix", "args": ["g \u0000﻿ "]}
+{"fn": "regexp_is_safe", "args": ["g \u0000﻿ "]}
+{"fn": "sort_regexp_flags", "args": ["g \u0000﻿ "]}
+{"fn": "characters", "args": ["g \u0000﻿ "]}
+{"fn": "regexp_source_fix", "args": ["1/am}{pa$$u$"]}
+{"fn": "regexp_is_safe", "args": ["1/am}{pa$$u$"]}
+{"fn": "sort_regexp_flags", "args": ["1/am}{pa$$u$"]}
+{"fn": "characters", "args": ["1/am}{pa$$u$"]}
+{"fn": "regexp_source_fix", "args": ["|uy{{ "]}
+{"fn": "regexp_is_safe", "args": ["|uy{{ "]}
+{"fn": "sort_regexp_flags", "args": ["|uy{{ "]}
+{"fn": "characters", "args": ["|uy{{ "]}
+{"fn": "regexp_source_fix", "args": ["./dbéu\u0000/\u0000^\\"]}
+{"fn": "regexp_is_safe", "args": ["./dbéu\u0000/\u0000^\\"]}
+{"fn": "sort_regexp_flags", "args": ["./dbéu\u0000/\u0000^\\"]}
+{"fn": "characters", "args": ["./dbéu\u0000/\u0000^\\"]}
+{"fn": "regexp_source_fix", "args": [" \t[$é\tib{"]}
+{"fn": "regexp_is_safe", "args": [" \t[$é\tib{"]}
+{"fn": "sort_regexp_flags", "args": [" \t[$é\tib{"]}
+{"fn": "characters", "args": [" \t[$é\tib{"]}
+{"fn": "regexp_source_fix", "args": [" ^a"]}
+{"fn": "regexp_is_safe", "args": [" ^a"]}
+{"fn": "sort_regexp_flags", "args": [" ^a"]}
+{"fn": "characters", "args": [" ^a"]}
+{"fn": "regexp_source_fix", "args": ["\nxdb"]}
+{"fn": "regexp_is_safe", "args": ["\nxdb"]}
+{"fn": "sort_regexp_flags", "args": ["\nxdb"]}
+{"fn": "characters", "args": ["\nxdb"]}
+{"fn": "regexp_source_fix", "args": ["x_i\u000011^i1é"]}
+{"fn": "regexp_is_safe", "args": ["x_i\u000011^i1é"]}
+{"fn": "sort_regexp_flags", "args": ["x_i\u000011^i1é"]}
+{"fn": "characters", "args": ["x_i\u000011^i1é"]}
+{"fn": "regexp_source_fix", "args": ["m v"]}
+{"fn": "regexp_is_safe", "args": ["m v"]}
+{"fn": "sort_regexp_flags", "args": ["m v"]}
+{"fn": "characters", "args": ["m v"]}
+{"fn": "regexp_source_fix", "args": ["\t v\\.\u0000asé\\"]}
+{"fn": "regexp_is_safe", "args": ["\t v\\.\u0000asé\\"]}
+{"fn": "sort_regexp_flags", "args": ["\t v\\.\u0000asé\\"]}
+{"fn": "characters", "args": ["\t v\\.\u0000asé\\"]}
+{"fn": "regexp_source_fix", "args": ["pb]i^\r]"]}
+{"fn": "regexp_is_safe", "args": ["pb]i^\r]"]}
+{"fn": "sort_regexp_flags", "args": ["pb]i^\r]"]}
+{"fn": "characters", "args": ["pb]i^\r]"]}
+{"fn": "regexp_source_fix", "args": ["﻿1\n\n (a)😀"]}
+{"fn": "regexp_is_safe", "args": ["﻿1\n\n (a)😀"]}
+{"fn": "sort_regexp_flags", "args": ["﻿1\n\n (a)😀"]}
+{"fn": "characters", "args": ["﻿1\n\n (a)😀"]}
+{"fn": "regexp_source_fix", "args": ["puu."]}
+{"fn": "regexp_is_safe", "args": ["puu."]}
+{"fn": "sort_regexp_flags", "args": ["puu."]}
+{"fn": "characters", "args": ["puu."]}
+{"fn": "regexp_source_fix", "args": ["😀é﻿éd\t \\😀"]}
+{"fn": "regexp_is_safe", "args": ["😀é﻿éd\t \\😀"]}
+{"fn": "sort_regexp_flags", "args": ["😀é﻿éd\t \\😀"]}
+{"fn": "characters", "args": ["😀é﻿éd\t \\😀"]}
+{"fn": "regexp_source_fix", "args": ["{\\^i[v\u0000pi -a"]}
+{"fn": "regexp_is_safe", "args": ["{\\^i[v\u0000pi -a"]}
+{"fn": "sort_regexp_flags", "args": ["{\\^i[v\u0000pi -a"]}
+{"fn": "characters", "args": ["{\\^i[v\u0000pi -a"]}
+{"fn": "regexp_source_fix", "args": ["x^-/😀\r"]}
+{"fn": "regexp_is_safe", "args": ["x^-/😀\r"]}
+{"fn": "sort_regexp_flags", "args": ["x^-/😀\r"]}
+{"fn": "characters", "args": ["x^-/😀\r"]}
+{"fn": "regexp_source_fix", "args": ["v ug\u0000)\tb[(_("]}
+{"fn": "regexp_is_safe", "args": ["v ug\u0000)\tb[(_("]}
+{"fn": "sort_regexp_flags", "args": ["v ug\u0000)\tb[(_("]}
+{"fn": "characters", "args": ["v ug\u0000)\tb[(_("]}
+{"fn": "regexp_source_fix", "args": ["u_}"]}
+{"fn": "regexp_is_safe", "args": ["u_}"]}
+{"fn": "sort_regexp_flags", "args": ["u_}"]}
+{"fn": "characters", "args": ["u_}"]}
+{"fn": "regexp_source_fix", "args": ["$"]}
+{"fn": "regexp_is_safe", "args": ["$"]}
+{"fn": "sort_regexp_flags", "args": ["$"]}
+{"fn": "characters", "args": ["$"]}
+{"fn": "string_template", "args": ["d}", {"b": [1, "x", null]}]}
+{"fn": "string_template", "args": ["_\\\u0000yé/\\p g﻿yp}", {"": ""}]}
+{"fn": "string_template", "args": ["( u {v)| us)", "ab"]}
+{"fn": "string_template", "args": ["x}[bb\\aé- x\\", 0]}
+{"fn": "string_template", "args": ["_﻿(|p", 5]}
+{"fn": "string_template", "args": ["b}](\t-p]\u0000\t\r)}$", "ab"]}
+{"fn": "string_template", "args": ["😀p\n  }\\\n(", true]}
+{"fn": "string_template", "args": ["_^", {}]}
+{"fn": "string_template", "args": [" _d($\\﻿é\\{", 0]}
+{"fn": "string_template", "args": ["mmd{", {}]}
+{"fn": "string_template", "args": ["1", {}]}
+{"fn": "string_template", "args": ["\\b[\r{_d]gbg", 0]}
+{"fn": "string_template", "args": [" \\/ ", true]}
+{"fn": "string_template", "args": [" \n", "ab"]}
+{"fn": "string_template", "args": [".p ééd\\g[a{_]_", null]}
+{"fn": "string_template", "args": ["g_-{\u00001\u0000$m\u0000", 0]}
+{"fn": "string_template", "args": ["{", [1, 2]]}
+{"fn": "string_template", "args": [" (usé\\x😀 éy", {}]}
+{"fn": "string_template", "args": ["-mg{\n{) \rxg ", true]}
+{"fn": "string_template", "args": ["{bvgvv}.a }", {"}": 0, "x": "v"}]}
+{"fn": "string_template", "args": ["x", [1, 2]]}
+{"fn": "string_template", "args": ["| $a|){😀", null]}
+{"fn": "string_template", "args": ["é\t_xa\r[", ""]}
+{"fn": "string_template", "args": ["(b\u0000]ps ", true]}
+{"fn": "string_template", "args": ["\\)\n 😀|1bv{xs\nv", ""]}
+{"fn": "string_template", "args": ["b}ms-}\u0000", null]}
+{"fn": "string_template", "args": [")}m(i😀s\n/{u/\\", true]}
+{"fn": "string_template", "args": ["xbg ﻿ai/{b.", [1, 2]]}
+{"fn": "string_template", "args": ["/g\t😀{i/ \r[ \\", null]}
+{"fn": "string_template", "args": [".-v.﻿}[", true]}
+{"fn": "string_template", "args": ["\u0000\r_)", "ab"]}
+{"fn": "string_template", "args": ["b😀vvx|", true]}
+{"fn": "string_template", "args": ["$_", "ab"]}
+{"fn": "string_template", "args": ["apd﻿é", 5]}
+{"fn": "string_template", "args": ["-\n}\\1 /", null]}
+{"fn": "string_template", "args": ["g ", {}]}
+{"fn": "string_template", "args": ["{)u", {}]}
+{"fn": "string_template", "args": ["}g \u0000", true]}
+{"fn": "string_template", "args": ["\r{[xd\\😀m\u0000) \u0000", null]}
+{"fn": "string_template", "args": ["p", null]}
+{"fn": "string_template", "args": ["\\😀^dép(_}{é", ""]}
+{"fn": "string_template", "args": ["", [1, 2]]}
+{"fn": "string_template", "args": ["", "ab"]}
+{"fn": "string_template", "args": [")\u0000g^😀]", [1, 2]]}
+{"fn": "string_template", "args": ["p", 0]}
+{"fn": "string_template", "args": [". {$ \r", 0]}
+{"fn": "string_template", "args": [" 1", {"a": -1.5}]}
+{"fn": "string_template", "args": ["g", true]}
+{"fn": "string_template", "args": [" \\g^)", {}]}
+{"fn": "string_template", "args": ["😀\ty\\g1\n\ns😀siv", "ab"]}
+{"fn": "string_template", "args": ["p\t \r}{mg^sx[", true]}
+{"fn": "string_template", "args": ["u)(éuv ", {"": {"k": 1}}]}
+{"fn": "string_template", "args": ["\u0000|\r}(p$m)", [1, 2]]}
+{"fn": "string_template", "args": ["/\\😀éév ", {}]}
+{"fn": "string_template", "args": [" {.d^y", {"": ""}]}
+{"fn": "string_template", "args": ["p\u0000/}sm", 5]}
+{"fn": "string_template", "args": ["\r\ré^\\", ""]}
+{"fn": "string_template", "args": ["/é^", {"} ": "é"}]}
+{"fn": "string_template", "args": ["}-a(1éi[^\r|\\] ", "ab"]}
+{"fn": "string_template", "args": [" }😀}/y_[mm}p", "ab"]}
+{"fn": "string_template", "args": ["]-|)i).", 0]}
+{"fn": "string_template", "args": ["x\u0000$ y[uy${(", {"a": "é", "y^p": null, "b": "v"}]}
+{"fn": "string_template", "args": ["v$s-\t😀u}﻿﻿", true]}
+{"fn": "string_template", "args": ["sp)augx_1\tg\\", "ab"]}
+{"fn": "string_template", "args": ["", null]}
+{"fn": "string_template", "args": ["\r[g", {}]}
+{"fn": "string_template", "args": ["}\n|x[ ", {}]}
+{"fn": "string_template", "args": ["a\n", null]}
+{"fn": "string_template", "args": ["a[s$/", {"]😀": 0, "b": "é"}]}
+{"fn": "string_template", "args": ["]﻿\t\\]]\\1pu$^", true]}
+{"fn": "string_template", "args": ["", 0]}
+{"fn": "string_template", "args": ["﻿g_u}", 5]}
+{"fn": "string_template", "args": ["d-^[\\ ", {"]g ": true, " ": 0}]}
+{"fn": "string_template", "args": ["givé^^.[\ti", 5]}
+{"fn": "string_template", "args": [" bypx g^\n])\\ ", {"": null, "(": "é"}]}
+{"fn": "string_template", "args": ["{^gu}}😀)😀g", [1, 2]]}
+{"fn": "string_template", "args": ["s\rx😀().}g}.a", 0]}
+{"fn": "string_template", "args": ["u ", 0]}
+{"fn": "string_template", "args": ["(ad", 5]}
+{"fn": "string_template", "args": ["md ", {"b": -1.5}]}
+{"fn": "string_template", "args": [" ad }-\\i\r[ i", {"y- ": true}]}
+{"fn": "string_template", "args": ["ai-", {"x$": [1, "x", null], "b": null, "a": {"k": 1}}]}
+{"fn": "string_template", "args": ["", ""]}
+{"fn": "string_template", "args": ["{}}{{a-a", {}]}
+{"fn": "string_template", "args": ["[b ", null]}
+{"fn": "string_template", "args": ["\r]^ \n1{}\u0000g", {"": 1, "b": 0, " u": null}]}
+{"fn": "string_template", "args": ["[s ^", {"b": "v", "": "v"}]}
+{"fn": "string_template", "args": ["}^$}😀é[g", null]}
+{"fn": "string_template", "args": ["  dvu ", {"u😀": 1}]}
+{"fn": "string_template", "args": ["}gp x^|g", {"\t]d": null, " ": 0, "a": null}]}
+{"fn": "string_template", "args": ["{-\n\u0000as \r😀-i", true]}
+{"fn": "string_template", "args": ["[ p{gaax 😀\\", [1, 2]]}
+{"fn": "string_template", "args": ["ubvy^﻿-😀_i^", true]}
+{"fn": "string_template", "args": ["iap]", 0]}
+{"fn": "string_template", "args": ["m(v vé😀[gpv", "ab"]}
+{"fn": "string_template", "args": [".m😀uu) {|", {"a": null, "\nbu": null}]}
+{"fn": "string_template", "args": ["}yi\r u\n{\r[[", ""]}
+{"fn": "string_template", "args": ["", null]}
+{"fn": "string_template", "args": ["", 5]}
+{"fn": "string_template", "args": ["sa\n\ts.1 ^(a é]", 0]}
+{"fn": "string_template", "args": [" xp\n.﻿mi)", {"b": "", "(😀1": 1, "1": 0}]}
+{"fn": "string_template", "args": ["(é\\\u0000", "ab"]}
+{"fn": "string_template", "args": ["^(dy.v", ""]}
+{"fn": "string_template", "args": [" _va", null]}
+{"fn": "string_template", "args": ["\\}} ]v", [1, 2]]}
+{"fn": "string_template", "args": ["} {\u0000{{g^b_}^", ""]}
+{"fn": "string_template", "args": ["} _\t😀]s\tbv", 5]}
+{"fn": "string_template", "args": ["\n-^{i\u0000{.\\", 5]}
+{"fn": "string_template", "args": ["", {}]}
+{"fn": "string_template", "args": ["di", ""]}
+{"fn": "string_template", "args": ["m ﻿", "ab"]}
+{"fn": "string_template", "args": ["", 0]}
+{"fn": "string_template", "args": ["é}y|$}", {"}": "é"}]}
+{"fn": "string_template", "args": ["iypa", 5]}
+{"fn": "string_template", "args": ["pb}d [([[", "ab"]}
+{"fn": "string_template", "args": ["i{ {\t}", ""]}
+{"fn": "string_template", "args": ["1😀\t{yv )\u0000}", null]}
+{"fn": "string_template", "args": ["é g", {"{g\\": "", " g": true}]}
+{"fn": "string_template", "args": ["u", 0]}
+{"fn": "string_template", "args": ["x/ $😀m/\u0000_^][", {"b": -1.5}]}
+{"fn": "string_template", "args": ["v", {"p}}": ""}]}
+{"fn": "string_template", "args": ["d\\x]s.1😀u\u0000", {"b": null, "\r": 1}]}
+{"fn": "string_template", "args": ["m\\v{_$p^/aa.(m", [1, 2]]}
+{"fn": "string_template", "args": ["}{]x", {"v{": -1.5}]}
+{"fn": "string_template", "args": [" \n_]m-", {}]}
+{"fn": "string_template", "args": ["", true]}
+{"fn": "string_template", "args": ["1.\u0000", 5]}
+{"fn": "string_template", "args": ["  /m1\ra [\u0000\t", true]}
+{"fn": "string_template", "args": ["p^  ", true]}
+{"fn": "string_template", "args": ["11 [", {}]}
+{"fn": "string_template", "args": ["{vg_", "ab"]}
+{"fn": "string_template", "args": ["", 0]}
+{"fn": "string_template", "args": ["(\n  \u0000﻿{v", {"m1": 1}]}
+{"fn": "string_template", "args": ["\t.é)u .{{﻿😀udm", {"é$": "", "a": ""}]}
+{"fn": "string_template", "args": ["😀", null]}
+{"fn": "string_template", "args": ["dé\rv\t\na", 5]}
+{"fn": "string_template", "args": ["pu1[}d\ts\r^v^", [1, 2]]}
+{"fn": "string_template", "args": ["\tsa_{a ", {"a": "v", "é": 0}]}
+{"fn": "string_template", "args": ["]", 0]}
+{"fn": "string_template", "args": ["p|/$", {"": 1, "\n1": "v"}]}
+{"fn": "string_template", "args": ["[||v -x-s\\xpg", {}]}
+{"fn": "string_template", "args": ["1)m\n1/1i\\) ", "ab"]}
+{"fn": "string_template", "args": ["\t\\[(﻿p-{_)mp \n", "ab"]}
+{"fn": "string_template", "args": ["😀.1s_-{  ].xy", {"a": "v", "]": null}]}
+{"fn": "string_template", "args": ["﻿\u0000su\u0000{", ""]}
+{"fn": "string_template", "args": ["\\\rg", ""]}
+{"fn": "string_template", "args": ["g1 {b_v{ \\a}", {}]}
+{"fn": "string_template", "args": ["${}é\u0000", 0]}
+{"fn": "string_template", "args": [" -[", null]}
+{"fn": "string_template", "args": ["s]d}p)", ""]}
+{"fn": "string_template", "args": [" 😀^}^[", "ab"]}
+{"fn": "string_template", "args": ["{m/^bds](d", "ab"]}
+{"fn": "string_template", "args": ["\\(/}  p😀mx}/", "ab"]}
+{"fn": "string_template", "args": ["y\t/p} p-^ ", 0]}
+{"fn": "string_template", "args": [" é |", "ab"]}
+{"fn": "string_template", "args": [".m", {}]}
+{"fn": "string_template", "args": ["s\n$piv]", null]}
+{"fn": "string_template", "args": ["vi  ", null]}
+{"fn": "string_template", "args": ["épy﻿", 5]}
+{"fn": "string_template", "args": ["xps|é[﻿1", ""]}
+{"fn": "string_template", "args": ["bp]_", {}]}
+{"fn": "string_template", "args": ["y}\t{", [1, 2]]}
+{"fn": "string_template", "args": ["d﻿ug\\😀u😀s}[gu\\", "ab"]}
+{"fn": "string_template", "args": [" -]|", 0]}
+{"fn": "string_template", "args": ["b g1    \n}. b ", [1, 2]]}
+{"fn": "string_template", "args": ["\nu\n", 5]}
+{"fn": "string_template", "args": ["xb", null]}
+{"fn": "string_template", "args": ["^a(😀1 u{", [1, 2]]}
+{"fn": "string_template", "args": ["um \\", {" ": 1, "|": "é"}]}
+{"fn": "string_template", "args": ["", null]}
+{"fn": "string_template", "args": ["\\p", {"b": "v", "a": 0}]}
+{"fn": "string_template", "args": ["^$", {"a": "é", "^": -1.5, "b": -1.5}]}
+{"fn": "string_template", "args": ["éb\\ u😀s😀", true]}
+{"fn": "string_template", "args": ["1()}\ny﻿éua", {"b": -1.5}]}
+{"fn": "string_template", "args": ["\ri-\\|\t/\t\rbu[p/", 0]}
+{"fn": "string_template", "args": ["1 ]\\", {"a$": true, "b": "v"}]}
+{"fn": "string_template", "args": ["\rd(s\r  ]g)]xa", 5]}
+{"fn": "string_template", "args": ["_b -\\//", [1, 2]]}
+{"fn": "string_template", "args": ["{.u\u0000s1\\ag", true]}
+{"fn": "string_template", "args": ["{^ig-i]{d", {"-": {"k": 1}}]}
+{"fn": "string_template", "args": ["m$)${v", true]}
+{"fn": "string_template", "args": ["1éb{u g\\", null]}
+{"fn": "string_template", "args": ["iy\r\t", true]}
+{"fn": "string_template", "args": ["p", 0]}
+{"fn": "string_template", "args": ["ii_ ", ""]}
+{"fn": "string_template", "args": ["\ta", {"v": "v", "b﻿/": 1, "\\": {"k": 1}}]}
+{"fn": "string_template", "args": ["", true]}
+{"fn": "string_template", "args": ["ds{b]}]${b", true]}
+{"fn": "string_template", "args": ["p\ta\tg_ {us/\\", {"/": "v", "": [1, "x", null]}]}
+{"fn": "string_template", "args": ["yu{((", 0]}
+{"fn": "string_template", "args": ["﻿﻿-v]ib\u0000mp }", {}]}
+{"fn": "string_template", "args": ["  b]_\\ \r😀\\ {x ", "ab"]}
+{"fn": "string_template", "args": ["b_]b\t1.u\\|﻿﻿{\\", {}]}
+{"fn": "string_template", "args": ["$s😀g] ] ﻿", null]}
+{"fn": "string_template", "args": [" 😀u", {"": "é", "a": "é"}]}
+{"fn": "string_template", "args": ["((d$\n (", {"b": "é", "{p": {"k": 1}}]}
+{"fn": "string_template", "args": ["yyx1auuum", 0]}
+{"fn": "string_template", "args": ["/ g", true]}
+{"fn": "string_template", "args": ["x\tg\\y/\\dg\\v\r-\r", [1, 2]]}
+{"fn": "string_template", "args": [" { i.u)", {}]}
+{"fn": "string_template", "args": ["]u{//-d[}\\  ", 5]}
+{"fn": "string_template", "args": ["vs\\\r[g  - ]é\u0000", {"b": 1, "": 0}]}
+{"fn": "string_template", "args": ["$)}sx]{  p ]", [1, 2]]}
+{"fn": "string_template", "args": ["(d", "ab"]}
+{"fn": "string_template", "args": ["|[ {é😀yu", {"a": 0}]}
+{"fn": "string_template", "args": ["\u0000-\n.[}", null]}
+{"fn": "string_template", "args": ["g}\\ s^\r\n", [1, 2]]}
+{"fn": "string_template", "args": ["-\n", {"p": 0}]}
+{"fn": "string_template", "args": ["/a) ai\\x", 5]}
+{"fn": "string_template", "args": ["}.pp\\ {😀😀", "ab"]}
+{"fn": "string_template", "args": ["]😀m", {"": 1, "/": -1.5}]}
+{"fn": "string_template", "args": ["\r _\né\nb", ""]}
+{"fn": "string_template", "args": [" 😀)", null]}
+{"fn": "string_template", "args": ["pb\\}|}\\ gvx", 0]}
+{"fn": "string_template", "args": ["s{\\^m", true]}
+{"fn": "string_template", "args": ["}p1_x.\u0000\\}\t", "ab"]}
+{"fn": "string_template", "args": ["gx/", null]}
+{"fn": "string_template", "args": [" }é {{$", {}]}
+{"fn": "string_template", "args": [" \t\t1  v -/", "ab"]}
+{"fn": "string_template", "args": ["😀[)😀\u0000|[", [1, 2]]}
+{"fn": "string_template", "args": [" m", {"b": {"k": 1}, "a": "é"}]}
+{"fn": "string_template", "args": ["\\p﻿ vd{", "ab"]}
+{"fn": "string_template", "args": ["xb\t]-", 5]}
+{"fn": "string_template", "args": ["m", ""]}
+{"fn": "string_template", "args": ["|﻿", [1, 2]]}
+{"fn": "string_template", "args": ["😀) )vg{|b\r}}\t", ""]}
+{"fn": "string_template", "args": ["\rgp} b_^-", 0]}
+{"fn": "string_template", "args": ["\u0000😀xg]{g", [1, 2]]}
+{"fn": "string_template", "args": [".x{{{", 0]}
+{"fn": "string_template", "args": ["\u0000", [1, 2]]}
+{"fn": "string_template", "args": ["]s s a$ u", 5]}
+{"fn": "string_template", "args": ["aééb\\_b", ""]}
+{"fn": "string_template", "args": ["a u", true]}
+{"fn": "string_template", "args": ["\na 😀{\r  ", 5]}
+{"fn": "string_template", "args": ["[{\r-s-)\\{\\", true]}
+{"fn": "string_template", "args": ["😀x| yugbmv m\u0000", {"u_": true, "": ""}]}
+{"fn": "string_template", "args": ["(- aé.g\nmp", [1, 2]]}
+{"fn": "string_template", "args": ["\\sy} _", true]}
+{"fn": "string_template", "args": ["", null]}
+{"fn": "string_template", "args": [" i(/u{{-y\\a", null]}
+{"fn": "string_template", "args": ["{ \u0000- xv| s{ {|", ""]}
+{"fn": "string_template", "args": ["vx\u0000i)\ri", [1, 2]]}
+{"fn": "string_template", "args": ["md", {"a": "v", "": -1.5}]}
+{"fn": "string_template", "args": ["v}| d]a}1i", 5]}
+{"fn": "string_template", "args": ["i|[ ^]\u0000\ry\u0000", 5]}
+{"fn": "string_template", "args": ["}  yd\u0000 ^", "ab"]}
+{"fn": "string_template", "args": ["m1v.v ", true]}
+{"fn": "string_template", "args": [".}bvby}﻿", {}]}
+{"fn": "string_template", "args": ["", [1, 2]]}
+{"fn": "string_template", "args": ["﻿i.){é{.^ $[\n", true]}
+{"fn": "string_template", "args": ["i\r^}b﻿y}y\nyv{", null]}
+{"fn": "string_template", "args": ["-﻿y_[/ ", null]}
+{"fn": "string_template", "args": [" {({-g \u0000|[1 ", "ab"]}
+{"fn": "string_template", "args": ["\u0000vmv^g\\éb\u0000^ ", "ab"]}
+{"fn": "string_template", "args": ["{﻿|i}ai[\t", 0]}
+{"fn": "string_template", "args": ["", null]}
+{"fn": "string_template", "args": ["\r😀épb\n^  |ya", 5]}
+{"fn": "string_template", "args": ["", "ab"]}
+{"fn": "string_template", "args": ["", {"a": "v", "": 0, "😀": true}]}
+{"fn": "string_template", "args": ["\u0000--(😀\n", "ab"]}
+{"fn": "string_template", "args": ["^-﻿1 ", [1, 2]]}
+{"fn": "string_template", "args": ["_-($d[ _é\n\\ (", 0]}
+{"fn": "string_template", "args": ["/1\\﻿v^a /({/", true]}
+{"fn": "string_template", "args": ["1{v(}){)", null]}
+{"fn": "string_template", "args": [")[)v|\\éyd d}é\u0000", true]}
+{"fn": "string_template", "args": ["{m}]﻿", 5]}
+{"fn": "string_template", "args": ["﻿", {"m﻿_": null}]}
+{"fn": "string_template", "args": ["/\nd(^﻿\\.", {"g)\u0000": "v", "}": {"k": 1}, "b": "v"}]}
+{"fn": "string_template", "args": ["\u0000\n\r", 0]}
+{"fn": "string_template", "args": ["a|^\u0000}|\u0000", null]}
+{"fn": "string_template", "args": ["}u_\\s\u0000v\tv v", {"^y": null, "b": [1, "x", null]}]}
+{"fn": "string_template", "args": ["\\)^)﻿", 5]}
+{"fn": "string_template", "args": ["\\ii﻿\\", {"\u0000}|": [1, "x", null]}]}
+{"fn": "string_template", "args": ["$\\\u0000g \n }($s\t}", true]}
+{"fn": "string_template", "args": ["\t{.\\]d[éy(", 5]}
+{"fn": "string_template", "args": ["/bg^[v.] y\\a", null]}
+{"fn": "string_template", "args": ["}s.\u0000\n - ", null]}
+{"fn": "string_template", "args": [") \\﻿\na]bibys \t", {"": null, "b": -1.5}]}
+{"fn": "string_template", "args": ["1vy\u0000", {"s(b": null, "": -1.5}]}
+{"fn": "string_template", "args": [" bv\\ sdm|\u0000 é^\\", {}]}
+{"fn": "string_template", "args": ["1\n1| _ma$ )\na", null]}
+{"fn": "string_template", "args": ["p_{\ru_", "ab"]}
+{"fn": "string_template", "args": ["{é.^--\r(", ""]}
+{"fn": "string_template", "args": [" mv ^s}", true]}
+{"fn": "string_template", "args": ["v{vb\\\r}su{)|", null]}
+{"fn": "string_template", "args": ["${\\\\﻿😀\r d[p", {"": true}]}
+{"fn": "string_template", "args": ["", ""]}
+{"fn": "string_template", "args": ["\u0000}", true]}
+{"fn": "string_template", "args": ["b^}xiéa{b\n-", [1, 2]]}
+{"fn": "string_template", "args": ["v]\\}\tv.b/.", true]}
+{"fn": "string_template", "args": [" .", 5]}
+{"fn": "string_template", "args": ["$m", ""]}
+{"fn": "string_template", "args": ["1g|mp$ m\r\\p", true]}
+{"fn": "string_template", "args": [".é{{😀", {}]}
+{"fn": "string_template", "args": ["b", true]}
+{"fn": "string_template", "args": ["}", 5]}
+{"fn": "string_template", "args": ["﻿\\$a  ^y", "ab"]}
+{"fn": "string_template", "args": [" $", 0]}
+{"fn": "string_template", "args": ["a\\  y_\u00001]\\\n}ss", null]}
+{"fn": "string_template", "args": ["{u]/", [1, 2]]}
+{"fn": "string_template", "args": ["\\\tm", 5]}
+{"fn": "string_template", "args": ["}|u/_", null]}
+{"fn": "string_template", "args": ["é ps\\ - |", [1, 2]]}
+{"fn": "string_template", "args": ["|a/😀\\", {"b": "é", "﻿|\u0000": "é"}]}
+{"fn": "string_template", "args": ["}i)v{b", null]}
+{"fn": "string_template", "args": ["\r)/é{a] /\t-b", ""]}
+{"fn": "string_template", "args": ["(1.}.\rs\\\r|", {}]}
+{"fn": "string_template", "args": ["g}-1|uy iu", ""]}
+{"fn": "string_template", "args": [")a\\﻿ag]", null]}
+{"fn": "string_template", "args": ["", true]}
+{"fn": "string_template", "args": ["d \rp﻿ $]", true]}
+{"fn": "string_template", "args": ["😀.", {"a": 1}]}
+{"fn": "string_template", "args": ["asi/$\r.😀p\rs \t", 0]}
+{"fn": "string_template", "args": [".p", {"b": 1}]}
+{"fn": "string_template", "args": ["\\ixp\t ", [1, 2]]}
+{"fn": "string_template", "args": ["i\t", null]}
+{"fn": "string_template", "args": ["_\\|}]-(", [1, 2]]}
+{"fn": "string_template", "args": ["\u0000\t\nv", ""]}
+{"fn": "string_template", "args": [".\u0000\\\\a[m)b", {"b": null, "[": [1, "x", null], "v": null}]}
+{"fn": "string_template", "args": ["\n\u0000_d\\ mss\\d _d", null]}
+{"fn": "string_template", "args": [" $g[vv{ x{\\u.", 0]}
+{"fn": "string_template", "args": ["\\u| {\t)﻿}[|s", ""]}
+{"fn": "string_template", "args": [".\u0000\tév$\n]/_a} {", {"(^v": true}]}
+{"fn": "string_template", "args": ["_1\tsm1", "ab"]}
+{"fn": "string_template", "args": ["xx] v/d", ""]}
+{"fn": "string_template", "args": [".", 0]}
+{"fn": "string_template", "args": ["g1v}x}\n-\u0000﻿-", {"﻿[\\": "é"}]}
+{"fn": "string_template", "args": ["\tb)ém}", {"a": [1, "x", null]}]}
+{"fn": "string_template", "args": ["\u0000psy ", 0]}
+{"fn": "string_template", "args": ["i", [1, 2]]}
+{"fn": "string_template", "args": ["s^^|$m$\t ", 5]}
+{"fn": "string_template", "args": [" a_|} p😀)", [1, 2]]}
+{"fn": "string_template", "args": ["\r}p^$|g|g", {}]}
+{"fn": "string_template", "args": [" )(/ _sé ", null]}
+{"fn": "string_template", "args": ["}]} a﻿1aé_-\r", 0]}
+{"fn": "string_template", "args": ["u(^\\.gv", [1, 2]]}
+{"fn": "string_template", "args": ["}a^s_\u0000 b){1﻿", true]}
+{"fn": "string_template", "args": ["}m", ""]}
+{"fn": "string_template", "args": ["\rpd\u0000b1\rdv", {"as﻿": "", " x": true}]}
+{"fn": "string_template", "args": ["  sx", {}]}
+{"fn": "string_template", "args": ["m\n{pib. s}", true]}
+{"fn": "string_template", "args": ["\n😀\n[a{y}", {}]}
+{"fn": "string_template", "args": ["v}(a}bd) [ ", 0]}
+{"fn": "string_template", "args": ["\né[ {p.}}p.", [1, 2]]}
+{"fn": "string_template", "args": ["d$]|\r[ $s}s", 5]}
+{"fn": "string_template", "args": ["|b", 0]}
+{"fn": "string_template", "args": [" {(g{{y_\\v-", null]}
+{"fn": "string_template", "args": ["{is- vg(u-g", {}]}
+{"fn": "string_template", "args": ["\t_|$  )u\\}﻿y", [1, 2]]}
+{"fn": "string_template", "args": ["xiu. m g1 -\\", 0]}
+{"fn": "string_template", "args": ["}{\u0000$", {"b": "v"}]}
+{"fn": "string_template", "args": ["", ""]}
+{"fn": "string_template", "args": ["^{\r{y\t\r😀x)﻿", null]}
+{"fn": "string_template", "args": ["p}s\rs}", "ab"]}
+{"fn": "string_template", "args": ["(^(ap", [1, 2]]}
+{"fn": "string_template", "args": ["]]\\😀\\$(", ""]}
+{"fn": "string_template", "args": ["x(d]}]p ", ""]}
+{"fn": "string_template", "args": ["y\u0000]x )i\u0000", {}]}
+{"fn": "string_template", "args": ["aé/sg\n.yy﻿", true]}
+{"fn": "string_template", "args": ["iv^}\txu", "ab"]}
+{"fn": "string_template", "args": ["😀.sv^a\rxu\\/[", ""]}
+{"fn": "string_template", "args": ["$/\\ab\\])(", "ab"]}
+{"fn": "string_template", "args": ["d", 5]}
+{"fn": "string_template", "args": ["", {"": 0, "a": "é"}]}
+{"fn": "string_template", "args": [" (\\\\{$/(b^( [u", {"\\": {"k": 1}}]}
+{"fn": "string_template", "args": [" x} 😀/]a( {vu", null]}
+{"fn": "string_template", "args": ["\u0000b😀\ra-p bi﻿", {"b": 1, "a": "v"}]}
+{"fn": "string_template", "args": ["m [.{|{|xdg[", null]}
+{"fn": "string_template", "args": ["vd}]\\", 5]}
+{"fn": "string_template", "args": ["i😀{^/.", 0]}
+{"fn": "string_template", "args": ["py", [1, 2]]}
+{"fn": "string_template", "args": ["(.)}\\\u0000﻿b\t \n]", 0]}
+{"fn": "string_template", "args": ["y |-😀/(\t", {}]}
+{"fn": "string_template", "args": [" .1 mm﻿{^{/\u0000{", 5]}
+{"fn": "string_template", "args": ["m  ", null]}
+{"fn": "string_template", "args": ["y|}  {|]", [1, 2]]}
+{"fn": "string_template", "args": ["é{\\ svd", {"": "", "b": true, "v$ ": true}]}
+{"fn": "string_template", "args": [" .v😀\\😀", [1, 2]]}
+{"fn": "string_template", "args": ["\\\t\nvi", {"b": 0}]}
+{"fn": "string_template", "args": ["", ""]}
+{"fn": "string_template", "args": ["\rpb[", null]}
+{"fn": "string_template", "args": ["gpg{\r)", 5]}
+{"fn": "string_template", "args": ["😀(-\nm1  \n", 5]}
+{"fn": "string_template", "args": ["1-$g﻿m[}1)a/-.", "ab"]}
+{"fn": "string_template", "args": ["_}{\tsbs. 😀/", 0]}
+{"fn": "string_template", "args": ["y$-$yd--", 0]}
+{"fn": "string_template", "args": ["a 1.u﻿\r\\a\n", {"a": 1, "p": 0, "i^": "v"}]}
+{"fn": "string_template", "args": ["1].vy -aib_é$(", ""]}
+{"fn": "string_template", "args": ["\\ a1]", 5]}
+{"fn": "string_template", "args": ["sév \\\\", null]}
+{"fn": "string_template", "args": ["(}\n)v  ", 0]}
+{"fn": "string_template", "args": ["", "ab"]}
+{"fn": "string_template", "args": ["[", {}]}
+{"fn": "string_template", "args": ["dim\u0000v", {"\\﻿)": 1}]}
+{"fn": "string_template", "args": ["\n\n /", {"^": "é", "": ""}]}
+{"fn": "string_template", "args": ["﻿gbxv😀v\n]agx\r/", true]}
+{"fn": "string_template", "args": ["__{}", 5]}
+{"fn": "string_template", "args": ["", true]}
+{"fn": "string_template", "args": ["\u0000-)v)|1 ", true]}
+{"fn": "string_template", "args": ["  } \r\n})\n", {"b": 0, "\r": {"k": 1}}]}
+{"fn": "string_template", "args": ["1$u ui😀/", null]}
+{"fn": "string_template", "args": [" 😀 $d$", true]}
+{"fn": "string_template", "args": ["\r{m -/_éy\u0000", null]}
+{"fn": "string_template", "args": ["amx^}sxy[^﻿", {"": true, "d^": true}]}
+{"fn": "string_template", "args": ["d", 0]}
+{"fn": "string_template", "args": ["m } [-\u0000{.}é|a\u0000", {"$": true, "": -1.5}]}
+{"fn": "string_template", "args": ["", {"a": "é"}]}
+{"fn": "string_template", "args": ["- uu x[iym[{ ", ""]}
+{"fn": "string_template", "args": [".^$$😀\\ixpi", {"": {"k": 1}, "a": "é"}]}
+{"fn": "string_template", "args": ["b- ", [1, 2]]}
+{"fn": "string_template", "args": ["ép) /1$x-é", null]}
+{"fn": "string_template", "args": ["{()", 0]}
+{"fn": "string_template", "args": ["_ ]é_u", {"b": "", "a": 1}]}
+{"fn": "string_template", "args": ["$d\t} .^", {"": "", "a": {"k": 1}, "😀": true}]}
+{"fn": "string_template", "args": ["u\ni$\t[(\\b p ", {"a": [1, "x", null]}]}
+{"fn": "string_template", "args": ["  m^é]1😀", ""]}
+{"fn": "string_template", "args": ["p﻿\n_}.", 0]}
+{"fn": "string_template", "args": ["-\\{ a|]\u0000p][😀\r ", "ab"]}
+{"fn": "string_template", "args": ["\n^", 5]}
+{"fn": "string_template", "args": ["idd^sué-[", ""]}
+{"fn": "string_template", "args": ["😀a\ta(﻿[y^d^/\r.", {}]}
+{"fn": "string_template", "args": [" ", true]}
+{"fn": "string_template", "args": ["s-b{/😀^\n\r  ", null]}
+{"fn": "string_template", "args": ["1﻿$p😀i", {"\t": 1, "v\r{": {"k": 1}}]}
+{"fn": "string_template", "args": ["}u", 5]}
+{"fn": "string_template", "args": ["_ é[{vvég..", {}]}
+{"fn": "string_template", "args": ["é-", ""]}
+{"fn": "string_template", "args": ["b^^{d| ﻿| m)", {"b": true, "a": "v"}]}
+{"fn": "string_template", "args": ["/| $x😀b\\ [}[", null]}
+{"fn": "string_template", "args": ["({^ p.", true]}
+{"fn": "string_template", "args": ["x-b1p|", ""]}
+{"fn": "string_template", "args": ["a}{é}] -\u0000u", {"\u0000 ": 0, "b": {"k": 1}}]}
+{"fn": "string_template", "args": ["", [1, 2]]}
+{"fn": "string_template", "args": ["{}g-^u}\\.a |", {}]}
+{"fn": "string_template", "args": ["m_\npa\n\\ ﻿x\né]😀", 5]}
+{"fn": "string_template", "args": ["[b/-\\﻿", {"a": "v", "": -1.5}]}
+{"fn": "string_template", "args": ["^\\11{é]}d", {" {m": 1}]}
+{"fn": "string_template", "args": ["p﻿}.ugy\nvm\r {", null]}
+{"fn": "string_template", "args": ["gu﻿\\ \tpi\r^", true]}
+{"fn": "string_template", "args": ["}giy", null]}
+{"fn": "string_template", "args": ["\ns﻿i", {"a": "", "m(": 0, "": "v"}]}
+{"fn": "string_template", "args": ["﻿{u1p\n\\é/|\\", {"\u0000": -1.5, "-": true, " ": 0}]}
+{"fn": "string_template", "args": ["\u0000up{g", 5]}
+{"fn": "string_template", "args": ["- 😀|\\y\t1gu", {}]}
+{"fn": "string_template", "args": ["\u0000d-1 }s 1 ", [1, 2]]}
+{"fn": "string_template", "args": ["i", {}]}
+{"fn": "string_template", "args": ["", 0]}
+{"fn": "string_template", "args": ["", true]}
+{"fn": "string_template", "args": ["i\r|s^", true]}
+{"fn": "string_template", "args": ["s_1﻿^😀^y(b]{ ", "ab"]}
+{"fn": "string_template", "args": ["${\\)[\t.[", {"\rmg": [1, "x", null], "m": 1}]}
+{"fn": "string_template", "args": [" \\_{ ^\\u-p}]", 5]}
+{"fn": "string_template", "args": ["$", ""]}
+{"fn": "string_template", "args": ["ééi", "ab"]}
+{"fn": "string_template", "args": ["]v}﻿a\\pp﻿^ }a ", 5]}
+{"fn": "string_template", "args": ["", "ab"]}
+{"fn": "string_template", "args": [".$gbp\t. $ \nym)", ""]}
+{"fn": "string_template", "args": ["//﻿x", {"a": 0, "b": "v"}]}
+{"fn": "string_template", "args": ["\tvudb] g(b", {"": [1, "x", null], "a": 0}]}
+{"fn": "string_template", "args": [") {{\\.\r\tx ]\\", {}]}
+{"fn": "string_template", "args": [".mé}$pv   éé{.", null]}
+{"fn": "string_template", "args": ["{ )i[/é", null]}
+{"fn": "string_template", "args": ["g\rm)}_m$ [", "ab"]}
+{"fn": "string_template", "args": ["_", 0]}
+{"fn": "string_template", "args": ["dg }{1g)😀\n]", {"\n": true, "{": ""}]}
+{"fn": "string_template", "args": ["\\é  _b", true]}
+{"fn": "string_template", "args": ["{_(}^é😀\t", "ab"]}
+{"fn": "string_template", "args": ["éi \\", ""]}
+{"fn": "string_template", "args": ["ym😀x$﻿﻿😀di\\]\t{", ""]}
+{"fn": "string_template", "args": ["", {"sm ": "v", "i": "v"}]}
+{"fn": "string_template", "args": ["[-id$($\t  {_g ", 5]}
+{"fn": "string_template", "args": ["}\u0000.\\m", {"u ": {"k": 1}, "-|1": "v"}]}
+{"fn": "string_template", "args": ["\\1﻿ ]}{", ""]}
+{"fn": "string_template", "args": ["}{} {)\u0000﻿{1)", true]}
+{"fn": "string_template", "args": ["-\\my", {"]1": 1}]}
+{"fn": "string_template", "args": ["}\ny1}", 5]}
+{"fn": "string_template", "args": ["}}m} -", {}]}
+{"fn": "string_template", "args": ["baa vs/)}[{-", "ab"]}
+{"fn": "string_template", "args": [" {|/d/", 5]}
+{"fn": "string_template", "args": ["", {"|": "v", "p(\\": {"k": 1}}]}
+{"fn": "string_template", "args": ["1b", [1, 2]]}
+{"fn": "string_template", "args": ["g|\réy ﻿}|\r\\p", [1, 2]]}
+{"fn": "string_template", "args": [" ", null]}
+{"fn": "string_template", "args": ["v_-|s/sy|}", {"a": {"k": 1}, "x^": "v"}]}
+{"fn": "string_template", "args": ["pb bg\t", null]}
+{"fn": "string_template", "args": ["|xu", "ab"]}
+{"fn": "string_template", "args": ["( udé)\n$sd\n(", "ab"]}
+{"fn": "string_template", "args": ["d\u0000g^\u0000\\(}\ti}é", true]}
+{"fn": "string_template", "args": ["}bs.}})﻿y\n.ya", {}]}
+{"fn": "string_template", "args": [".]1u﻿[😀.y{$$./", [1, 2]]}
+{"fn": "string_template", "args": ["ia\u0000/]sxa", ""]}
+{"fn": "string_template", "args": ["﻿$\\y", null]}
+{"fn": "string_template", "args": ["\tvsd1_ \rm ", ""]}
+{"fn": "string_template", "args": ["\\  \n", "ab"]}
+{"fn": "string_template", "args": ["_^xv|i(}1\u0000/", {"b": -1.5}]}
+{"fn": "string_template", "args": ["\n", {}]}
+{"fn": "string_template", "args": ["", "ab"]}
+{"fn": "string_template", "args": ["\u0000\np_/bi)", {"b": 1}]}
+{"fn": "string_template", "args": ["", true]}
+{"fn": "string_template", "args": ["\\/1y", 5]}
+{"fn": "member", "args": [1.5, []]}
+{"fn": "member", "args": [1, []]}
+{"fn": "member", "args": [false, "ab"]}
+{"fn": "member", "args": [null, []]}
+{"fn": "member", "args": ["b", ""]}
+{"fn": "member", "args": [false, "ab"]}
+{"fn": "member", "args": [false, ""]}
+{"fn": "member", "args": ["", ""]}
+{"fn": "member", "args": ["a", "ab"]}
+{"fn": "member", "args": [0, [true, null, 1, 1]]}
+{"fn": "member", "args": [null, ""]}
+{"fn": "member", "args": ["1", "ab"]}
+{"fn": "member", "args": [null, "a1"]}
+{"fn": "member", "args": [0, "a1"]}
+{"fn": "member", "args": ["", ""]}
+{"fn": "member", "args": [1.5, "ab"]}
+{"fn": "member", "args": ["b", [false, false]]}
+{"fn": "member", "args": [0, [1.5, -0.0, 0]]}
+{"fn": "member", "args": [1.5, [false, "", 1]]}
+{"fn": "member", "args": [1, "a1"]}
+{"fn": "member", "args": ["", "a1"]}
+{"fn": "member", "args": ["1", [0, "b"]]}
+{"fn": "member", "args": ["1", ["b", -0.0]]}
+{"fn": "member", "args": [1.5, [true, null]]}
+{"fn": "member", "args": [null, [0, false, 0, 0]]}
+{"fn": "member", "args": [1, "a1"]}
+{"fn": "member", "args": ["b", ["1"]]}
+{"fn": "member", "args": ["a", ["a", -0.0]]}
+{"fn": "member", "args": [0, "ab"]}
+{"fn": "member", "args": ["", []]}
+{"fn": "member", "args": ["", ["1", "b"]]}
+{"fn": "member", "args": ["", "a1"]}
+{"fn": "member", "args": [true, ""]}
+{"fn": "member", "args": ["b", "ab"]}
+{"fn": "member", "args": ["b", "a1"]}
+{"fn": "member", "args": ["1", [true, ""]]}
+{"fn": "member", "args": [true, "ab"]}
+{"fn": "member", "args": [null, [1.5]]}
+{"fn": "member", "args": ["a", [1, "1"]]}
+{"fn": "member", "args": [1, "a1"]}
+{"fn": "member", "args": ["a", ""]}
+{"fn": "member", "args": [null, ["1", "1", 0, 0]]}
+{"fn": "member", "args": [1.5, ["a"]]}
+{"fn": "member", "args": ["", ""]}
+{"fn": "member", "args": [0, "a1"]}
+{"fn": "member", "args": [null, ""]}
+{"fn": "member", "args": ["1", "a1"]}
+{"fn": "member", "args": ["b", ["b", null]]}
+{"fn": "member", "args": [0, ""]}
+{"fn": "member", "args": [null, ""]}
+{"fn": "member", "args": ["b", ""]}
+{"fn": "member", "args": [true, [true, 1, 1]]}
+{"fn": "member", "args": ["b", "a1"]}
+{"fn": "member", "args": [1.5, "ab"]}
+{"fn": "member", "args": [null, "ab"]}
+{"fn": "member", "args": [1.5, [false, 1.5, false, -0.0]]}
+{"fn": "member", "args": ["1", [1.5, "a", "a", ""]]}
+{"fn": "member", "args": [false, "a1"]}
+{"fn": "member", "args": ["", ["a"]]}
+{"fn": "member", "args": [null, "ab"]}
+{"fn": "member", "args": [null, []]}
+{"fn": "member", "args": [1, []]}
+{"fn": "member", "args": ["a", "ab"]}
+{"fn": "member", "args": ["b", [1.5, -0.0, null]]}
+{"fn": "member", "args": ["1", []]}
+{"fn": "member", "args": [0, "ab"]}
+{"fn": "member", "args": [true, "a1"]}
+{"fn": "member", "args": [true, [1.5]]}
+{"fn": "member", "args": ["1", "a1"]}
+{"fn": "member", "args": [true, ""]}
+{"fn": "member", "args": ["b", "ab"]}
+{"fn": "member", "args": [null, ["b"]]}
+{"fn": "member", "args": [true, [null, "b"]]}
+{"fn": "member", "args": [true, [false, null, "", "a"]]}
+{"fn": "member", "args": ["", "a1"]}
+{"fn": "member", "args": ["1", []]}
+{"fn": "member", "args": [true, [true]]}
+{"fn": "member", "args": ["1", []]}
+{"fn": "member", "args": [1.5, ["a"]]}
+{"fn": "member", "args": [true, "ab"]}
+{"fn": "member", "args": [1.5, ["a"]]}
+{"fn": "member", "args": [false, "a1"]}
+{"fn": "member", "args": [false, [true]]}
+{"fn": "member", "args": [1.5, "a1"]}
+{"fn": "member", "args": [1.5, ""]}
+{"fn": "member", "args": ["b", "a1"]}
+{"fn": "member", "args": [0, "a1"]}
+{"fn": "member", "args": ["1", []]}
+{"fn": "member", "args": ["b", []]}
+{"fn": "member", "args": [null, "a1"]}
+{"fn": "member", "args": [1.5, [-0.0, 0, ""]]}
+{"fn": "member", "args": [1, ""]}
+{"fn": "member", "args": ["1", [false]]}
+{"fn": "member", "args": ["1", [-0.0, -0.0, null, false]]}
+{"fn": "member", "args": ["b", [-0.0]]}
+{"fn": "member", "args": [true, "a1"]}
+{"fn": "member", "args": [1.5, [-0.0]]}
+{"fn": "member", "args": [0, [true, null]]}
+{"fn": "member", "args": [false, [-0.0]]}
+{"fn": "member", "args": ["1", []]}
+{"fn": "member", "args": [1.5, "a1"]}
+{"fn": "member", "args": ["a", ""]}
+{"fn": "member", "args": [1, "ab"]}
+{"fn": "member", "args": ["a", ""]}
+{"fn": "member", "args": ["1", [-0.0]]}
+{"fn": "member", "args": [0, "a1"]}
+{"fn": "member", "args": ["b", []]}
+{"fn": "member", "args": [0, ""]}
+{"fn": "member", "args": [null, "ab"]}
+{"fn": "member", "args": [0, [null, 1]]}
+{"fn": "member", "args": ["a", ""]}
+{"fn": "member", "args": ["", ""]}
+{"fn": "member", "args": [1, "a1"]}
+{"fn": "member", "args": ["", "ab"]}
+{"fn": "member", "args": [null, "a1"]}
+{"fn": "member", "args": [false, "ab"]}
+{"fn": "member", "args": [1, ""]}
+{"fn": "member", "args": ["1", [null, "a"]]}
+{"fn": "member", "args": ["b", ""]}
+{"fn": "member", "args": [true, ""]}
+{"fn": "member", "args": ["1", "a1"]}
+{"fn": "member", "args": ["b", [true]]}
+{"fn": "member", "args": [1, "ab"]}
+{"fn": "member", "args": ["a", "a1"]}
+{"fn": "member", "args": ["b", []]}
+{"fn": "member", "args": ["b", [1.5]]}
+{"fn": "member", "args": ["", [true]]}
+{"fn": "member", "args": ["a", "a1"]}
+{"fn": "member", "args": ["1", [1, true, false, -0.0]]}
+{"fn": "member", "args": ["1", ["a", "b", 0, false]]}
+{"fn": "member", "args": ["1", [null, 0, null, -0.0]]}
+{"fn": "member", "args": ["a", "a1"]}
+{"fn": "member", "args": [false, [""]]}
+{"fn": "member", "args": [0, "a1"]}
+{"fn": "member", "args": ["a", []]}
+{"fn": "member", "args": ["", "a1"]}
+{"fn": "member", "args": ["a", ""]}
+{"fn": "member", "args": [false, "a1"]}
+{"fn": "member", "args": ["a", "ab"]}
+{"fn": "member", "args": ["a", "ab"]}
+{"fn": "member", "args": [null, []]}
+{"fn": "member", "args": ["b", [1.5]]}
+{"fn": "member", "args": ["a", ["", "1"]]}
+{"fn": "member", "args": [1, "ab"]}
+{"fn": "member", "args": ["a", ""]}
+{"fn": "member", "args": [true, ""]}
+{"fn": "member", "args": ["1", ""]}
+{"fn": "member", "args": [true, ""]}
+{"fn": "member", "args": [1.5, "ab"]}
+{"fn": "member", "args": ["a", ["", "", "a"]]}
+{"fn": "member", "args": ["b", [1.5]]}
+{"fn": "member", "args": [0, ""]}
+{"fn": "member", "args": [true, ""]}
+{"fn": "member", "args": [0, [0, 1.5, 1.5, 1]]}
+{"fn": "member", "args": [false, "ab"]}
+{"fn": "member", "args": ["a", ""]}
+{"fn": "member", "args": [1.5, [true, 1.5, false]]}
+{"fn": "member", "args": [0, "ab"]}
+{"fn": "member", "args": [0, []]}
+{"fn": "member", "args": [1.5, [0, "1", null]]}
+{"fn": "member", "args": [false, [1]]}
+{"fn": "member", "args": [null, "a1"]}
+{"fn": "member", "args": [1.5, ""]}
+{"fn": "member", "args": [true, ["1"]]}
+{"fn": "member", "args": [0, "ab"]}
+{"fn": "member", "args": [1, []]}
+{"fn": "member", "args": [false, "a1"]}
+{"fn": "member", "args": ["a", ""]}
+{"fn": "member", "args": [true, ["a"]]}
+{"fn": "member", "args": [1.5, ""]}
+{"fn": "member", "args": [1.5, "ab"]}
+{"fn": "member", "args": ["", ["", 0]]}
+{"fn": "member", "args": [true, "ab"]}
+{"fn": "member", "args": [true, ["", ""]]}
+{"fn": "member", "args": [1.5, "ab"]}
+{"fn": "member", "args": [true, [1, true, "1"]]}
+{"fn": "member", "args": [false, "ab"]}
+{"fn": "member", "args": ["b", "ab"]}
+{"fn": "member", "args": [1.5, "ab"]}
+{"fn": "member", "args": [0, ""]}
+{"fn": "member", "args": ["1", "ab"]}
+{"fn": "member", "args": [0, ""]}
+{"fn": "member", "args": [1, []]}
+{"fn": "member", "args": [0, [1, true, ""]]}
+{"fn": "member", "args": ["b", [1.5, 0]]}
+{"fn": "member", "args": [1, ""]}
+{"fn": "member", "args": [1, ["", 1.5, -0.0, null]]}
+{"fn": "member", "args": [false, "a1"]}
+{"fn": "member", "args": ["a", ""]}
+{"fn": "member", "args": [1, "ab"]}
+{"fn": "member", "args": [null, [false, 1.5, "a", true]]}
+{"fn": "member", "args": [1, [0, 1.5, true]]}
+{"fn": "member", "args": ["b", [true]]}
+{"fn": "member", "args": ["", [1, "", false]]}
+{"fn": "member", "args": [null, "ab"]}
+{"fn": "member", "args": ["a", ""]}
+{"fn": "member", "args": [1, []]}
+{"fn": "member", "args": [1.5, ""]}
+{"fn": "member", "args": [0, ["a"]]}
+{"fn": "member", "args": [null, []]}
+{"fn": "member", "args": ["", "ab"]}
+{"fn": "member", "args": [null, [1.5]]}
+{"fn": "member", "args": ["", []]}
+{"fn": "member", "args": [1, "a1"]}
+{"fn": "member", "args": [true, "a1"]}
+{"fn": "member", "args": ["", "ab"]}
+{"fn": "member", "args": ["a", [true, "a", 1.5, 1.5]]}
+{"fn": "member", "args": ["a", "a1"]}
+{"fn": "member", "args": [1, ["a"]]}
+{"fn": "member", "args": [null, [0, false, null, 1]]}
+{"fn": "member", "args": [true, "ab"]}
+{"fn": "member", "args": [1.5, "a1"]}
+{"fn": "member", "args": [1, [1.5, ""]]}
+{"fn": "member", "args": [true, "a1"]}
+{"fn": "member", "args": [false, "ab"]}
+{"fn": "member", "args": [0, ""]}
+{"fn": "member", "args": [0, "ab"]}
+{"fn": "member", "args": ["1", "a1"]}
+{"fn": "member", "args": ["1", [-0.0, 1, "b"]]}
+{"fn": "member", "args": [0, [0, 1.5, "", 0]]}
+{"fn": "member", "args": [1, [0, 0, "", null]]}
+{"fn": "member", "args": [1, "a1"]}
+{"fn": "member", "args": ["", []]}
+{"fn": "member", "args": [true, [1, -0.0, 0]]}
+{"fn": "member", "args": ["", ["a", null, 0]]}
+{"fn": "member", "args": [1.5, []]}
+{"fn": "member", "args": ["a", [-0.0]]}
+{"fn": "member", "args": ["a", "a1"]}
+{"fn": "member", "args": [false, "a1"]}
+{"fn": "member", "args": ["b", [-0.0, "a", true, ""]]}
+{"fn": "member", "args": [false, "ab"]}
+{"fn": "member", "args": ["a", [1]]}
+{"fn": "member", "args": [1.5, ""]}
+{"fn": "member", "args": [0, "ab"]}
+{"fn": "member", "args": ["b", ["b", 1.5, false, 1.5]]}
+{"fn": "member", "args": [null, ["1", "", "a"]]}
+{"fn": "member", "args": [1, "ab"]}
+{"fn": "member", "args": [true, [1.5, "b", "a", "a"]]}
+{"fn": "member", "args": ["a", [1.5]]}
+{"fn": "member", "args": [true, "a1"]}
+{"fn": "member", "args": ["b", ["b"]]}
+{"fn": "member", "args": [0, [-0.0, false, false]]}
+{"fn": "member", "args": ["b", ""]}
+{"fn": "member", "args": ["", [true, "1", "1"]]}
+{"fn": "member", "args": ["b", ""]}
+{"fn": "member", "args": [false, [1, false, "1", 1.5]]}
+{"fn": "member", "args": [1.5, "a1"]}
+{"fn": "member", "args": [null, "ab"]}
+{"fn": "member", "args": [1.5, [false, "", 0, "1"]]}
+{"fn": "member", "args": [1.5, "ab"]}
+{"fn": "member", "args": ["b", "ab"]}
+{"fn": "member", "args": ["b", "ab"]}
+{"fn": "member", "args": [0, ""]}
+{"fn": "member", "args": ["b", "a1"]}
+{"fn": "member", "args": [1, []]}
+{"fn": "member", "args": [true, ["a", null, 1]]}
+{"fn": "member", "args": [false, "ab"]}
+{"fn": "member", "args": ["b", "ab"]}
+{"fn": "member", "args": [null, [false]]}
+{"fn": "member", "args": ["b", ""]}
+{"fn": "member", "args": [0, "ab"]}
+{"fn": "member", "args": [1, "ab"]}
+{"fn": "member", "args": [true, ["", 1, 0]]}
+{"fn": "member", "args": ["b", "ab"]}
+{"fn": "member", "args": [false, [0, -0.0]]}
+{"fn": "member", "args": [1.5, "a1"]}
+{"fn": "member", "args": ["b", []]}
+{"fn": "member", "args": [null, [0, "1", 0, 1.5]]}
+{"fn": "member", "args": [0, "ab"]}
+{"fn": "member", "args": [1.5, "ab"]}
+{"fn": "member", "args": [false, ["a", true, ""]]}
+{"fn": "member", "args": [0, ["", ""]]}
+{"fn": "member", "args": ["b", ""]}
+{"fn": "member", "args": ["", "a1"]}
+{"fn": "member", "args": [true, [-0.0]]}
+{"fn": "member", "args": [null, ""]}
+{"fn": "member", "args": [1.5, [1.5, null]]}
+{"fn": "member", "args": ["a", "a1"]}
+{"fn": "member", "args": [0, ""]}
+{"fn": "member", "args": [0, "ab"]}
+{"fn": "member", "args": ["b", []]}
+{"fn": "member", "args": [null, [1.5, 1.5, true, ""]]}
+{"fn": "member", "args": ["a", [true]]}
+{"fn": "member", "args": [1, [true]]}
+{"fn": "member", "args": ["", [null, 1, null, -0.0]]}
+{"fn": "member", "args": ["a", [-0.0, "1"]]}
+{"fn": "member", "args": ["b", [1, true]]}
+{"fn": "member", "args": ["b", [true]]}
+{"fn": "member", "args": [1, [false, null, 1.5, 1]]}
+{"fn": "member", "args": [1, []]}
+{"fn": "member", "args": [false, "ab"]}
+{"fn": "member", "args": [1.5, "ab"]}
+{"fn": "member", "args": ["", "ab"]}
+{"fn": "member", "args": [1.5, [false, 0, "a", 1.5]]}
+{"fn": "member", "args": ["a", [-0.0]]}
+{"fn": "member", "args": [1, [0]]}
+{"fn": "member", "args": [false, "ab"]}
+{"fn": "member", "args": ["1", []]}
+{"fn": "member", "args": [true, "ab"]}
+{"fn": "member", "args": [false, "ab"]}

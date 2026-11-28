@@ -1,0 +1,265 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "<the original sources; see demo/real-world/README.md>",
+  "unit": "lib/utils/",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "utils-rs",
+  "exports": [
+    {
+      "name": "regexp_is_safe",
+      "file": "lib/utils/index.js",
+      "line": 247,
+      "params": [
+        {
+          "name": "source",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "characters",
+      "file": "lib/utils/index.js",
+      "line": 48,
+      "params": [
+        {
+          "name": "str",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "member",
+      "file": "lib/utils/index.js",
+      "line": 52,
+      "params": [
+        {
+          "name": "name",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "array",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "regexp_source_fix",
+      "file": "lib/utils/index.js",
+      "line": 231,
+      "params": [
+        {
+          "name": "source",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "sort_regexp_flags",
+      "file": "lib/utils/index.js",
+      "line": 250,
+      "params": [
+        {
+          "name": "flags",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "string_template",
+      "file": "lib/utils/index.js",
+      "line": 147,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "props",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "first_in_statement",
+      "file": "lib/utils/first_in_statement.js",
+      "line": 17,
+      "reason": "checks `instanceof`: class identity does not survive the bridge"
+    },
+    {
+      "name": "left_is_object",
+      "file": "lib/utils/first_in_statement.js",
+      "line": 40,
+      "reason": "checks `instanceof`: class identity does not survive the bridge"
+    },
+    {
+      "name": "defaults",
+      "file": "lib/utils/index.js",
+      "line": 66,
+      "reason": "kept on request"
+    },
+    {
+      "name": "HOP",
+      "file": "lib/utils/index.js",
+      "line": 215,
+      "reason": "kept on request"
+    },
+    {
+      "name": "keep_name",
+      "file": "lib/utils/index.js",
+      "line": 219,
+      "reason": "checks `instanceof`: class identity does not survive the bridge"
+    },
+    {
+      "name": "make_node",
+      "file": "lib/utils/index.js",
+      "line": 124,
+      "reason": "kept on request"
+    },
+    {
+      "name": "make_void_0",
+      "file": "lib/utils/index.js",
+      "line": 135,
+      "reason": "kept on request"
+    },
+    {
+      "name": "makePredicate",
+      "file": "lib/utils/index.js",
+      "line": 183,
+      "reason": "kept on request"
+    },
+    {
+      "name": "map_add",
+      "file": "lib/utils/index.js",
+      "line": 189,
+      "reason": "kept on request"
+    },
+    {
+      "name": "map_from_object",
+      "file": "lib/utils/index.js",
+      "line": 197,
+      "reason": "kept on request"
+    },
+    {
+      "name": "map_to_object",
+      "file": "lib/utils/index.js",
+      "line": 207,
+      "reason": "kept on request"
+    },
+    {
+      "name": "mergeSort",
+      "file": "lib/utils/index.js",
+      "line": 159,
+      "reason": "kept on request"
+    },
+    {
+      "name": "noop",
+      "file": "lib/utils/index.js",
+      "line": 94,
+      "reason": "kept on request"
+    },
+    {
+      "name": "push_uniq",
+      "file": "lib/utils/index.js",
+      "line": 142,
+      "reason": "kept on request"
+    },
+    {
+      "name": "remove",
+      "file": "lib/utils/index.js",
+      "line": 153,
+      "reason": "kept on request"
+    },
+    {
+      "name": "return_false",
+      "file": "lib/utils/index.js",
+      "line": 95,
+      "reason": "kept on request"
+    },
+    {
+      "name": "return_null",
+      "file": "lib/utils/index.js",
+      "line": 98,
+      "reason": "kept on request"
+    },
+    {
+      "name": "return_this",
+      "file": "lib/utils/index.js",
+      "line": 97,
+      "reason": "kept on request"
+    },
+    {
+      "name": "return_true",
+      "file": "lib/utils/index.js",
+      "line": 96,
+      "reason": "kept on request"
+    },
+    {
+      "name": "has_annotation",
+      "file": "lib/utils/index.js",
+      "line": 266,
+      "reason": "kept on request"
+    },
+    {
+      "name": "set_annotation",
+      "file": "lib/utils/index.js",
+      "line": 270,
+      "reason": "kept on request"
+    },
+    {
+      "name": "clear_annotation",
+      "file": "lib/utils/index.js",
+      "line": 274,
+      "reason": "kept on request"
+    }
+  ]
+}

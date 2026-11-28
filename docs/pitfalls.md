@@ -28,6 +28,12 @@ formatter with unported syntax) had no way to decline after reading stdin. Glue 
 `crate::original::run_with_stdin(args, input)` to pass the case and the bytes it already read;
 `lift` refuses to finish while any glue still contains `original::`.
 
+**A bridged function passed every case and crashed in the app.** Terser's `member(name, array)`
+was recorded with JSON values and matched 3,985/3,985, but the app calls it with AST nodes
+(circular objects), so `enable` made `rust-anything app replay` crash at the first compress run.
+After `enable`, replay the app's own cases (`--only` the functions that pass), and keep a
+function in the original when its callers pass objects the bridge cannot carry.
+
 **Deep JSON stopped recording at 128 levels.** serde_json's recursion limit rejected Prettier's
 doc trees. Case and input lines are read with `unbounded_depth` and the limit disabled, in the
 harness and in generated `from_json`; a test reads a 200-deep line.
