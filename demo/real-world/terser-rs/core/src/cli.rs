@@ -1042,10 +1042,13 @@ mod tests {
     }
 
     #[test]
-    fn compress_is_the_one_stage_not_ported() {
-        let (code, _, err) = run(&["-c"], "x=1");
-        assert_eq!(code, 1);
-        assert!(err.contains("compress: not ported yet"));
+    fn compress_runs_the_compressor() {
+        let (code, out, _) = run(
+            &["-c"],
+            "function f(a){if(a)return 1;else return 2}x=f(1+2)",
+        );
+        assert_eq!(code, 0);
+        assert_eq!(out, "function f(a){return a?1:2}x=f(3);\n");
     }
 
     #[test]

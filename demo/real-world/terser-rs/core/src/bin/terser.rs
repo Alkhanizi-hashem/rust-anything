@@ -3,9 +3,11 @@ use terser_core::commander::Io;
 
 fn main() {
     // `run_cli`'s `match` over every option needs more than a Windows main thread's 1 MB when
-    // unoptimized, so it runs on a thread with a stack of its own (docs/pitfalls.md).
+    // unoptimized, so it runs on a thread with a stack of its own (docs/pitfalls.md); the large size
+    // lets the recursive walkers of the compressor take a 20,000-term `a+a+...` that Terser itself
+    // rejects with a RangeError.
     let child = std::thread::Builder::new()
-        .stack_size(8 * 1024 * 1024)
+        .stack_size(512 * 1024 * 1024)
         .spawn(|| {
             if std::env::var_os("TERSER_RS_TRACE_FILE").is_some() {
                 terser_core::jsvalue::trace_start();

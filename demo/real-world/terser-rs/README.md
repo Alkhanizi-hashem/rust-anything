@@ -1,10 +1,54 @@
 # terser-rs
 
-A Rust front door for [Terser](https://github.com/terser/terser) (BSD-2-Clause) v5.51.4, commit
-`bd270d0`. One unit is ported (`utils-rs`, below); the front door still runs the Node original for every
-command (fallback 100%), because Terser's CLI is one JavaScript pipeline and the front door has no
-Rust command yet. This folder holds what is needed to record the original's behavior and replay it
-against a build.
+A Rust port of [Terser](https://github.com/terser/terser) (BSD-2-Clause) 5.51.4, commit `bd270d0`:
+`core/` is the crate `terser-core` with a `terser` binary that is a drop-in for `bin/terser`, written
+module by module from `lib/*.js` (see `PORTING.md`). Every stage was checked against Terser itself in
+Node before it was merged; the numbers below are what was run, on Linux x86-64 (4 cores), 2026-11-28.
+
+| Stage (`lib/` file) | Checked against Terser | Result |
+| --- | --- | --- |
+| parser (`parse.js`, `unicode.js`) | 216 corpus files as script and module, 5,469 hand-written and 14,274 generated inputs under up to 8 option sets, mutation and truncation fuzzing (21,000 inputs), every code point for the identifier tests | identical trees, or the same error message, line, column and position |
+| code generator (`output.js`) | 212,466 (input, option set) pairs: 51 option sets over the corpus, 3,694 tiny parenthesization and comment inputs, 259 hand-built trees | byte-identical |
+| walker, transformer, scope, mangler, property mangler | 5,080 scope and mangle dumps, 6,600 walk/transform/clone dumps, 7,480 property-mangling dumps | identical, except 10 dumps lost by the JSON dump (fixed) |
+| `size.js`, native-object tables | 1,010,460 node sizes, 150 table dumps, 318,000 builtin-call checks | identical |
+| compressor (`compress/*.js`) | 2,606 of Terser's own `test/compress` fixtures (input and options, Rust vs Terser's output), the 216-file corpus under 17 compress option sets, 21 `-c` CLI combinations over the corpus, about 400,000 differential cases (Terser's `ufuzz` programs, random option sets, builtin calls with the `unsafe*` options) | identical; 32 inputs differ only because Terser itself crashes on a BigInt there and Rust leaves the expression alone |
+| command line and `minify()` (`cli.js`, `minify.js`, commander 2.20) | 622 argument vectors, the 633 recorded cases, the corpus under about 50 flag combinations | identical stdout and exit code; stderr identical except Node's stack-frame lines |
+
+Replay of the 633 recorded cases (`rust-anything app replay . --build core/target/release/terser`):
+389 match exactly, and the other 244 differ only in the `    at ...` stack-frame lines Node prints for
+an uncaught error (they name Node internals and the bundle's path, and cannot be reproduced).
+
+Speed and memory, `terser -c -m` on one file from stdin, best of 5, this machine (4 cores, Node 22.23.5):
+
+| Input | Node | Rust | Peak RSS Node / Rust | Output |
+| --- | --- | --- | --- | --- |
+| moment.js (183 KB) | 0.48 s | 0.19 s | 110 / 22 MB | identical |
+| lodash.js (546 KB) | 0.71 s | 0.29 s | 120 / 31 MB | identical |
+| d3.js (595 KB) | 1.75 s | 1.36 s | 188 / 96 MB | identical |
+
+Node's figure includes about 90 ms of start-up. The AST is a dynamic property layer that mirrors
+Terser's classes, which keeps the port line-for-line comparable and is not tuned: on d3.js the
+gain is 1.3x. Nothing was measured on a Raspberry Pi.
+
+Not ported: source maps (`--source-map` and the `sourceMap` option report an error), `-p acorn`,
+`-p spidermonkey` and the spidermonkey output formats, TypeScript parsing (an experimental option
+that is off). Known differences: Terser crashes on some BigInt expressions where Rust keeps them;
+`Math.pow` can differ by one ulp in about 1.7% of inexact folds; `localeCompare`, non-ASCII
+`normalize` and `matchAll` are not folded; regular expressions with named groups, look-behind,
+`\p{..}` or the `v` flag are never evaluated; Rust compresses left-leaning chains deeper than Node
+accepts; the scope graph keeps its `Rc` cycles, so a process that compresses thousands of inputs
+grows (the CLI exits after one).
+
+```sh
+cd core && cargo build --release           # core/target/release/terser
+cargo test --release                       # 129 unit tests, the 2,606 fixtures, the scope fixtures
+sh ../scripts/setup.sh /tmp/work           # the Node original and its recorded inputs, see below
+```
+
+The original is not copied here. `scripts/check-*` hold the comparison scripts for each stage and
+`PORTING.md` the conventions the modules were written under.
+
+## The earlier front door and `utils-rs`
 
 - `app/`: the front door `rust-anything app front-door` generated (a `terser` binary that hands
   every command to `node bin/terser`). Wire a unit with `rust-anything app wire . <unit> --command terser`.

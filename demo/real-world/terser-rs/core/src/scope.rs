@@ -205,7 +205,9 @@ pub enum Fixed {
     Undefined,
     Node(Node),
     /// A function that returns the value (`reduce_vars` stores these for assignments).
-    Func(Rc<dyn Fn() -> Node>),
+    /// `None` is the `null`/`undefined` the function can return (`return node.value` of a `let x = undefined` whose
+    /// value the optimizer dropped).
+    Func(Rc<dyn Fn() -> Option<Node>>),
 }
 
 impl Fixed {
@@ -316,7 +318,7 @@ impl SymbolDef {
     pub fn fixed_value(&self) -> Option<Node> {
         match &self.fixed {
             Fixed::Node(n) => Some(n.clone()),
-            Fixed::Func(f) => Some(f()),
+            Fixed::Func(f) => f(),
             _ => None,
         }
     }

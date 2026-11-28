@@ -1,0 +1,1 @@
+{"note": "let x=undefined: reduce_vars fixed() returns node.value (null after VarDef optimize), not void 0", "code": "const leak=()=>{};function scan(){let len=leak();return len===123?\"FAIL\":\"PASS\"}console.log(scan());\n", "options": {"compress": {}, "mangle": false, "toplevel": true}}

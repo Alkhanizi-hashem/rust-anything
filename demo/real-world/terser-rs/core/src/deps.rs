@@ -36,10 +36,6 @@ impl From<Thrown> for DepsError {
     }
 }
 
-fn not_ported<T>(what: &str) -> Result<T, DepsError> {
-    Err(DepsError::NotPorted(format!("{what}: not ported yet")))
-}
-
 // ---------------------------------------------------------------------------------------------
 // the `defaults()` tables of the stages (read from the original: `lib/parse.js`, `lib/output.js`,
 // `lib/compress/index.js`, `lib/propmangle.js`)
@@ -326,15 +322,82 @@ pub fn find_annotated_props(toplevel: &Node) -> Result<JsValue, DepsError> {
     Ok(JsValue::arr(set.iter().map(|k| JsValue::str(k)).collect()))
 }
 
+/// A JS option value as the compressor's [`Val`]. A `nth_identifier` object (`base54`) and a name
+/// `cache` are not data the compressor reads: they become `undefined`.
+fn js_to_val(v: &JsValue) -> Val {
+    match v {
+        JsValue::Undef | JsValue::Opaque(_) | JsValue::Map(_) => Val::Undef,
+        JsValue::Null => Val::Null,
+        JsValue::Bool(b) => Val::Bool(*b),
+        JsValue::Num(n) => Val::Num(*n),
+        JsValue::Str(s) => Val::Str(s.clone()),
+        JsValue::Arr(a) => Val::list(a.borrow().iter().map(js_to_val).collect()),
+        JsValue::Obj(o) => {
+            let mut m: OMap<Val> = OMap::new();
+            for (k, x) in o.borrow().entries() {
+                m.set(k, js_to_val(&x));
+            }
+            crate::compress::obj_val(&Rc::new(std::cell::RefCell::new(m)))
+        }
+        JsValue::Regex(r) => Val::Regex(Rc::new((Rc::from(r.0.as_str()), Rc::from(r.1.as_str())))),
+        JsValue::Node(n) => Val::Node(n.clone()),
+    }
+}
+
+/// An options object (`true`, `undefined` and `null` are `{}`) as the compressor's options.
+fn js_to_options(v: &JsValue) -> Option<crate::compress::Options> {
+    match v {
+        JsValue::Obj(o) => {
+            let mut m: crate::compress::Options = OMap::new();
+            for (k, x) in o.borrow().entries() {
+                m.set(k, js_to_val(&x));
+            }
+            Some(m)
+        }
+        _ => None,
+    }
+}
+
 /// `new Compressor(options.compress, { mangle_options }).compress(toplevel)`.
 pub fn compress(
     toplevel: &Node,
     options: &JsValue,
-    _mangle_options: &JsValue,
+    mangle_options: &JsValue,
 ) -> Result<Node, DepsError> {
-    let _ = toplevel;
     defaults(options, &compress_defs(), true)?;
-    not_ported("compress")
+    compress_with(toplevel, options, mangle_options, false)
+}
+
+/// `new Compressor(options, { false_by_default, mangle_options }).compress(toplevel)`: what
+/// `minify` and the test harness both do, the harness with `false_by_default`.
+pub fn compress_with(
+    toplevel: &Node,
+    options: &JsValue,
+    mangle_options: &JsValue,
+    false_by_default: bool,
+) -> Result<Node, DepsError> {
+    install_definition_hook();
+    let init = crate::compress::CompressorInit {
+        false_by_default,
+        mangle_options: if mangle_options.truthy() {
+            Some(js_to_options(mangle_options).unwrap_or_default())
+        } else {
+            None
+        },
+    };
+    let given = js_to_options(options);
+    let mut compressor = crate::compress::Compressor::new(&given.unwrap_or_default(), init)
+        .map_err(|e| compress_error(&e))?;
+    compressor
+        .compress(toplevel)
+        .map_err(|e| compress_error(&e))
+}
+
+fn compress_error(e: &crate::compress::CompressError) -> DepsError {
+    match e {
+        crate::compress::CompressError::Js(j) => thrown_from(j.clone()),
+        other => DepsError::Thrown(Thrown::error(other.to_string())),
+    }
 }
 
 /// The `SymbolDef` (or label) behind a symbol, for the printer.
@@ -458,6 +521,13 @@ pub fn compute_char_frequency(
         }
         out.get()
     });
+    Ok(())
+}
+
+/// `toplevel.expand_names(mangle_options)` (`minify`'s `rename` step, dead there; the compress tests use it).
+pub fn expand_names(toplevel: &Node, mangle_options_js: &JsValue) -> Result<(), DepsError> {
+    let (opts, _) = mangle_options(mangle_options_js)?;
+    toplevel.expand_names(&opts);
     Ok(())
 }
 

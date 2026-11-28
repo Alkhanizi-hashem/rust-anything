@@ -456,7 +456,7 @@ fn is_all_reserved_word(w: &str) -> bool {
 }
 
 /// `PRECEDENCE[op]` of `lib/parse.js`; `None` is `undefined`.
-fn precedence(op: &str) -> Option<u32> {
+pub fn precedence(op: &str) -> Option<u32> {
     Some(match op {
         "||" => 1,
         "??" => 2,
@@ -1898,6 +1898,11 @@ impl Node {
         }
         Ok(output.get())
     }
+}
+
+/// `AST_BlockStatement.prototype._codegen.call(node, node, stream)`: the braced body of `node`.
+pub fn block_codegen(node: &Node, out: &mut OutputStream) {
+    print_braced(node, out, false);
 }
 
 /// `node.print_to_string(options)`.

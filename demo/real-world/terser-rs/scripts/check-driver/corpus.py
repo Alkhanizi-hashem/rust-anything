@@ -14,6 +14,16 @@ EXTRA = [
  ["--format","webkit,inline_script=false"], ["-m","properties","--mangle-props","builtins"],
 ]
 COMBOS = [["-m"], ["-m", "--toplevel"], ["-b"], ["-m", "-b"], ["--comments", "all"], ["--ecma", "2020"], ["--module"]]
+# the compressor: `-c` alone and with options, with and without the mangler
+COMPRESS = [
+ ["-c"], ["-c", "-m"], ["-c", "-m", "--toplevel"], ["-c", "-b"], ["-c", "passes=2", "-m"], ["-c", "toplevel,passes=3,unsafe", "-m"],
+ ["-c", "unsafe,unsafe_comps,unsafe_math,unsafe_proto,unsafe_regexp,unsafe_undefined,unsafe_methods", "-m"],
+ ["-c", "pure_getters,keep_fargs=false", "-m"], ["-c", "keep_fnames", "-m", "keep_fnames"], ["-c", "ecma=2020", "--ecma", "2020", "-m"],
+ ["-c", "hoist_funs,hoist_vars", "-m"], ["-c", "reduce_vars=false,collapse_vars=false,inline=false", "-m"], ["-c", "sequences=false,booleans_as_integers", "-m"],
+ ["-c", "drop_console,pure_funcs=[console.log]", "-m"], ["-c", "defaults=false,unused,toplevel,reduce_vars", "-m"], ["-c", "-m", "--mangle-props"], ["-c", "global_defs=[DEBUG=false]", "-m", "--toplevel"],
+ ["-c", "top_retain=[a,b]", "--toplevel", "-m"], ["-c", "-m", "--module"], ["-c", "-m", "--keep-fnames", "--keep-classnames"], ["-c", "-m", "--ie8", "--safari10"],
+]
+COMBOS = COMBOS + COMPRESS
 files = sorted(glob.glob("/tmp/work/corpus/*/*.js"))
 def norm(e):
     out = []
@@ -37,6 +47,7 @@ def main():
     combos = COMBOS
     if len(sys.argv) > 2 and sys.argv[2] == 'extra2': combos = [c for c in EXTRA if c[0] in ('--format',) and ('ascii_only' in c or c[1].startswith('preamble')) or 'reserved=[a,b,c]' in c]
     elif len(sys.argv) > 2 and sys.argv[2] == 'extra': combos = EXTRA
+    elif len(sys.argv) > 2 and sys.argv[2] == 'compress': combos = COMPRESS
     elif len(sys.argv) > 2: combos = [c for c in COMBOS if " ".join(c) == sys.argv[2]]
     jobs = [(rust, f, c) for f in files for c in combos]
     with ThreadPoolExecutor(8) as ex: res = list(ex.map(one, jobs))

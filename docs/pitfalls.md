@@ -34,6 +34,20 @@ was recorded with JSON values and matched 3,985/3,985, but the app calls it with
 After `enable`, replay the app's own cases (`--only` the functions that pass), and keep a
 function in the original when its callers pass objects the bridge cannot carry.
 
+**`fixed()` returned `void 0` where Terser returns `null`.** A `VarDef`'s `fixed` closure returns
+`node.value`, which is `null` once `let x = undefined` has been optimized; substituting `void 0` made
+the compressor fold `len === 123` to `"PASS"` where Terser keeps it. A ported closure that can return
+nothing returns `Option`, and every `Val`-level helper (`to_js_string`, `strict_eq`) must handle the
+BigInt held in `Val::Any`.
+
+**A fixture harness compared different inputs.** Terser's own `test/compress` runner compresses the
+parsed AST of a block input, while the Rust side was given the printed text, so 55 cases looked like
+compressor bugs. Give both sides the same text, and keep the AST-route output separate.
+
+**A Rust process that compresses many inputs keeps what it leaked.** The scope graph (`Label.thedef`,
+`SymbolDef.scope`) is `Rc` cycles, as in the JavaScript; a batch run reached 3 GB. Restart a batch
+harness every few hundred inputs; the CLI exits after one.
+
 **Deep JSON stopped recording at 128 levels.** serde_json's recursion limit rejected Prettier's
 doc trees. Case and input lines are read with `unbounded_depth` and the limit disabled, in the
 harness and in generated `from_json`; a test reads a 200-deep line.
