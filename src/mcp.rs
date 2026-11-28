@@ -699,7 +699,12 @@ fn tool_schemas() -> Value {
         {
             "name": "gate",
             "description": "Definition of done: fmt, clippy -D warnings, cargo test, unsafe with SAFETY comments only, no unimplemented functions, build, API present, recorded behavior matches, no recorded values hard-coded in the port, no tests or assertions removed since the last passing gate, and the recorded cases not edited.",
-            "inputSchema": { "type": "object", "properties": { "crate": crate_dir, "node_args": { "type": "array", "items": { "type": "string" }, "description": "Extra arguments for node, e.g. [\"--import=tsx\"]." } }, "required": ["crate"] },
+            "inputSchema": { "type": "object", "properties": {
+                "crate": crate_dir,
+                "min_port_coverage": { "type": "number", "description": "Fail when the recorded cases run less than this percent of the port's lines (needs cargo-llvm-cov; napi and PyO3 crates)." },
+                "port_coverage": { "type": "boolean", "description": "Measure how much of the port the recorded cases run (default true; it builds the port a second time, instrumented, when cargo-llvm-cov is installed). The check lists the lines no case ran." },
+                "node_args": { "type": "array", "items": { "type": "string" }, "description": "Extra arguments for node, e.g. [\"--import=tsx\"]." },
+            }, "required": ["crate"] },
         },
         {
             "name": "app_record",
@@ -1312,10 +1317,24 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 resolve_from: opt_path("resolve_from")?.as_deref(),
             })?)?
         }
-        "gate" => serde_json::to_value(gate::gate(
-            Path::new(&path("crate")?),
-            &strings("node_args"),
-        )?)?,
+        "gate" => {
+            let min_port_coverage = opt_f64(args, "min_port_coverage")?;
+            if let Some(min) = min_port_coverage {
+                anyhow::ensure!(
+                    min.is_finite() && (0.0..=100.0).contains(&min),
+                    "`min_port_coverage` is a percent from 0 to 100, not {min}"
+                );
+            }
+            serde_json::to_value(gate::gate_with(
+                Path::new(&path("crate")?),
+                &strings("node_args"),
+                &gate::GateOptions {
+                    port_coverage: opt_bool(args, "port_coverage")?.unwrap_or(true),
+                    min_port_coverage,
+                    exe: None,
+                },
+            )?)?
+        }
         "app_record" => {
             let repo = path("repo")?;
             let timeout_secs = opt_timeout()?;

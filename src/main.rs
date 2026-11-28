@@ -425,6 +425,14 @@ enum Cmd {
         /// Crate folder made by `bridge`.
         #[arg(default_value = ".", value_parser = absolute)]
         crate_dir: PathBuf,
+        /// Fail when the recorded cases run less than this percent of the port's lines (needs
+        /// `cargo-llvm-cov`; napi and PyO3 crates). Without it the coverage is only reported.
+        #[arg(long, value_name = "PCT")]
+        min_port_coverage: Option<f64>,
+        /// Do not measure how much of the port the recorded cases run (the measurement builds
+        /// the port a second time, instrumented, when `cargo-llvm-cov` is installed).
+        #[arg(long, conflicts_with = "min_port_coverage")]
+        no_port_coverage: bool,
         /// Print the machine-readable report as JSON.
         #[arg(long)]
         json: bool,
@@ -1750,10 +1758,26 @@ fn run() -> Result<ExitCode> {
         }
         Cmd::Gate {
             crate_dir,
+            min_port_coverage,
+            no_port_coverage,
             json,
             node_args,
         } => {
-            let outcome = gate::gate(&crate_dir, &node_args)?;
+            if let Some(min) = min_port_coverage {
+                anyhow::ensure!(
+                    min.is_finite() && (0.0..=100.0).contains(&min),
+                    "`--min-port-coverage` is a percent from 0 to 100, not {min}"
+                );
+            }
+            let outcome = gate::gate_with(
+                &crate_dir,
+                &node_args,
+                &gate::GateOptions {
+                    port_coverage: !no_port_coverage,
+                    min_port_coverage,
+                    exe: None,
+                },
+            )?;
             if json {
                 say!("{}", serde_json::to_string_pretty(&outcome)?);
             } else {

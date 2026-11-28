@@ -853,14 +853,90 @@ pub fn text(outcome: &GateOutcome) -> String {
     out
 }
 
+/// What `gate` does beyond the checks every port gets.
+#[derive(Clone, Debug, Default)]
+pub struct GateOptions {
+    /// Measure how much of the port the recorded cases run (needs `cargo-llvm-cov`), and say
+    /// how to install it when it is missing. Off for library callers: it builds the port a
+    /// second time, instrumented.
+    pub port_coverage: bool,
+    /// Fail the gate when the recorded cases run less than this percent of the port's lines;
+    /// asks for the measurement whatever `port_coverage` says.
+    pub min_port_coverage: Option<f64>,
+    /// The `rust-anything` binary the measurement runs `build` and `diff` with; this process's
+    /// own executable when `None`.
+    pub exe: Option<PathBuf>,
+}
+
 /// Runs every check and appends the result to the repository's audit log.
 pub fn gate(crate_dir: &Path, node_args: &[String]) -> Result<GateOutcome> {
-    let outcome = run(crate_dir, node_args)?;
+    gate_with(crate_dir, node_args, &GateOptions::default())
+}
+
+/// [`gate`] with the options of the command line.
+pub fn gate_with(
+    crate_dir: &Path,
+    node_args: &[String],
+    opts: &GateOptions,
+) -> Result<GateOutcome> {
+    let outcome = run(crate_dir, node_args, opts)?;
     crate::audit::gate(crate_dir, &outcome);
     Ok(outcome)
 }
 
-fn run(crate_dir: &Path, node_args: &[String]) -> Result<GateOutcome> {
+/// The most ranges a one-line coverage detail names.
+const SHOWN_RANGES: usize = 30;
+
+/// How much of the port the recorded cases run, as a check: informational, unless
+/// `min_port_coverage` is set and the measured percent is below it.
+fn port_coverage_check(crate_dir: &Path, manifest: &Manifest, opts: &GateOptions) -> Option<Check> {
+    use crate::portcov::{self, Outcome};
+    let exe = match &opts.exe {
+        Some(exe) => exe.clone(),
+        None => std::env::current_exe().ok()?,
+    };
+    let required = opts.min_port_coverage;
+    let check = |passed: bool, detail: String, fix: Option<String>| Check {
+        name: "port coverage",
+        passed,
+        detail,
+        fix,
+    };
+    Some(match portcov::measure(crate_dir, manifest, &exe) {
+        Outcome::Measured(m) => {
+            let percent = m.percent();
+            let below = required.is_some_and(|min| percent < min);
+            let mut detail = m.summary(SHOWN_RANGES);
+            if let (true, Some(min)) = (below, required) {
+                detail.push_str(&format!("; below the required {min}%"));
+            }
+            check(
+                !below,
+                detail,
+                below.then(|| {
+                    "write inputs for the lines listed (`rust-anything record --inputs`), compare what the original returns for them, then gate again".to_string()
+                }),
+            )
+        }
+        Outcome::Skipped(why) if required.is_some() => check(
+            false,
+            format!("--min-port-coverage needs the measurement: {why}"),
+            None,
+        ),
+        // A bridge it does not cover says nothing; a missing tool says how to get it.
+        Outcome::Skipped(why) if why.starts_with("cargo-llvm-cov") => {
+            check(true, format!("not measured: {why}"), None)
+        }
+        Outcome::Skipped(_) => return None,
+        Outcome::Failed(why) => check(
+            required.is_none(),
+            format!("could not measure how much of the port the cases run: {why}"),
+            None,
+        ),
+    })
+}
+
+fn run(crate_dir: &Path, node_args: &[String], opts: &GateOptions) -> Result<GateOutcome> {
     let manifest = Manifest::load(crate_dir)?;
     crate::oracle::guard(
         "gate",
@@ -967,6 +1043,9 @@ fn run(crate_dir: &Path, node_args: &[String]) -> Result<GateOutcome> {
                         known_diffs_added(crate_dir),
                     ),
                 });
+                if (opts.port_coverage || opts.min_port_coverage.is_some()) && d.total > 0 {
+                    checks.extend(port_coverage_check(crate_dir, &manifest, opts));
+                }
                 if !d.stale_known.is_empty() {
                     checks.push(Check {
                         fix: None,

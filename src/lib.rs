@@ -69,6 +69,7 @@ pub mod oracle;
 pub mod package;
 pub mod pin;
 pub mod port_map;
+pub mod portcov;
 pub mod process;
 pub mod profile;
 pub mod recording;
