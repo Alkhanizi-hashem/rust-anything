@@ -1,0 +1,11 @@
+[package]
+name = "terser-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "A Rust port of Terser, checked against recorded behavior of the original"
+
+[dependencies]
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[workspace]
