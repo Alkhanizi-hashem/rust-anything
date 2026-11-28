@@ -30,6 +30,13 @@ Node's figure includes about 90 ms of start-up. The AST is a dynamic property la
 Terser's classes, which keeps the port line-for-line comparable and is not tuned: on d3.js the
 gain is 1.3x. Nothing was measured on a Raspberry Pi.
 
+For a Raspberry Pi 4 (or any aarch64 Linux), cross-compile a static binary with
+`rustup target add aarch64-unknown-linux-musl` and
+`RUSTFLAGS="-C linker=rust-lld -C link-self-contained=yes" cargo build --release --target aarch64-unknown-linux-musl --bin terser`
+(5.1 MB). Run under `qemu-aarch64-static`, it produced byte-identical output to Node's Terser on
+468 of 468 corpus runs (`-c -m`, `-m`, `-b`, `-c passes=2 -m --toplevel`): that checks correctness on
+aarch64, not speed. `scripts/pi-bench.sh` measures time, peak RAM and output equality on the Pi itself.
+
 Not ported: source maps (`--source-map` and the `sourceMap` option report an error), `-p acorn`,
 `-p spidermonkey` and the spidermonkey output formats, TypeScript parsing (an experimental option
 that is off). Known differences: Terser crashes on some BigInt expressions where Rust keeps them;
