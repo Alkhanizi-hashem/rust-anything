@@ -1,0 +1,10 @@
+--- /tmp/work2/terser/lib/minify.js	2026-11-28 13:33:17.839051877 +0000
++++ /tmp/agents/driver/scratch/lib/minify.js	2026-11-28 14:18:16.220398016 +0000
+@@ -199,6 +199,7 @@
+         }, true);
+     }
+ 
++    if (process.env.TERSER_RS_TRACE_FILE) globalThis.__trace_merged(options);
+     // -- Parse phase --
+     if (timings) timings.parse = Date.now();
+     var toplevel;

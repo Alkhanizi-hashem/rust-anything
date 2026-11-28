@@ -1,0 +1,640 @@
+//! The seam between the driver (`minify.rs`, `cli.rs`) and the stages other modules port:
+//! `parse::parse`, `output::OutputStream`, `scope`, `propmangle` and (not yet) `compress::Compressor`.
+//!
+//! Each function takes the dynamic JS values the driver works with (`options.parse`,
+//! `options.format`, `options.mangle`...), checks them with `defaults(options, {...}, true)` exactly
+//! as the original stage does, and converts them to the typed options of the Rust module.
+//! `compress` is the one stage still missing: it checks its options and then reports
+//! "not ported".
+use crate::jsvalue::{Defs, JsValue, MapRef, Obj, Thrown, defaults};
+use crate::kinds::{Kind, Prop};
+use crate::node::Node;
+use crate::output::{OutputOptions, OutputStream, SymbolDefName};
+use crate::parse::ParseOptions;
+use crate::propmangle::{Debug, PropOptions};
+use crate::scope::{
+    Cache, JsError, KeepName, MangleOptions, OMap, PropCache, ScopeOptions, base54, val_def,
+};
+use crate::val::Val;
+use std::collections::HashSet;
+use std::rc::Rc;
+
+pub use crate::parse::JsParseError;
+
+pub enum DepsError {
+    /// A `SyntaxError` from the parser.
+    Syntax(JsParseError),
+    /// Any other exception.
+    Thrown(Thrown),
+    /// A stage that is not ported yet.
+    NotPorted(String),
+}
+
+impl From<Thrown> for DepsError {
+    fn from(t: Thrown) -> DepsError {
+        DepsError::Thrown(t)
+    }
+}
+
+fn not_ported<T>(what: &str) -> Result<T, DepsError> {
+    Err(DepsError::NotPorted(format!("{what}: not ported yet")))
+}
+
+// ---------------------------------------------------------------------------------------------
+// the `defaults()` tables of the stages (read from the original: `lib/parse.js`, `lib/output.js`,
+// `lib/compress/index.js`, `lib/propmangle.js`)
+
+fn b(v: bool) -> JsValue {
+    JsValue::Bool(v)
+}
+fn n(v: f64) -> JsValue {
+    JsValue::Num(v)
+}
+fn s(v: &str) -> JsValue {
+    JsValue::str(v)
+}
+const NULL: JsValue = JsValue::Null;
+const UNDEF: JsValue = JsValue::Undef;
+
+pub fn parse_defs() -> Defs {
+    Rc::new(vec![
+        ("bare_returns", b(false)),
+        ("ecma", NULL),
+        ("expression", b(false)),
+        ("filename", NULL),
+        ("html5_comments", b(true)),
+        ("module", b(false)),
+        ("shebang", b(true)),
+        ("strict", b(false)),
+        ("toplevel", NULL),
+        ("experimental_typescript", b(false)),
+    ])
+}
+
+pub fn format_defs() -> Defs {
+    Rc::new(vec![
+        ("ascii_only", b(false)),
+        ("beautify", b(false)),
+        ("braces", b(false)),
+        ("comments", s("some")),
+        ("ecma", n(5.0)),
+        ("ie8", b(false)),
+        ("indent_level", n(4.0)),
+        ("indent_start", n(0.0)),
+        ("inline_script", b(true)),
+        ("keep_numbers", b(false)),
+        ("keep_quoted_props", b(false)),
+        ("max_line_len", b(false)),
+        ("preamble", NULL),
+        ("preserve_annotations", b(false)),
+        ("quote_keys", b(false)),
+        ("quote_style", n(0.0)),
+        ("safari10", b(false)),
+        ("semicolons", b(true)),
+        ("shebang", b(true)),
+        ("shorthand", UNDEF),
+        ("source_map", NULL),
+        ("webkit", b(false)),
+        ("width", n(80.0)),
+        ("wrap_iife", b(false)),
+        ("wrap_func_args", b(false)),
+        ("_destroy_ast", b(false)),
+    ])
+}
+
+pub fn compress_defs() -> Defs {
+    Rc::new(vec![
+        ("arguments", b(false)),
+        ("arrows", b(true)),
+        ("booleans", b(true)),
+        ("booleans_as_integers", b(false)),
+        ("collapse_vars", b(true)),
+        ("comparisons", b(true)),
+        ("computed_props", b(true)),
+        ("conditionals", b(true)),
+        ("dead_code", b(true)),
+        ("defaults", b(true)),
+        ("directives", b(true)),
+        ("drop_console", b(false)),
+        ("drop_debugger", b(true)),
+        ("ecma", n(5.0)),
+        ("builtins_ecma", n(5.0)),
+        ("builtins_pure", b(false)),
+        ("evaluate", b(true)),
+        ("expression", b(false)),
+        ("global_defs", b(false)),
+        ("hoist_funs", b(false)),
+        ("hoist_props", b(true)),
+        ("hoist_vars", b(false)),
+        ("ie8", b(false)),
+        ("if_return", b(true)),
+        ("inline", b(true)),
+        ("join_vars", b(true)),
+        ("keep_classnames", b(false)),
+        ("keep_fargs", b(true)),
+        ("keep_fnames", b(false)),
+        ("keep_infinity", b(false)),
+        ("lhs_constants", b(true)),
+        ("loops", b(true)),
+        ("module", b(false)),
+        ("negate_iife", b(true)),
+        ("passes", n(1.0)),
+        ("properties", b(true)),
+        ("pure_getters", s("strict")),
+        ("pure_funcs", NULL),
+        ("pure_new", b(false)),
+        ("reduce_funcs", b(true)),
+        ("reduce_vars", b(true)),
+        ("sequences", b(true)),
+        ("side_effects", b(true)),
+        ("switches", b(true)),
+        ("top_retain", NULL),
+        ("toplevel", b(false)),
+        ("typeofs", b(true)),
+        ("unsafe", b(false)),
+        ("unsafe_arrows", b(false)),
+        ("unsafe_comps", b(false)),
+        ("unsafe_Function", b(false)),
+        ("unsafe_math", b(false)),
+        ("unsafe_symbols", b(false)),
+        ("unsafe_methods", b(false)),
+        ("unsafe_proto", b(false)),
+        ("unsafe_regexp", b(false)),
+        ("unsafe_undefined", b(false)),
+        ("unused", b(true)),
+        ("warnings", b(false)),
+    ])
+}
+
+pub fn mangle_properties_defs() -> Defs {
+    Rc::new(vec![
+        ("builtins", b(false)),
+        ("cache", NULL),
+        ("debug", b(false)),
+        ("keep_quoted", b(false)),
+        ("nth_identifier", JsValue::Opaque(Rc::from("base54"))),
+        ("only_cache", b(false)),
+        ("regex", NULL),
+        ("reserved", NULL),
+        ("undeclared", b(false)),
+        ("only_annotated", b(false)),
+    ])
+}
+
+// ---------------------------------------------------------------------------------------------
+// the stages
+
+fn thrown_from(e: JsError) -> DepsError {
+    match e {
+        JsError::Error(m) => DepsError::Thrown(Thrown::error(m)),
+        JsError::TypeError(m) => DepsError::Thrown(Thrown::type_error(m)),
+        JsError::Parse {
+            message,
+            file,
+            line,
+            col,
+            pos,
+        } => DepsError::Syntax(JsParseError {
+            message,
+            filename: file.map(|f| f.to_string()),
+            line,
+            col,
+            pos,
+        }),
+    }
+}
+
+fn prop(v: &JsValue, k: &str) -> JsValue {
+    v.get_prop(k).unwrap_or(JsValue::Undef)
+}
+
+fn flag(v: &JsValue, k: &str) -> bool {
+    prop(v, k).truthy()
+}
+
+/// `parse(text, options)`: `options` is the dynamic options object (`filename`, `toplevel`...).
+pub fn parse_program(text: &str, options: &JsValue) -> Result<Node, DepsError> {
+    let o = defaults(options, &parse_defs(), true)?;
+    let ecma = prop(&o, "ecma");
+    let opts = ParseOptions {
+        bare_returns: flag(&o, "bare_returns"),
+        ecma: match ecma {
+            JsValue::Undef | JsValue::Null => None,
+            ref v => Some(v.to_int32().max(0) as u32),
+        },
+        expression: flag(&o, "expression"),
+        filename: match prop(&o, "filename") {
+            JsValue::Undef | JsValue::Null => None,
+            v => Some(v.to_js_string()),
+        },
+        html5_comments: flag(&o, "html5_comments"),
+        module: flag(&o, "module"),
+        shebang: flag(&o, "shebang"),
+        strict: flag(&o, "strict"),
+        toplevel: match prop(&o, "toplevel") {
+            JsValue::Node(n) => Some(n),
+            _ => None,
+        },
+    };
+    crate::parse::parse(text, &opts).map_err(DepsError::Syntax)
+}
+
+/// `parse(text)` with the default options, for the wrappers of `wrap_commonjs` and `wrap_enclose`.
+fn parse_default(text: &str) -> Result<Node, DepsError> {
+    crate::parse::parse(text, &ParseOptions::default()).map_err(DepsError::Syntax)
+}
+
+/// `MAP.splice(body)` into the `"$ORIG"` directive of the wrapper function: the wrapper is
+/// `(function(..){"$ORIG"})(..)`, so the directive is the whole body of its one function.
+fn put_body_in_wrapper(wrapped: &Node, body: Vec<Val>) -> Result<Node, DepsError> {
+    let call = wrapped
+        .nodes(Prop::body)
+        .first()
+        .and_then(|st| st.node(Prop::body));
+    let func = call.and_then(|c| c.node(Prop::expression));
+    match func {
+        Some(f) if f.is(Kind::Lambda) => {
+            f.set(Prop::body, Val::list(body));
+            Ok(wrapped.clone())
+        }
+        _ => Err(DepsError::Thrown(Thrown::error(
+            "wrapper function not found",
+        ))),
+    }
+}
+
+fn body_vals(toplevel: &Node) -> Vec<Val> {
+    toplevel
+        .nodes(Prop::body)
+        .into_iter()
+        .map(Val::Node)
+        .collect()
+}
+
+/// `toplevel.wrap_commonjs(name)`.
+pub fn wrap_commonjs(toplevel: &Node, name: &JsValue) -> Result<Node, DepsError> {
+    let name = name.to_js_string();
+    let text = format!(
+        "(function(exports){{'$ORIG';}})(typeof {name}=='undefined'?({name}={{}}):{name});"
+    );
+    let wrapped = parse_default(&text)?;
+    put_body_in_wrapper(&wrapped, body_vals(toplevel))
+}
+
+/// `toplevel.wrap_enclose(args_values)`.
+pub fn wrap_enclose(toplevel: &Node, args_values: &JsValue) -> Result<Node, DepsError> {
+    let args = match args_values {
+        JsValue::Str(s) => s.to_string(),
+        _ => String::new(),
+    };
+    let (params, values) = match args.find(':') {
+        Some(i) => (&args[..i], &args[i + 1..]),
+        None => (&args[..], ""),
+    };
+    let text = format!("(function({params}){{\"$ORIG\"}})({values})");
+    let wrapped = parse_default(&text)?;
+    put_body_in_wrapper(&wrapped, body_vals(toplevel))
+}
+
+fn js_strings(v: &JsValue) -> Vec<Rc<str>> {
+    match v {
+        JsValue::Arr(a) => a
+            .borrow()
+            .iter()
+            .map(|x| Rc::from(x.to_js_string().as_str()))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// `reserve_quoted_keys(toplevel, reserved)`: `reserved` is the JS array, extended in place.
+pub fn reserve_quoted_keys(toplevel: &Node, reserved: &JsValue) -> Result<(), DepsError> {
+    let mut list = js_strings(reserved);
+    let before = list.len();
+    crate::propmangle::reserve_quoted_keys(toplevel, &mut list);
+    if let JsValue::Arr(a) = reserved {
+        for k in &list[before..] {
+            a.borrow_mut().push(JsValue::str(k));
+        }
+    }
+    Ok(())
+}
+
+/// `find_annotated_props(toplevel)`: a JS array of the names (a `Set` in the original).
+pub fn find_annotated_props(toplevel: &Node) -> Result<JsValue, DepsError> {
+    let set = crate::propmangle::find_annotated_props(toplevel);
+    Ok(JsValue::arr(set.iter().map(|k| JsValue::str(k)).collect()))
+}
+
+/// `new Compressor(options.compress, { mangle_options }).compress(toplevel)`.
+pub fn compress(
+    toplevel: &Node,
+    options: &JsValue,
+    _mangle_options: &JsValue,
+) -> Result<Node, DepsError> {
+    let _ = toplevel;
+    defaults(options, &compress_defs(), true)?;
+    not_ported("compress")
+}
+
+/// The `SymbolDef` (or label) behind a symbol, for the printer.
+fn definition_name(n: &Node) -> Option<SymbolDefName> {
+    match n.get(Prop::thedef) {
+        Val::Node(l) => Some(SymbolDefName {
+            name: l.str(Prop::name).unwrap_or_else(|| Rc::from("")),
+            mangled_name: l.x("mangled_name").as_str().map(Rc::from),
+        }),
+        v => val_def(&v).map(|d| {
+            let d = d.borrow();
+            SymbolDefName {
+                name: d.name.clone(),
+                mangled_name: d.mangled_name.clone(),
+            }
+        }),
+    }
+}
+
+/// Registers the printer's reader of `SymbolDef.mangled_name` (idempotent); every printing path calls it.
+pub fn install_definition_hook() {
+    crate::output::set_definition_hook(Some(definition_name));
+}
+
+/// `toplevel.figure_out_scope(mangle_options)`.
+pub fn figure_out_scope(toplevel: &Node, mangle_options: &JsValue) -> Result<(), DepsError> {
+    let opts = ScopeOptions {
+        ie8: flag(mangle_options, "ie8"),
+        safari10: flag(mangle_options, "safari10"),
+        module: flag(mangle_options, "module"),
+    };
+    toplevel
+        .figure_out_scope(&opts, None, None)
+        .map_err(thrown_from)
+}
+
+fn keep_name(v: &JsValue) -> Result<KeepName, Thrown> {
+    Ok(match v {
+        JsValue::Bool(true) => KeepName::True,
+        JsValue::Regex(r) => {
+            let re = crate::jsregex::JsRegex::new(&r.0, &r.1).map_err(Thrown::error)?;
+            KeepName::Regex(Rc::new(move |s: &str| re.test(s)))
+        }
+        _ => KeepName::False,
+    })
+}
+
+/// The `cache` object (`{ props: Map }`) as the typed cache, plus the JS map it came from (to
+/// write back what the mangler added).
+type CacheLink = Option<(PropCache, MapRef)>;
+
+fn cache_from_js(cache: &JsValue) -> CacheLink {
+    if !cache.truthy() {
+        return None;
+    }
+    match prop(cache, "props") {
+        JsValue::Map(m) => {
+            let mut o: OMap<Rc<str>> = OMap::new();
+            for (k, v) in m.borrow().iter() {
+                o.set(k.clone(), Rc::from(v.to_js_string().as_str()));
+            }
+            Some((Rc::new(std::cell::RefCell::new(o)), m))
+        }
+        _ => None,
+    }
+}
+
+fn cache_sync(link: &CacheLink) {
+    if let Some((typed, js)) = link {
+        let entries: Vec<(Rc<str>, JsValue)> = typed
+            .borrow()
+            .iter()
+            .map(|(k, v)| (k.clone(), JsValue::str(v)))
+            .collect();
+        *js.borrow_mut() = entries;
+    }
+}
+
+fn mangle_options(options: &JsValue) -> Result<(MangleOptions, CacheLink), DepsError> {
+    let link = cache_from_js(&prop(options, "cache"));
+    let cache = if prop(options, "cache").truthy() {
+        Some(Cache {
+            props: link.as_ref().map(|(c, _)| c.clone()),
+        })
+    } else {
+        None
+    };
+    let o = MangleOptions {
+        eval: flag(options, "eval"),
+        nth_identifier: base54(),
+        ie8: flag(options, "ie8"),
+        keep_classnames: keep_name(&prop(options, "keep_classnames"))?,
+        keep_fnames: keep_name(&prop(options, "keep_fnames"))?,
+        module: flag(options, "module"),
+        reserved: js_strings(&prop(options, "reserved")).into_iter().collect(),
+        toplevel: flag(options, "toplevel"),
+        safari10: flag(options, "safari10"),
+        properties: flag(options, "properties"),
+        cache,
+    };
+    Ok((o, link))
+}
+
+/// `toplevel.compute_char_frequency(mangle_options)`.
+pub fn compute_char_frequency(
+    toplevel: &Node,
+    mangle_options_js: &JsValue,
+) -> Result<(), DepsError> {
+    let (opts, _) = mangle_options(mangle_options_js)?;
+    install_definition_hook();
+    toplevel.compute_char_frequency(&opts, |hook| {
+        // `this.print_to_string()` with `print` replaced: the nodes are logged as each print
+        // ends, and the hook runs over them afterwards (it only adds to a frequency table).
+        let Ok(mut out) = OutputStream::new(None) else {
+            return String::new();
+        };
+        out.printed_log = Some(Vec::new());
+        toplevel.print(&mut out, false);
+        for n in out.printed_log.take().unwrap_or_default() {
+            hook(&n);
+        }
+        out.get()
+    });
+    Ok(())
+}
+
+/// `toplevel.mangle_names(mangle_options)`.
+pub fn mangle_names(toplevel: &Node, mangle_options_js: &JsValue) -> Result<(), DepsError> {
+    let (opts, link) = mangle_options(mangle_options_js)?;
+    toplevel.mangle_names(&opts);
+    cache_sync(&link);
+    Ok(())
+}
+
+/// `mangle_private_properties(toplevel, mangle_options)`.
+pub fn mangle_private_properties(
+    toplevel: &Node,
+    mangle_options_js: &JsValue,
+) -> Result<Node, DepsError> {
+    let (opts, link) = mangle_options(mangle_options_js)?;
+    let r = crate::propmangle::mangle_private_properties(toplevel, &opts);
+    cache_sync(&link);
+    Ok(r)
+}
+
+/// `mangle_properties(toplevel, options.mangle.properties, annotated_props)`.
+pub fn mangle_properties(
+    toplevel: &Node,
+    options: &JsValue,
+    annotated_props: &JsValue,
+) -> Result<Node, DepsError> {
+    let o = defaults(options, &mangle_properties_defs(), true)?;
+    let link = cache_from_js(&prop(&o, "cache"));
+    let regex = match prop(&o, "regex") {
+        JsValue::Undef | JsValue::Null => None,
+        v => {
+            // `new RegExp(options.regex)`
+            let (src, flags) = match &v {
+                JsValue::Regex(r) => (r.0.clone(), r.1.clone()),
+                other => (other.to_js_string(), String::new()),
+            };
+            let re = crate::jsregex::JsRegex::new(&src, &flags).map_err(|m| {
+                DepsError::Thrown(Thrown::new(
+                    "SyntaxError",
+                    format!("Invalid regular expression: /{src}/: {m}"),
+                ))
+            })?;
+            Some(Rc::new(move |s: &str| re.test(s)) as crate::propmangle::StrTest)
+        }
+    };
+    let debug = match prop(&o, "debug") {
+        JsValue::Bool(false) => Debug::False,
+        JsValue::Bool(true) => Debug::True,
+        v => Debug::Suffix(v.to_js_string()),
+    };
+    install_definition_hook();
+    let opts = PropOptions {
+        builtins: flag(&o, "builtins"),
+        cache: link.as_ref().map(|(c, _)| c.clone()),
+        debug,
+        keep_quoted: flag(&o, "keep_quoted"),
+        nth_identifier: base54(),
+        only_cache: flag(&o, "only_cache"),
+        regex,
+        reserved: js_strings(&prop(&o, "reserved")),
+        undeclared: flag(&o, "undeclared"),
+        only_annotated: flag(&o, "only_annotated"),
+        print_to_string: None,
+    };
+    let annotated: Option<HashSet<Rc<str>>> = match annotated_props {
+        JsValue::Arr(_) => Some(js_strings(annotated_props).into_iter().collect()),
+        _ => None,
+    };
+    let r =
+        crate::propmangle::mangle_properties(toplevel, &opts, annotated).map_err(thrown_from)?;
+    cache_sync(&link);
+    Ok(r)
+}
+
+/// The `walk(toplevel, ...)` of `minify` that drops `variables`, `enclosed` and `parent_scope`.
+pub fn destroy_scopes(toplevel: &Node) {
+    crate::utils::walk(toplevel, |node| {
+        if node.is(Kind::Scope) {
+            node.set(Prop::variables, Val::Undef);
+            node.set(Prop::enclosed, Val::Undef);
+            node.set(Prop::parent_scope, Val::Undef);
+        }
+        if let Val::Node(bs) = node.get(Prop::block_scope) {
+            bs.set(Prop::variables, Val::Undef);
+            bs.set(Prop::enclosed, Val::Undef);
+            bs.set(Prop::parent_scope, Val::Undef);
+        }
+        crate::utils::WalkAction::Continue
+    });
+}
+
+fn json_of(v: &JsValue) -> serde_json::Value {
+    use serde_json::Value;
+    match v {
+        JsValue::Undef | JsValue::Null => Value::Null,
+        JsValue::Bool(b) => Value::Bool(*b),
+        JsValue::Num(n) => serde_json::Number::from_f64(*n).map_or(Value::Null, Value::Number),
+        JsValue::Str(s) => Value::String(s.to_string()),
+        JsValue::Regex(r) => serde_json::json!({ "$regex": [r.0, r.1] }),
+        _ => Value::Bool(true),
+    }
+}
+
+/// The merged `format` object as typed output options.
+fn output_options(format: &JsValue) -> Result<OutputOptions, DepsError> {
+    let mut m = serde_json::Map::new();
+    for k in format.own_keys() {
+        m.insert(k.to_string(), json_of(&prop(format, &k)));
+    }
+    OutputOptions::from_json(&serde_json::Value::Object(m))
+        .map_err(|e| DepsError::Thrown(Thrown::error(e)))
+}
+
+fn print_with(node: &Node, opts: &OutputOptions) -> Result<String, DepsError> {
+    install_definition_hook();
+    let mut out = OutputStream::new(Some(opts)).map_err(|e| DepsError::Thrown(Thrown::error(e)))?;
+    node.print(&mut out, false);
+    if let Some(e) = out.error() {
+        return Err(DepsError::Thrown(Thrown::type_error(e)));
+    }
+    Ok(out.get())
+}
+
+/// `OutputStream(format_options)` + `toplevel.print(stream)` + `stream.get()`.
+pub fn print_program(toplevel: &Node, options: &JsValue) -> Result<String, DepsError> {
+    let merged = defaults(options, &format_defs(), true)?;
+    let opts = output_options(&merged)?;
+    print_with(toplevel, &opts)
+}
+
+/// `node.to_mozilla_ast()` and `AST_Node.from_mozilla_ast`: not part of the port.
+pub fn spidermonkey<T>() -> Result<T, DepsError> {
+    Err(DepsError::NotPorted(
+        "spidermonkey AST input/output is not supported by terser-rs".into(),
+    ))
+}
+
+/// `parse(text, { expression: true })`, for `lib/cli.js`'s sub-options.
+pub fn parse_expression(text: &str) -> Result<Node, DepsError> {
+    let mut o = Obj::new();
+    o.define("expression", JsValue::Bool(true));
+    parse_program(text, &JsValue::obj(o))
+}
+
+/// `node.print_to_string({ quote_keys })` (`lib/cli.js` prints option names and values with it).
+pub fn print_to_string(node: &Node, quote_keys: bool) -> Result<String, DepsError> {
+    let mut o = Obj::new();
+    if quote_keys {
+        o.define("quote_keys", JsValue::Bool(true));
+    }
+    let merged = defaults(&JsValue::obj(o), &format_defs(), true)?;
+    let opts = output_options(&merged)?;
+    print_with(node, &opts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn print(src: &str) -> String {
+        match parse_expression(src).and_then(|n| print_to_string(&n, true)) {
+            Ok(s) => s,
+            Err(DepsError::Syntax(e)) => format!("SYNTAX {}", e.message),
+            Err(DepsError::NotPorted(m)) => format!("NOTPORTED {m}"),
+            Err(DepsError::Thrown(t)) => format!("THROWN {t}"),
+        }
+    }
+
+    #[test]
+    fn prints_options_back() {
+        assert_eq!(print("a = [b, c]"), "a=[b,c]");
+        assert_eq!(print("(1+2)*3"), "(1+2)*3");
+        assert_eq!(print("-1"), "-1");
+        assert_eq!(print("a.b['c']"), "a.b[\"c\"]");
+        assert_eq!(print("{a:1, 'b':x}"), "{\"a\":1,\"b\":x}");
+        assert!(print("").starts_with("SYNTAX"));
+    }
+}

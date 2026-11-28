@@ -7,6 +7,9 @@
 
 pub mod astjson;
 pub mod astload;
+pub mod cli;
+pub mod commander;
+pub mod deps;
 pub mod domprops;
 pub mod equivalent_to;
 pub mod parse;
@@ -21,7 +24,9 @@ pub mod compressor_flags;
 pub mod js;
 pub mod jsnum;
 pub mod jsregex;
+pub mod jsvalue;
 pub mod kinds;
+pub mod minify;
 pub mod native_objects;
 pub mod node;
 pub mod output;

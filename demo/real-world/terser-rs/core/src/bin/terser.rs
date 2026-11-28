@@ -1,0 +1,27 @@
+//! `bin/terser`: reads files or stdin, writes stdout or `-o`, exits like the original.
+use terser_core::commander::Io;
+
+fn main() {
+    // `run_cli`'s `match` over every option needs more than a Windows main thread's 1 MB when
+    // unoptimized, so it runs on a thread with a stack of its own (docs/pitfalls.md).
+    let child = std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            if std::env::var_os("TERSER_RS_TRACE_FILE").is_some() {
+                terser_core::jsvalue::trace_start();
+            }
+            let io = Io::real();
+            let args = terser_core::cli::argv_from_os();
+            let code = terser_core::cli::run_cli(&io, &args);
+            if let Ok(path) = std::env::var("TERSER_RS_TRACE_FILE") {
+                let lines = terser_core::jsvalue::trace_take();
+                let _ = std::fs::write(path, lines.join("\n"));
+            }
+            code
+        });
+    let code = match child {
+        Ok(h) => h.join().unwrap_or(1),
+        Err(_) => 1,
+    };
+    std::process::exit(code);
+}

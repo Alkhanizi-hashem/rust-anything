@@ -1,0 +1,12 @@
+--- /tmp/work2/terser/lib/utils/index.js	2026-11-28 13:40:28.851681300 +0000
++++ /tmp/agents/driver/scratch/lib/utils/index.js	2026-11-28 14:18:16.220313932 +0000
+@@ -94,6 +94,9 @@
+         }
+     }
+ 
++    if (croak && process.env.TERSER_RS_TRACE_FILE) {
++        globalThis.__trace_dump(defs, ret);
++    }
+     return ret;
+ }
+ 

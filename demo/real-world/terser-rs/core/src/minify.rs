@@ -1,0 +1,665 @@
+//! `lib/minify.js`: the options of `minify()`, merged exactly as Terser merges them, and the
+//! phases it runs (parse, compress, mangle, mangle properties, print). The phases themselves are
+//! other modules' (`deps.rs` is the seam); everything that is the driver's own is here.
+//!
+//! Source maps are refused cleanly: when `sourceMap` is given the options are still validated
+//! (`defaults` with the same error text) and the parse phase still runs, then `minify` stops with
+//! `source maps are not supported by terser-rs`. Likewise for the `spidermonkey` AST options.
+use crate::deps::{self, DepsError, JsParseError};
+use crate::jsvalue::{
+    Defs, JsValue, Obj, Thrown, defaults, dump, json_stringify, map_from_object, map_to_object,
+};
+use crate::node::Node;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// What a failed `minify` reports: a parse error (with its position, for the caret the CLI
+/// prints), any other exception, or a stage that is not ported.
+pub enum MinifyError {
+    Syntax(JsParseError),
+    Thrown(Thrown),
+    NotPorted(String),
+}
+
+impl From<Thrown> for MinifyError {
+    fn from(t: Thrown) -> MinifyError {
+        MinifyError::Thrown(t)
+    }
+}
+
+impl From<DepsError> for MinifyError {
+    fn from(e: DepsError) -> MinifyError {
+        match e {
+            DepsError::Syntax(p) => MinifyError::Syntax(p),
+            DepsError::Thrown(t) => MinifyError::Thrown(t),
+            DepsError::NotPorted(m) => MinifyError::NotPorted(m),
+        }
+    }
+}
+
+impl MinifyError {
+    /// The message of the exception.
+    pub fn message(&self) -> String {
+        match self {
+            MinifyError::Syntax(p) => p.message.clone(),
+            MinifyError::Thrown(t) => t.message.clone(),
+            MinifyError::NotPorted(m) => m.clone(),
+        }
+    }
+}
+
+/// `{ code, map, ast, timings }` of `minify()`, or the error it threw.
+#[derive(Default)]
+pub struct MinifyResult {
+    pub code: Option<String>,
+    pub map: Option<String>,
+    pub ast: Option<Node>,
+    /// `result.timings`, in order: phase and seconds.
+    pub timings: Option<Vec<(&'static str, f64)>>,
+    pub error: Option<MinifyError>,
+}
+
+/// The input of `minify`: a map of file name to source text (JS key order), or a parsed tree.
+pub enum Files {
+    Sources(Rc<RefCell<Obj>>),
+    Toplevel(Node),
+}
+
+macro_rules! options_struct {
+    ($($field:ident => $name:expr),* $(,)?) => {
+        /// The options of `minify()` after `defaults(options, {...}, true)`. Each value is a JS
+        /// value because that is what the original works with (`compress: true`, `mangle: {...}`).
+        #[derive(Clone)]
+        pub struct Options {
+            $(pub $field: JsValue,)*
+            /// The key order of the merged object (the caller's keys first, then the missing defaults).
+            pub key_order: Vec<Rc<str>>,
+        }
+        impl Options {
+            fn get(&self, name: &str) -> JsValue {
+                match name { $($name => self.$field.clone(),)* _ => JsValue::Undef }
+            }
+            fn set(&mut self, name: &str, v: JsValue) {
+                match name { $($name => self.$field = v,)* _ => {} }
+            }
+            /// The options as the plain object the original holds at this point.
+            pub fn to_object(&self) -> JsValue {
+                let mut o = Obj::new();
+                for k in &self.key_order {
+                    o.define(k, self.get(k));
+                }
+                JsValue::obj(o)
+            }
+        }
+    };
+}
+
+options_struct! {
+    compress => "compress",
+    ecma => "ecma",
+    enclose => "enclose",
+    ie8 => "ie8",
+    keep_classnames => "keep_classnames",
+    keep_fnames => "keep_fnames",
+    mangle => "mangle",
+    module => "module",
+    name_cache => "nameCache",
+    output => "output",
+    format => "format",
+    parse => "parse",
+    rename => "rename",
+    safari10 => "safari10",
+    source_map => "sourceMap",
+    spidermonkey => "spidermonkey",
+    timings => "timings",
+    toplevel => "toplevel",
+    warnings => "warnings",
+    wrap => "wrap",
+}
+
+fn b(v: bool) -> JsValue {
+    JsValue::Bool(v)
+}
+
+fn minify_defs() -> Defs {
+    Rc::new(vec![
+        ("compress", JsValue::empty_obj()),
+        ("ecma", JsValue::Undef),
+        ("enclose", b(false)),
+        ("ie8", b(false)),
+        ("keep_classnames", JsValue::Undef),
+        ("keep_fnames", b(false)),
+        ("mangle", JsValue::empty_obj()),
+        ("module", b(false)),
+        ("nameCache", JsValue::Null),
+        ("output", JsValue::Null),
+        ("format", JsValue::Null),
+        ("parse", JsValue::empty_obj()),
+        ("rename", JsValue::Undef),
+        ("safari10", b(false)),
+        ("sourceMap", b(false)),
+        ("spidermonkey", b(false)),
+        ("timings", b(false)),
+        ("toplevel", b(false)),
+        ("warnings", b(false)),
+        ("wrap", b(false)),
+    ])
+}
+
+fn mangle_defs(name_cache: &JsValue) -> Result<Defs, Thrown> {
+    // cache: options.nameCache && (options.nameCache.vars || {})
+    let cache = if name_cache.truthy() {
+        let vars = name_cache.get_prop("vars")?;
+        if vars.truthy() {
+            vars
+        } else {
+            JsValue::empty_obj()
+        }
+    } else {
+        name_cache.clone()
+    };
+    Ok(Rc::new(vec![
+        ("cache", cache),
+        ("eval", b(false)),
+        ("ie8", b(false)),
+        ("keep_classnames", b(false)),
+        ("keep_fnames", b(false)),
+        ("module", b(false)),
+        ("nth_identifier", JsValue::Opaque(Rc::from("base54"))),
+        ("properties", b(false)),
+        ("reserved", JsValue::arr(vec![])),
+        ("safari10", b(false)),
+        ("toplevel", b(false)),
+    ]))
+}
+
+fn source_map_defs() -> Defs {
+    Rc::new(vec![
+        ("asObject", b(false)),
+        ("content", JsValue::Null),
+        ("filename", JsValue::Null),
+        ("includeSources", b(false)),
+        ("root", JsValue::Null),
+        ("url", JsValue::Null),
+    ])
+}
+
+impl Options {
+    /// `defaults(options, {...}, true)`: the first thing `minify` does with its options.
+    pub fn merge(options: &JsValue) -> Result<Options, Thrown> {
+        let merged = defaults(options, &minify_defs(), true)?;
+        Ok(Options::from_defaults(&merged))
+    }
+
+    fn from_defaults(merged: &JsValue) -> Options {
+        let g = |k: &str| merged.get_prop(k).unwrap_or(JsValue::Undef);
+        Options {
+            key_order: merged.own_keys(),
+            compress: g("compress"),
+            ecma: g("ecma"),
+            enclose: g("enclose"),
+            ie8: g("ie8"),
+            keep_classnames: g("keep_classnames"),
+            keep_fnames: g("keep_fnames"),
+            mangle: g("mangle"),
+            module: g("module"),
+            name_cache: g("nameCache"),
+            output: g("output"),
+            format: g("format"),
+            parse: g("parse"),
+            rename: g("rename"),
+            safari10: g("safari10"),
+            source_map: g("sourceMap"),
+            spidermonkey: g("spidermonkey"),
+            timings: g("timings"),
+            toplevel: g("toplevel"),
+            warnings: g("warnings"),
+            wrap: g("wrap"),
+        }
+    }
+}
+
+/// `"name" in value`, with the TypeError JS throws for a primitive.
+fn in_operator(name: &str, v: &JsValue) -> Result<bool, Thrown> {
+    match v {
+        JsValue::Obj(_)
+        | JsValue::Arr(_)
+        | JsValue::Map(_)
+        | JsValue::Regex(_)
+        | JsValue::Node(_)
+        | JsValue::Opaque(_) => Ok(v.has_prop(name)),
+        other => Err(Thrown::type_error(format!(
+            "Cannot use 'in' operator to search for '{name}' in {}",
+            other.to_js_string()
+        ))),
+    }
+}
+
+/// `a && b` where `b` is computed lazily.
+fn and(a: &JsValue, b: impl FnOnce() -> Result<JsValue, Thrown>) -> Result<JsValue, Thrown> {
+    if a.truthy() { b() } else { Ok(a.clone()) }
+}
+
+/// `a || b`.
+fn or(a: JsValue, b: JsValue) -> JsValue {
+    if a.truthy() { a } else { b }
+}
+
+fn set_shorthand(name: &str, options: &mut Options, keys: &[&str]) -> Result<(), Thrown> {
+    let v = options.get(name);
+    if v.truthy() {
+        for key in keys {
+            let mut target = options.get(key);
+            if target.truthy() {
+                if target.type_of() != "object" {
+                    target = JsValue::empty_obj();
+                    options.set(key, target.clone());
+                }
+                if !in_operator(name, &target)? {
+                    target.set_prop(name, v.clone())?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn init_cache(cache: &JsValue) -> Result<(), Thrown> {
+    if !cache.truthy() {
+        return Ok(());
+    }
+    if !in_operator("props", cache)? {
+        cache.set_prop("props", JsValue::Map(Rc::new(RefCell::new(Vec::new()))))?;
+    } else if !matches!(cache.get_prop("props")?, JsValue::Map(_)) {
+        let converted = map_from_object(&cache.get_prop("props")?);
+        cache.set_prop("props", converted)?;
+    }
+    Ok(())
+}
+
+fn cache_to_json(cache: &JsValue) -> Result<JsValue, Thrown> {
+    let mut o = Obj::new();
+    o.define("props", map_to_object(&cache.get_prop("props")?));
+    Ok(JsValue::obj(o))
+}
+
+fn node_src(n: &Node) -> String {
+    deps::print_to_string(n, true).unwrap_or_default()
+}
+
+/// What the debug log (`TERSER_DEBUG_DIR`) writes for a value, as `JSON.stringify` with the
+/// replacer of `log_input` would.
+fn log_value(v: &JsValue, out: &mut String, indent: usize) {
+    fn pad(out: &mut String, n: usize) {
+        out.push('\n');
+        out.extend(std::iter::repeat_n(' ', n));
+    }
+    match v {
+        JsValue::Regex(r) => {
+            out.push_str(
+                &json_stringify(&JsValue::str(&format!("[RegExp /{}/{}]", r.0, r.1)), 0)
+                    .unwrap_or_default(),
+            );
+        }
+        JsValue::Node(n) => {
+            out.push_str(
+                &json_stringify(&JsValue::str(&format!("[{}]", n.kind().name())), 0)
+                    .unwrap_or_default(),
+            );
+        }
+        JsValue::Obj(o) => {
+            let entries: Vec<_> = o
+                .borrow()
+                .entries()
+                .into_iter()
+                .filter(|(_, v)| !v.is_undef())
+                .collect();
+            if entries.is_empty() {
+                out.push_str("{}");
+                return;
+            }
+            out.push('{');
+            for (i, (k, x)) in entries.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                pad(out, indent + 4);
+                out.push_str(&json_stringify(&JsValue::str(k), 0).unwrap_or_default());
+                out.push_str(": ");
+                log_value(x, out, indent + 4);
+            }
+            pad(out, indent);
+            out.push('}');
+        }
+        JsValue::Arr(a) => {
+            let a = a.borrow();
+            if a.is_empty() {
+                out.push_str("[]");
+                return;
+            }
+            out.push('[');
+            for (i, x) in a.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                pad(out, indent + 4);
+                if matches!(x, JsValue::Undef) {
+                    out.push_str("null");
+                } else {
+                    log_value(x, out, indent + 4);
+                }
+            }
+            pad(out, indent);
+            out.push(']');
+        }
+        other => out.push_str(&json_stringify(other, 0).unwrap_or_else(|| "null".into())),
+    }
+}
+
+fn files_str(file: &JsValue) -> String {
+    match file {
+        JsValue::Obj(_) => file
+            .own_keys()
+            .iter()
+            .map(|k| {
+                format!(
+                    "{k}: {}",
+                    files_str(&file.get_prop(k).unwrap_or(JsValue::Undef))
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n"),
+        JsValue::Str(s) => format!("```\n{s}\n```"),
+        other => other.to_js_string(),
+    }
+}
+
+/// `log_input(files, options, fs, debug_folder)`.
+fn log_input(files: &Files, options: &JsValue, folder: &str) -> Result<(), Thrown> {
+    match std::fs::create_dir(folder) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => {
+            return Err(crate::cli::fs_error(&e, "mkdir", Some(folder)));
+        }
+    }
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.subsec_nanos() as u64 ^ (d.as_secs() << 7))
+        .unwrap_or(0);
+    let log_path = format!("{folder}/terser-debug-{}.log", nanos % 9999999);
+    let mut options_str = String::new();
+    let opts = if options.truthy() {
+        options.clone()
+    } else {
+        JsValue::empty_obj()
+    };
+    log_value(&opts, &mut options_str, 0);
+    let files_text = match files {
+        Files::Sources(o) => files_str(&JsValue::Obj(o.clone())),
+        Files::Toplevel(_) => "[AST_Toplevel]".into(),
+    };
+    let text = format!("Options: \n{options_str}\n\nInput files:\n\n{files_text}\n");
+    std::fs::write(&log_path, text)
+        .map_err(|e| crate::cli::fs_error(&e, "open", Some(&log_path)))?;
+    Ok(())
+}
+
+fn refuse_source_map<T>() -> Result<T, MinifyError> {
+    Err(MinifyError::NotPorted(
+        "source maps are not supported by terser-rs".into(),
+    ))
+}
+
+/// `minify(files, options, fs)`. `has_fs` is whether the caller passed the `fs` module
+/// (the CLI does, and then `TERSER_DEBUG_DIR` is honored).
+pub fn minify(files: Files, options: &JsValue, has_fs: bool) -> MinifyResult {
+    let mut result = MinifyResult::default();
+    match minify_inner(files, options, has_fs, &mut result) {
+        Ok(()) => {}
+        Err(e) => result.error = Some(e),
+    }
+    result
+}
+
+fn now_ms() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs_f64() * 1000.0)
+        .unwrap_or(0.0)
+}
+
+fn minify_inner(
+    files: Files,
+    options_in: &JsValue,
+    has_fs: bool,
+    result: &mut MinifyResult,
+) -> Result<(), MinifyError> {
+    if has_fs && let Ok(dir) = std::env::var("TERSER_DEBUG_DIR") {
+        log_input(&files, options_in, &dir)?;
+    }
+
+    let mut options = Options::merge(options_in)?;
+
+    let mut timings = options.timings.truthy().then(|| vec![("start", now_ms())]);
+    let mark = |timings: &mut Option<Vec<(&'static str, f64)>>, name: &'static str| {
+        if let Some(t) = timings {
+            t.push((name, now_ms()));
+        }
+    };
+    if matches!(options.keep_classnames, JsValue::Undef) {
+        options.keep_classnames = options.keep_fnames.clone();
+    }
+    if matches!(options.rename, JsValue::Undef) {
+        options.rename = and(&options.compress, || Ok(options.mangle.clone()))?;
+    }
+    if options.output.truthy() && options.format.truthy() {
+        return Err(Thrown::error(
+            "Please only specify either output or format option, preferrably format.",
+        )
+        .into());
+    }
+    options.format = or(
+        or(options.format.clone(), options.output.clone()),
+        JsValue::empty_obj(),
+    );
+    set_shorthand("ecma", &mut options, &["parse", "compress", "format"])?;
+    set_shorthand("ie8", &mut options, &["compress", "mangle", "format"])?;
+    set_shorthand("keep_classnames", &mut options, &["compress", "mangle"])?;
+    set_shorthand("keep_fnames", &mut options, &["compress", "mangle"])?;
+    set_shorthand("module", &mut options, &["parse", "compress", "mangle"])?;
+    set_shorthand("safari10", &mut options, &["mangle", "format"])?;
+    set_shorthand("toplevel", &mut options, &["compress", "mangle"])?;
+    set_shorthand("warnings", &mut options, &["compress"])?; // legacy
+
+    let mut quoted_props: Option<JsValue> = None;
+    if options.mangle.truthy() {
+        let defs = mangle_defs(&options.name_cache)?;
+        options.mangle = defaults(&options.mangle, &defs, true)?;
+        let props = options.mangle.get_prop("properties")?;
+        if props.truthy() {
+            if props.type_of() != "object" {
+                options
+                    .mangle
+                    .set_prop("properties", JsValue::empty_obj())?;
+            }
+            let props = options.mangle.get_prop("properties")?;
+            if props.get_prop("keep_quoted")?.truthy() {
+                let mut q = props.get_prop("reserved")?;
+                if !q.is_array() {
+                    q = JsValue::arr(vec![]);
+                }
+                props.set_prop("reserved", q.clone())?;
+                quoted_props = Some(q);
+            }
+            if options.name_cache.truthy() && !in_operator("cache", &props)? {
+                let nc_props = options.name_cache.get_prop("props")?;
+                props.set_prop("cache", or(nc_props, JsValue::empty_obj()))?;
+            }
+        }
+        init_cache(&options.mangle.get_prop("cache")?)?;
+        init_cache(&options.mangle.get_prop("properties")?.get_prop("cache")?)?;
+    }
+    if options.source_map.truthy() {
+        options.source_map = defaults(&options.source_map, &source_map_defs(), true)?;
+    }
+    crate::jsvalue::trace_line(format!(
+        "merged => {}",
+        dump(&options.to_object(), &node_src)
+    ));
+
+    // -- Parse phase --
+    mark(&mut timings, "parse");
+    let mut toplevel: Node;
+    let files_were_tree = matches!(files, Files::Toplevel(_));
+    match &files {
+        Files::Toplevel(t) => toplevel = t.clone(),
+        Files::Sources(sources) => {
+            // `files` is already an object here, so `files = [files]` never applies; the read
+            // still throws for a null `parse`, as the original's does.
+            options.parse.get_prop("spidermonkey")?;
+            options.parse = or(options.parse.clone(), JsValue::empty_obj());
+            options.parse.set_prop("toplevel", JsValue::Null)?;
+            if options.parse.get_prop("spidermonkey")?.truthy() {
+                return deps::spidermonkey().map_err(MinifyError::from);
+            }
+            options.parse.delete_prop("spidermonkey");
+            let names = JsValue::Obj(sources.clone()).own_keys();
+            for name in &names {
+                options.parse.set_prop("filename", JsValue::str(name))?;
+                let text = sources.borrow().at(name);
+                let text = text
+                    .as_str()
+                    .map(str::to_string)
+                    .unwrap_or_else(|| text.to_js_string());
+                let tl = deps::parse_program(&text, &options.parse)?;
+                options.parse.set_prop("toplevel", JsValue::Node(tl))?;
+                if options.source_map.truthy()
+                    && matches!(options.source_map.get_prop("content")?, JsValue::Str(ref s) if &**s == "inline")
+                {
+                    if names.len() > 1 {
+                        return Err(Thrown::error(
+                            "inline source map only works with singular input",
+                        )
+                        .into());
+                    }
+                    return refuse_source_map();
+                }
+            }
+            match options.parse.get_prop("toplevel")? {
+                JsValue::Node(n) => toplevel = n,
+                _ => return Err(Thrown::error("no source file given").into()),
+            }
+        }
+    }
+    if let Some(q) = &quoted_props {
+        let strict = options
+            .mangle
+            .get_prop("properties")?
+            .get_prop("keep_quoted")?;
+        if !matches!(&strict, JsValue::Str(s) if &**s == "strict") {
+            deps::reserve_quoted_keys(&toplevel, q)?;
+        }
+    }
+    let mut annotated_props = JsValue::Undef;
+    if options.mangle.truthy() && options.mangle.get_prop("properties")?.truthy() {
+        annotated_props = deps::find_annotated_props(&toplevel)?;
+    }
+    if options.wrap.truthy() {
+        toplevel = deps::wrap_commonjs(&toplevel, &options.wrap)?;
+    }
+    if options.enclose.truthy() {
+        toplevel = deps::wrap_enclose(&toplevel, &options.enclose)?;
+    }
+    mark(&mut timings, "rename");
+    // `if (0 && options.rename)`: dead in Terser (the expand_names bug of UglifyJS2#2794).
+
+    // -- Compress phase --
+    mark(&mut timings, "compress");
+    if options.compress.truthy() {
+        toplevel = deps::compress(&toplevel, &options.compress, &options.mangle)?;
+    }
+
+    // -- Mangle phase --
+    mark(&mut timings, "scope");
+    if options.mangle.truthy() {
+        deps::figure_out_scope(&toplevel, &options.mangle)?;
+    }
+    mark(&mut timings, "mangle");
+    if options.mangle.truthy() {
+        deps::compute_char_frequency(&toplevel, &options.mangle)?;
+        deps::mangle_names(&toplevel, &options.mangle)?;
+        toplevel = deps::mangle_private_properties(&toplevel, &options.mangle)?;
+    }
+    mark(&mut timings, "properties");
+    if options.mangle.truthy() {
+        let props = options.mangle.get_prop("properties")?;
+        if props.truthy() {
+            toplevel = deps::mangle_properties(&toplevel, &props, &annotated_props)?;
+        }
+    }
+
+    // Format phase
+    mark(&mut timings, "format");
+    let format = options.format.clone();
+    if format.get_prop("ast")?.truthy() {
+        result.ast = Some(toplevel.clone());
+    }
+    if format.get_prop("spidermonkey")?.truthy() {
+        return deps::spidermonkey().map_err(MinifyError::from);
+    }
+    let has_code = matches!(&format, JsValue::Obj(o) if o.borrow().has("code"));
+    if !has_code || format.get_prop("code")?.truthy() {
+        // Make a shallow copy so that we can modify without mutating the user's input.
+        let copy = Obj::new().into_ref();
+        if let JsValue::Obj(o) = &format {
+            *copy.borrow_mut() = o.borrow().clone();
+        }
+        let format_options = JsValue::Obj(copy);
+        if !format_options.get_prop("ast")?.truthy() {
+            // Destroy stuff to save RAM. (unless the deprecated `ast` option is on)
+            format_options.set_prop("_destroy_ast", JsValue::Bool(true))?;
+            deps::destroy_scopes(&toplevel);
+        }
+        if options.source_map.truthy() {
+            if options.source_map.get_prop("includeSources")?.truthy() && files_were_tree {
+                return Err(Thrown::error("original source content unavailable").into());
+            }
+            return refuse_source_map();
+        }
+        format_options.delete_prop("ast");
+        format_options.delete_prop("code");
+        format_options.delete_prop("spidermonkey");
+        result.code = Some(deps::print_program(&toplevel, &format_options)?);
+    }
+    if options.name_cache.truthy() && options.mangle.truthy() {
+        let cache = options.mangle.get_prop("cache")?;
+        if cache.truthy() {
+            options
+                .name_cache
+                .set_prop("vars", cache_to_json(&cache)?)?;
+        }
+        let props = options.mangle.get_prop("properties")?;
+        if props.truthy() {
+            let pc = props.get_prop("cache")?;
+            if pc.truthy() {
+                options.name_cache.set_prop("props", cache_to_json(&pc)?)?;
+            }
+        }
+    }
+    if let Some(mut t) = timings {
+        t.push(("end", now_ms()));
+        let at = |name: &str| t.iter().find(|(n, _)| *n == name).map_or(0.0, |(_, v)| *v);
+        result.timings = Some(vec![
+            ("parse", 1e-3 * (at("rename") - at("parse"))),
+            ("rename", 1e-3 * (at("compress") - at("rename"))),
+            ("compress", 1e-3 * (at("scope") - at("compress"))),
+            ("scope", 1e-3 * (at("mangle") - at("scope"))),
+            ("mangle", 1e-3 * (at("properties") - at("mangle"))),
+            ("properties", 1e-3 * (at("format") - at("properties"))),
+            ("format", 1e-3 * (at("end") - at("format"))),
+            ("total", 1e-3 * (at("end") - at("start"))),
+        ]);
+    }
+    Ok(())
+}

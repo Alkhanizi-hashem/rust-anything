@@ -707,6 +707,10 @@ pub struct OutputStream {
     pub active_scope: Option<Node>,
     /// The first thing the JavaScript would have thrown (a TypeError on a malformed tree), if any.
     error: Option<String>,
+    /// `compute_char_frequency` replaces `AST_Node.prototype.print` and looks at each node after its
+    /// `_print`; with this set, every node is pushed here as its `print` ends (the caller runs its
+    /// hook over the list, which gives the same totals: the hook only adds to a frequency table).
+    pub printed_log: Option<Vec<Node>>,
 }
 
 impl ParentStack for OutputStream {
@@ -766,6 +770,7 @@ impl OutputStream {
             use_asm: None,
             active_scope: None,
             error: None,
+            printed_log: None,
         })
     }
 
@@ -1856,6 +1861,14 @@ fn gt(a: Option<u32>, b: Option<u32>) -> bool {
 impl Node {
     /// `node.print(output, force_parens)`.
     pub fn print(&self, out: &mut OutputStream, force_parens: bool) {
+        self.print_underscore(out, force_parens);
+        if let Some(log) = out.printed_log.as_mut() {
+            log.push(self.clone());
+        }
+    }
+
+    /// `node._print(output, force_parens)`: `print` before `compute_char_frequency` replaces it.
+    fn print_underscore(&self, out: &mut OutputStream, force_parens: bool) {
         if self.is(Kind::Scope) {
             out.active_scope = Some(self.clone());
         } else if out.use_asm.is_none()
