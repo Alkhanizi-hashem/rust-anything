@@ -611,6 +611,7 @@ fn tool_schemas() -> Value {
                 "only": { "type": "array", "items": { "type": "string" }, "description": "Switch on only these exported functions." },
                 "partial": { "type": "boolean", "description": "Switch on only the functions whose recorded cases all match; leave the rest in the original." },
                 "force": { "type": "boolean", "description": "Switch it on even when recorded cases differ." },
+                "check_app": { "type": "boolean", "description": "After switching on, replay the app's own cases (app_replay) and switch the unit off again if any differ; recorded unit cases hold JSON values, the app's callers may pass others. Without it the result's `app` says how to replay." },
             }, "required": ["crate"] },
         },
         {
@@ -1244,10 +1245,14 @@ fn call(name: &str, args: &Value) -> Result<Value> {
             let only = strings("only");
             let partial = opt_bool(args, "partial")?.unwrap_or(false);
             let force = opt_bool(args, "force")?.unwrap_or(false);
+            let check_app = opt_bool(args, "check_app")?.unwrap_or(false);
             anyhow::ensure!(
                 !(partial && (!only.is_empty() || force)),
                 "`partial` cannot be combined with `only` or `force`"
             );
+            if check_app {
+                crate::enable::require_app_cases(&crate_dir)?;
+            }
             let diff_opts = harness::DiffOptions {
                 crate_dir: &crate_dir,
                 module: None,
@@ -1255,7 +1260,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 node_args: &[],
                 float_tolerance: None,
             };
-            let on = if partial || (!only.is_empty() && !force) {
+            let mut on = if partial || (!only.is_empty() && !force) {
                 harness::build(&crate_dir)?;
                 let (d, counts) = harness::diff_full_with_counts(&diff_opts)?;
                 let manifest = bridge::Manifest::load(&crate_dir)?;
@@ -1285,6 +1290,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 Some("only")
             };
             crate::audit::switched(&crate_dir, "enable", &on, selection, force);
+            crate::enable::finish(&crate_dir, &mut on, check_app)?;
             serde_json::to_value(on)?
         }
         "disable" => {

@@ -349,6 +349,10 @@ enum Cmd {
         /// Switch it on even when recorded cases differ.
         #[arg(long)]
         force: bool,
+        /// After switching on, replay the app's own cases (`app replay`) and switch the unit off
+        /// again if any differ: recorded unit cases hold JSON values, the app's callers may not.
+        #[arg(long)]
+        check_app: bool,
         /// Print the machine-readable report as JSON.
         #[arg(long)]
         json: bool,
@@ -1496,8 +1500,12 @@ fn run() -> Result<ExitCode> {
             only,
             partial,
             force,
+            check_app,
             json,
         } => {
+            if check_app {
+                rust_anything::enable::require_app_cases(&crate_dir)?;
+            }
             let diff_opts = harness::DiffOptions {
                 crate_dir: &crate_dir,
                 module: None,
@@ -1505,7 +1513,7 @@ fn run() -> Result<ExitCode> {
                 node_args: &[],
                 float_tolerance: None,
             };
-            let on = if partial || (!only.is_empty() && !force) {
+            let mut on = if partial || (!only.is_empty() && !force) {
                 harness::build(&crate_dir)?;
                 let (d, counts) = harness::diff_full_with_counts(&diff_opts)?;
                 let manifest = bridge::Manifest::load(&crate_dir)?;
@@ -1536,6 +1544,7 @@ fn run() -> Result<ExitCode> {
                 Some("only")
             };
             rust_anything::audit::switched(&crate_dir, "enable", &on, selection, force);
+            rust_anything::enable::finish(&crate_dir, &mut on, check_app)?;
             if json {
                 say!("{}", serde_json::to_string_pretty(&on)?);
             } else {
@@ -1559,6 +1568,9 @@ fn run() -> Result<ExitCode> {
                     on.switch,
                     crate_dir.display()
                 );
+                if let Some(app) = &on.app {
+                    say!("{}", app.warning);
+                }
             }
         }
         Cmd::Disable { crate_dir, json } => {
