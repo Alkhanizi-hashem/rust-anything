@@ -157,8 +157,9 @@ fn classify(rel: &str) -> Option<FileKind> {
 
 fn read_package(root: &Path, rel: &str) -> Result<Package> {
     let text = std::fs::read_to_string(root.join(rel)).with_context(|| format!("reading {rel}"))?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     let json: serde_json::Value =
-        serde_json::from_str(&text).with_context(|| format!("parsing {rel}"))?;
+        serde_json::from_str(text).with_context(|| format!("parsing {rel}"))?;
     let dir = rel
         .strip_suffix("package.json")
         .unwrap_or("")
@@ -228,5 +229,30 @@ mod tests {
         assert_eq!(classify("src/types.d.ts"), None);
         assert_eq!(classify("vite.config.ts"), None);
         assert_eq!(classify("README.md"), None);
+    }
+
+    #[test]
+    fn reads_package_json_with_utf8_bom() {
+        let root = std::env::temp_dir().join(format!("ra-ts-bom-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(
+            root.join("package.json"),
+            "\u{feff}{\"name\":\"demo\",\"version\":\"1.0.0\"}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("src/index.ts"),
+            "export const f = (a: number) => a + 1;\n",
+        )
+        .unwrap();
+
+        let pkg = read_package(&root, "package.json").unwrap();
+        assert_eq!(pkg.name, "demo");
+        let ws = discover(&root).unwrap();
+        assert_eq!(ws.packages.len(), 1);
+        assert_eq!(ws.packages[0].name, "demo");
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

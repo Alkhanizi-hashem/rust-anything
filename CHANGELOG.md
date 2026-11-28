@@ -23,6 +23,8 @@
     `not_bridged`, `not_recorded`, `not_found` and `failed`.
   - `rust-anything --version --json` prints the version and the schema of every output.
 
+- `analyze` reads a `package.json` that starts with a UTF-8 byte order mark, as npm does, instead
+  of failing on it (#944, #954 by @m3lonxd).
 - `app wire` and `app lift` keep the helper modules of `rust/app/src/units/mod.rs`: a
   `mod name;` line (with the attributes above it) that is not one of the units' glue modules
   used to be deleted when the file was rewritten, so glue that used a helper stopped compiling

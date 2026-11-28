@@ -19,7 +19,8 @@ Every language except C, PHP, C#, PowerShell and Swift also gets batch classes (
 Rust, and each call runs over all of them on all cores.
 
 The language is detected from the repository (`go.mod`, `pom.xml`, `build.gradle`/`build.gradle.kts`,
-a `.csproj` or `.sln`, `pyproject.toml`, `Gemfile`, `composer.json`, `package.json`, `Package.swift`,
+a `.csproj`, `.sln` or `.slnx`, or `Directory.Build.props`, `pyproject.toml`, `setup.py` or `setup.cfg`, `Gemfile`,
+`composer.json`, `package.json`, `Package.swift`,
 else the most common source files); a Gradle module with `.kt` sources and no `.java` sources is Kotlin, mixed
 modules stay Java. `--lang` overrides it. Types come from the source: TS types, Python hints, C, Go,
 Java, Kotlin and C# signatures, Ruby YARD tags, PHP types and phpdoc; untyped parameters used as

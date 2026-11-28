@@ -17,7 +17,8 @@ facades: every port passes its gate, 13,010 recorded cases in all. The runs foun
 bugs in rust-anything (floats off by one ULP through `serde_json`, C crashes during recording,
 untyped code getting garbage inputs). Called per function, the Ruby port runs 4.4x faster than
 Ruby and the Python port 1.35x faster than CPython, while Go and Java leaf functions stay faster
-in their own language; as batches, all of them win (see the table above).
+in their own language; as batches, all of them win (see the per-language table in
+[`docs/real-world-languages.md`](real-world-languages.md)).
 Report: [`docs/real-world-languages.md`](real-world-languages.md).
 
 ## Example: a real module from x18n
