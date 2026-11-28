@@ -216,10 +216,10 @@ pub fn node_to_json(n: &Node) -> Value {
                 );
             }
             Prop::u_annotations => {
-                if let Val::Num(a) = v {
-                    if a != 0.0 {
-                        o.insert("_annotations".into(), json!(a as u64));
-                    }
+                if let Val::Num(a) = v
+                    && a != 0.0
+                {
+                    o.insert("_annotations".into(), json!(a as u64));
                 }
             }
             _ if v.is_undef() => {}
