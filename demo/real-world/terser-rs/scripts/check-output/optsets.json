@@ -1,0 +1,200 @@
+[
+{},
+{
+"beautify": true
+},
+{
+"beautify": true,
+"indent_level": 2
+},
+{
+"beautify": true,
+"indent_start": 2,
+"width": 60,
+"max_line_len": 0
+},
+{
+"comments": "all"
+},
+{
+"comments": "some"
+},
+{
+"comments": {
+"$regex": [
+"@license",
+"i"
+]
+}
+},
+{
+"ascii_only": true
+},
+{
+"quote_style": 0
+},
+{
+"quote_style": 1
+},
+{
+"quote_style": 2
+},
+{
+"quote_style": 3
+},
+{
+"semicolons": false
+},
+{
+"max_line_len": 80
+},
+{
+"braces": true,
+"beautify": true
+},
+{
+"wrap_iife": true
+},
+{
+"ecma": 5
+},
+{
+"safari10": true
+},
+{
+"webkit": true
+},
+{
+"keep_numbers": true
+},
+{
+"keep_quoted_props": true
+},
+{
+"quote_keys": true
+},
+{
+"shorthand": false
+},
+{
+"inline_script": false
+},
+{
+"preserve_annotations": true
+},
+{
+"preamble": "/* x */"
+},
+{
+"shebang": false
+},
+{
+"beautify": true,
+"comments": "all",
+"ascii_only": true
+},
+{
+"ie8": true
+},
+{
+"wrap_func_args": true
+},
+{
+"ecma": 2015
+},
+{
+"ecma": 2020,
+"ascii_only": true
+},
+{
+"semicolons": false,
+"max_line_len": 40
+},
+{
+"comments": true,
+"beautify": true,
+"max_line_len": 50
+},
+{
+"comments": false,
+"preserve_annotations": true
+},
+{
+"preamble": "/* a */\r\n// b\n  ",
+"comments": "all"
+},
+{
+"beautify": true,
+"indent_level": 3
+},
+{
+"beautify": true,
+"max_line_len": 30
+},
+{
+"beautify": true,
+"width": 20
+},
+{
+"comments": "/@lic/i"
+},
+{
+"comments": {
+"$regex": [
+"^!",
+"g"
+]
+}
+},
+{
+"comments": {
+"$regex": [
+"c",
+"y"
+]
+},
+"beautify": true
+},
+{
+"ecma": 2015,
+"safari10": true
+},
+{
+"ecma": 5,
+"ascii_only": true,
+"quote_style": 1
+},
+{
+"quote_style": 3,
+"beautify": true
+},
+{
+"ie8": true,
+"ascii_only": true,
+"beautify": true
+},
+{
+"ecma": 2015,
+"beautify": true,
+"keep_quoted_props": true,
+"quote_keys": false
+},
+{
+"_destroy_ast": true
+},
+{
+"semicolons": false,
+"beautify": true
+},
+{
+"semicolons": false,
+"comments": "all",
+"max_line_len": 25
+},
+{
+"indent_start": 4,
+"beautify": true,
+"comments": "all",
+"preamble": "// p"
+}
+]

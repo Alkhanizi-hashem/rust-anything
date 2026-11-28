@@ -8,10 +8,15 @@
 pub mod astjson;
 pub mod compressor_flags;
 pub mod js;
+pub mod jsnum;
+pub mod jsregex;
 pub mod kinds;
 pub mod native_objects;
 pub mod node;
+pub mod output;
 pub mod size;
+pub mod unicode;
+pub mod utils;
 pub mod val;
 
 pub use kinds::{Kind, Prop};
