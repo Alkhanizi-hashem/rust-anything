@@ -1,0 +1,1 @@
+{"text":"outer:for(;;){inner:for(;;){break outer}}","hooks":[2,6,10,9,8,7,5,4,3,1,0]}

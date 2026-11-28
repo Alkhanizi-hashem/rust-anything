@@ -1,0 +1,1 @@
+export default ["var {,} = a", "var {a,,} = b", "var {...{a}} = c", "super: a", "this: a", "this: while (1) break this", "this: while (1) { continue this }", "a: this: a", "super: while(1) break super", "var {a, b} = c; var {,"];

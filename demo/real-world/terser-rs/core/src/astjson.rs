@@ -115,7 +115,12 @@ pub fn node_from_json(v: &Value) -> Node {
             continue;
         }
         if k == "_annotations" {
-            n.set(Prop::u_annotations, Val::Num(v.as_f64().unwrap_or(0.0)));
+            let a = Val::Num(v.as_f64().unwrap_or(0.0));
+            if n.has(Prop::u_annotations) {
+                n.set(Prop::u_annotations, a);
+            } else {
+                n.set_x("_annotations", a);
+            }
         } else if let Some(p) = prop_by_name(k)
             && n.has(p)
         {
@@ -206,6 +211,9 @@ pub fn node_to_json(n: &Node) -> Value {
     let mut o = Map::new();
     o.insert("_".into(), json!(&n.kind().name()[4..]));
     for p in n.kind().props() {
+        if SCOPE_PROPS.contains(p) {
+            continue;
+        }
         let v = n.get(*p);
         match p {
             Prop::start | Prop::end => {
@@ -230,5 +238,26 @@ pub fn node_to_json(n: &Node) -> Value {
             }
         }
     }
+    if !n.has(Prop::u_annotations)
+        && let Val::Num(a) = n.x("_annotations")
+        && a != 0.0
+    {
+        o.insert("_annotations".into(), json!(a as u64));
+    }
     Value::Object(o)
 }
+
+/// Properties `figure_out_scope` fills in; they form cycles, and `scripts/dump-ast.mjs` skips them too.
+const SCOPE_PROPS: [Prop; 11] = [
+    Prop::scope,
+    Prop::parent_scope,
+    Prop::thedef,
+    Prop::variables,
+    Prop::globals,
+    Prop::enclosed,
+    Prop::references,
+    Prop::block_scope,
+    Prop::uses_arguments,
+    Prop::uses_eval,
+    Prop::uses_with,
+];

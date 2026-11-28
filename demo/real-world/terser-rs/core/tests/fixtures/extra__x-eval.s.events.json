@@ -1,0 +1,1 @@
+{"text":"function a(p){var q=1;return function(){eval(\"p\");return q}}function b(){var r;return()=>{var s=eval;return s}}var top=1;eval(\"top\");","hooks":[2,3,6,7,5,4,13,12,11,10,15,14,9,8,1,17,20,19,18,25,26,24,23,28,27,22,21,16,31,32,30,29,36,35,34,33,0]}

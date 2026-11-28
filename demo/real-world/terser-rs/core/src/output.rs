@@ -12,7 +12,7 @@ use crate::jsnum::{integer_to_hex_string, number_to_string};
 use crate::jsregex::JsRegex;
 use crate::kinds::{Kind, Prop};
 use crate::node::Node;
-use crate::unicode::{
+use crate::unicode_out::{
     is_basic_identifier_string, is_identifier_char, is_identifier_char_broad, is_identifier_start,
     is_identifier_start_broad, is_identifier_string, is_unicode_id_continue, is_unicode_id_start,
 };

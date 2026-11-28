@@ -6,6 +6,17 @@
 #![forbid(unsafe_code)]
 
 pub mod astjson;
+pub mod astload;
+pub mod domprops;
+pub mod equivalent_to;
+pub mod parse;
+pub mod propmangle;
+pub mod scope;
+pub mod transform;
+pub mod unicode;
+pub mod unicode_out;
+pub mod walk;
+
 pub mod compressor_flags;
 pub mod js;
 pub mod jsnum;
@@ -15,7 +26,6 @@ pub mod native_objects;
 pub mod node;
 pub mod output;
 pub mod size;
-pub mod unicode;
 pub mod utils;
 pub mod val;
 

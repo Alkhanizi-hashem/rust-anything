@@ -1,0 +1,1 @@
+{"text":"var e=1;try{a()}catch(e){var e=2;console.log(e)}function h(){try{a()}catch(e){return e}return e}try{a()}catch({message:message,name:n2}){message}try{a()}catch{}","hooks":[3,4,2,1,9,8,7,6,11,14,15,13,12,20,19,18,17,16,10,5,22,27,26,25,24,29,31,30,28,23,33,32,21,38,37,36,35,42,41,44,43,40,46,45,39,34,51,50,49,48,52,47,0]}
