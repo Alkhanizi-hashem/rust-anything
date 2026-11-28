@@ -862,6 +862,12 @@ pub fn gate(crate_dir: &Path, node_args: &[String]) -> Result<GateOutcome> {
 
 fn run(crate_dir: &Path, node_args: &[String]) -> Result<GateOutcome> {
     let manifest = Manifest::load(crate_dir)?;
+    crate::oracle::guard(
+        "gate",
+        &manifest.root,
+        Some(&manifest.crate_name),
+        crate::oracle::Rule::Warn,
+    )?;
     let lockfile = lockfile_check(crate_dir);
     let mut cases = None;
     let mut checks = rust_checks(crate_dir, &crate::cache::target_for(crate_dir)?.dir);

@@ -2057,6 +2057,7 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
         .repo
         .canonical()
         .with_context(|| format!("no folder {}", opts.repo.display()))?;
+    crate::oracle::guard("app record", &repo, None, crate::oracle::Rule::Refuse)?;
     let existing = Config::load(&repo)?;
     // The names the last recording wrote, and whether it wrote them to `http/` or to the CLI
     // folder: they are a recording's only in that folder.
@@ -3016,11 +3017,19 @@ pub(crate) fn recorded_args(repo: &Path) -> Result<Vec<(Vec<String>, bool)>> {
 }
 
 pub fn replay(opts: &ReplayOptions) -> Result<ReplayOutcome> {
+    crate::oracle::guard("app replay", opts.repo, None, crate::oracle::Rule::Warn)?;
+    write_report(replay_unwritten(opts)?)
+}
+
+/// `replay` without the look for units left switched on: `enable --check-app` replays the app
+/// on purpose with the unit it just switched on.
+pub(crate) fn replay_with_units_on(opts: &ReplayOptions) -> Result<ReplayOutcome> {
     write_report(replay_unwritten(opts)?)
 }
 
 /// `replay` with `--redact`: the report is only ever written as shapes.
 pub fn replay_redacted(opts: &ReplayOptions) -> Result<ReplayOutcome> {
+    crate::oracle::guard("app replay", opts.repo, None, crate::oracle::Rule::Warn)?;
     redacted(replay_unwritten(opts)?)
 }
 

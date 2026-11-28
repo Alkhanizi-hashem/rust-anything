@@ -24,6 +24,8 @@ pub enum Status {
     Outdated,
     /// Something named rust-anything is there, but it is not ours.
     Foreign,
+    /// A unit is switched on in the original's sources, so the original is partly Rust.
+    Switched,
 }
 
 impl Status {
@@ -33,6 +35,7 @@ impl Status {
             Status::Missing => "missing",
             Status::Outdated => "outdated",
             Status::Foreign => "foreign",
+            Status::Switched => "switched",
         }
     }
 }
@@ -237,6 +240,38 @@ pub fn run() -> Report {
     });
     checks.extend(agents(&exe));
     Report { checks }
+}
+
+/// `run`, and whether the original's sources under `root` are clean: an `enable` left on makes
+/// the original partly Rust, and every recording or comparison made against it is suspect.
+pub fn run_in(root: &Path) -> Report {
+    let mut report = run();
+    report.checks.push(original_sources(root));
+    report
+}
+
+fn original_sources(root: &Path) -> Check {
+    let blocks = crate::oracle::find(root);
+    let root = root.canonical().unwrap_or_else(|_| root.to_path_buf());
+    if blocks.is_empty() {
+        return Check {
+            name: "original sources".into(),
+            status: Status::Ok,
+            required: true,
+            detail: format!("no unit is switched on in {}", root.display()),
+            fix: None,
+        };
+    }
+    Check {
+        name: "original sources".into(),
+        status: Status::Switched,
+        required: true,
+        detail: format!(
+            "the original is partly Rust: switched on in {}; recordings and comparisons against it hold the port's answers",
+            crate::oracle::listed(&root, &blocks)
+        ),
+        fix: Some(crate::oracle::remedies(&root, &blocks).join("\n")),
+    }
 }
 
 /// The command `doctor` gives on this platform to install or update a runtime, by its name.
@@ -1142,7 +1177,14 @@ pub fn text(r: &Report) -> String {
             }
         }
     }
-    out.push_str(if r.ok() {
+    let switched = r.checks.iter().any(|c| c.status == Status::Switched);
+    let others_ok = r
+        .checks
+        .iter()
+        .all(|c| !c.required || c.status == Status::Ok || c.status == Status::Switched);
+    out.push_str(if switched && others_ok {
+        "\nA unit is switched on in the original's sources, so the original is partly Rust. Run the fix commands above (switch it back on after recording).\n"
+    } else if r.ok() {
         "\nEverything required is in place. Language runtimes and wasm are optional: each matters only for the languages you port.\n"
     } else {
         "\nSomething required is missing: cargo, the MCP server, or the setup of an agent found here. Run the fix commands above.\n"

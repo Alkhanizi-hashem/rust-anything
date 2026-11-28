@@ -396,7 +396,7 @@ pub fn finish(crate_dir: &Path, on: &mut Switched, check: bool) -> Result<()> {
     }
     let manifest = Manifest::load(&crate_dir.canonical()?)?;
     let repo = manifest.root.canonical()?;
-    let replayed = crate::app::replay(&crate::app::ReplayOptions {
+    let replayed = crate::app::replay_with_units_on(&crate::app::ReplayOptions {
         repo: &repo,
         build: None,
         timeout_secs: None,

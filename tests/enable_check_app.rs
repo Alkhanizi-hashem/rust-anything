@@ -5,12 +5,8 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
-
-use rust_anything::app::{self, RecordOptions};
-use rust_anything::bridge;
-use rust_anything::walk::Canonical;
 
 const CLI: &str = env!("CARGO_BIN_EXE_rust-anything");
 
@@ -18,67 +14,6 @@ const CLI: &str = env!("CARGO_BIN_EXE_rust-anything");
 const STRICT: &str = "def member(name, items):\n    if not isinstance(name, str):\n        raise TypeError('name must be a string')\n    return name in items\n\n\ndef shout(text):\n    return text.upper()\n";
 /// Takes whatever the app passes.
 const LENIENT: &str = "def member(name, items):\n    return name in items\n\n\ndef shout(text):\n    return text.upper()\n";
-
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "rust-anything-check-app-{name}-{}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/check-app");
-    for entry in std::fs::read_dir(from).unwrap().flatten() {
-        std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
-    }
-    dir.canonical().unwrap()
-}
-
-fn record_app(repo: &Path, python: &str) {
-    app::record(&RecordOptions {
-        repo,
-        run: &[python.to_string(), "app.py".to_string()],
-        inputs: Some(&repo.join("inputs.jsonl")),
-        normalize: &[],
-        name: Some("tags"),
-        traps: false,
-        timeout_secs: None,
-        http: None,
-        server_args: None,
-        fresh: None,
-        pace_ms: None,
-        port: None,
-        float_tolerance: None,
-        float_files: &[],
-        effects: None,
-        ready_secs: None,
-        ready_request: None,
-        sandbox: false,
-    })
-    .unwrap();
-}
-
-/// Bridges `members.py` and puts `module` where the built crate's Python package would be.
-fn bridged(repo: &Path, module: &str) -> PathBuf {
-    let out = repo.join("rust/members-rs");
-    bridge::bridge(&bridge::Options {
-        root: repo,
-        unit: "members.py",
-        kind: None,
-        out: Some(out.clone()),
-        name: Some("members-rs".into()),
-        force: false,
-        keep: Vec::new(),
-        lang: None,
-        batch: Vec::new(),
-        as_json: Vec::new(),
-        allocator: Default::default(),
-    })
-    .unwrap();
-    let package = out.join("python/members_rs");
-    std::fs::create_dir_all(&package).unwrap();
-    std::fs::write(package.join("__init__.py"), module).unwrap();
-    out
-}
 
 fn enable(crate_dir: &Path, extra: &[&str]) -> Output {
     Command::new(CLI)
@@ -105,9 +40,9 @@ fn check_app_switches_a_unit_off_again_when_the_app_crashes() {
     let Some(python) = common::python() else {
         return;
     };
-    let repo = scratch("rollback");
-    record_app(&repo, python);
-    let crate_dir = bridged(&repo, STRICT);
+    let repo = common::check_app_repo("rollback");
+    common::record_check_app(&repo, python);
+    let crate_dir = common::bridge_python_unit(&repo, "members.py", "members-rs", STRICT);
     let before = std::fs::read(repo.join("members.py")).unwrap();
 
     let out = enable(&crate_dir, &["--check-app"]);
@@ -139,9 +74,9 @@ fn check_app_keeps_a_unit_the_app_accepts() {
     let Some(python) = common::python() else {
         return;
     };
-    let repo = scratch("keeps");
-    record_app(&repo, python);
-    let crate_dir = bridged(&repo, LENIENT);
+    let repo = common::check_app_repo("keeps");
+    common::record_check_app(&repo, python);
+    let crate_dir = common::bridge_python_unit(&repo, "members.py", "members-rs", LENIENT);
 
     let out = enable(&crate_dir, &["--check-app"]);
     let said = text(&out);
@@ -167,9 +102,9 @@ fn enable_says_how_to_replay_the_app() {
     let Some(python) = common::python() else {
         return;
     };
-    let repo = scratch("says");
-    record_app(&repo, python);
-    let crate_dir = bridged(&repo, STRICT);
+    let repo = common::check_app_repo("says");
+    common::record_check_app(&repo, python);
+    let crate_dir = common::bridge_python_unit(&repo, "members.py", "members-rs", STRICT);
 
     let out = enable(&crate_dir, &[]);
     let said = text(&out);
@@ -188,8 +123,8 @@ fn enable_without_app_cases_says_to_record_them_and_check_app_refuses() {
     let Some(_python) = common::python() else {
         return;
     };
-    let repo = scratch("no-cases");
-    let crate_dir = bridged(&repo, LENIENT);
+    let repo = common::check_app_repo("no-cases");
+    let crate_dir = common::bridge_python_unit(&repo, "members.py", "members-rs", LENIENT);
     let before = std::fs::read(repo.join("members.py")).unwrap();
 
     let out = enable(&crate_dir, &[]);

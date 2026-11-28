@@ -519,6 +519,10 @@ enum Cmd {
     /// Check the language runtimes, the agent setup and the MCP server, with the command that
     /// fixes each problem. Exits 1 when something required is missing.
     Doctor {
+        /// Also check that no unit is left switched on in this repository's original sources
+        /// (an `enable` that was not undone makes the original partly Rust).
+        #[arg(value_parser = absolute)]
+        root: Option<PathBuf>,
         /// Print the machine-readable report as JSON.
         #[arg(long)]
         json: bool,
@@ -1804,8 +1808,11 @@ fn run() -> Result<ExitCode> {
                 say_raw!("{}", rust_anything::audit::text(&log));
             }
         }
-        Cmd::Doctor { json } => {
-            let report = rust_anything::doctor::run();
+        Cmd::Doctor { root, json } => {
+            let report = match &root {
+                Some(root) => rust_anything::doctor::run_in(root),
+                None => rust_anything::doctor::run(),
+            };
             if json {
                 say!("{}", serde_json::to_string_pretty(&report)?);
             } else {

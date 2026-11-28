@@ -443,6 +443,13 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
         ..*opts
     };
     let manifest = Manifest::load(opts.crate_dir)?;
+    // This unit's own block is neutralized by its kill switch; another unit's is not.
+    crate::oracle::guard(
+        "record",
+        &manifest.root,
+        Some(&manifest.crate_name),
+        crate::oracle::Rule::Refuse,
+    )?;
     let (cases, traps, regex_functions) = generate_cases(opts, &manifest)?;
 
     let timed_out_path = opts.crate_dir.join(WORK_DIR).join(TIMED_OUT);
@@ -1247,6 +1254,14 @@ pub fn diff(opts: &DiffOptions) -> Result<DiffOutcome> {
 
 /// Like `diff`, without truncating `mismatches`, so callers can inspect per-function results.
 pub fn diff_full(opts: &DiffOptions) -> Result<DiffOutcome> {
+    if let Ok(manifest) = Manifest::load(opts.crate_dir) {
+        crate::oracle::guard(
+            "diff",
+            &manifest.root,
+            Some(&manifest.crate_name),
+            crate::oracle::Rule::Warn,
+        )?;
+    }
     let mut outcome = located(settle(opts, diff_exact(opts)?)?);
     anyhow::ensure!(
         outcome.total > 0,

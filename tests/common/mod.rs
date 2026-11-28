@@ -102,3 +102,75 @@ pub fn mark_built(crate_dir: &std::path::Path) {
         _ => {}
     }
 }
+
+/// A copy of `tests/fixtures/check-app` (a tiny Python app and two units) in its own folder:
+/// `members.py` and `strings.py` are units, `app.py` calls `members.member` with objects.
+pub fn check_app_repo(name: &str) -> std::path::PathBuf {
+    use rust_anything::walk::Canonical;
+    let dir = std::env::temp_dir().join(format!(
+        "rust-anything-check-app-{name}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let from = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/check-app");
+    for entry in std::fs::read_dir(from).unwrap().flatten() {
+        std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
+    }
+    dir.canonical().unwrap()
+}
+
+/// `app record` of the check-app fixture's `app.py` with the two inputs it ships.
+pub fn record_check_app(repo: &std::path::Path, python: &str) {
+    rust_anything::app::record(&rust_anything::app::RecordOptions {
+        repo,
+        run: &[python.to_string(), "app.py".to_string()],
+        inputs: Some(&repo.join("inputs.jsonl")),
+        normalize: &[],
+        name: Some("tags"),
+        traps: false,
+        timeout_secs: None,
+        http: None,
+        server_args: None,
+        fresh: None,
+        pace_ms: None,
+        port: None,
+        float_tolerance: None,
+        float_files: &[],
+        effects: None,
+        ready_secs: None,
+        ready_request: None,
+        sandbox: false,
+    })
+    .unwrap();
+}
+
+/// Bridges a Python file of `repo` as crate `<name>` under `rust/`, and puts `module` where the
+/// built crate's Python package would be, so `enable` and the harness run it without compiling.
+pub fn bridge_python_unit(
+    repo: &std::path::Path,
+    unit: &str,
+    name: &str,
+    module: &str,
+) -> std::path::PathBuf {
+    use rust_anything::bridge;
+    let out = repo.join("rust").join(name);
+    bridge::bridge(&bridge::Options {
+        root: repo,
+        unit,
+        kind: None,
+        out: Some(out.clone()),
+        name: Some(name.into()),
+        force: false,
+        keep: Vec::new(),
+        lang: None,
+        batch: Vec::new(),
+        as_json: Vec::new(),
+        allocator: Default::default(),
+    })
+    .unwrap();
+    let package = out.join("python").join(name.replace('-', "_"));
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(package.join("__init__.py"), module).unwrap();
+    out
+}
