@@ -1101,12 +1101,16 @@ fn reaches(edges: &[Vec<usize>], flagged: &[bool]) -> Vec<bool> {
 
 /// The unit id for a file: its folder, or the file itself when it sits at the source root.
 fn unit_id(package: &Package, path: &str) -> String {
-    let base =
-        if !package.src_root.is_empty() && path.starts_with(&format!("{}/", package.src_root)) {
-            &package.src_root
-        } else {
-            &package.dir
-        };
+    let under = |dir: &str| !dir.is_empty() && path.starts_with(&format!("{dir}/"));
+    // A file outside the package's folder (a repository with only a nested manifest, such as
+    // Bazel's Gradle build script under third_party) is a unit of the root, not a slice error.
+    let base = if under(&package.src_root) {
+        &package.src_root
+    } else if under(&package.dir) {
+        &package.dir
+    } else {
+        ""
+    };
     let rel = if base.is_empty() {
         path
     } else {

@@ -89,6 +89,10 @@ enum Cmd {
         /// Bridge a unit the plan marks blocked or keep.
         #[arg(long)]
         force: bool,
+        /// Source language; detected from the repository when omitted. A repository with several
+        /// languages (Bazel has Java, Python, C++ and shell) needs it, as `analyze --lang` does.
+        #[arg(long, value_enum)]
+        lang: Option<rust_anything::lang::Lang>,
         /// Keep an export in the original language: `name` or `"name: reason"`. Repeatable.
         #[arg(long)]
         keep: Vec<String>,
@@ -902,6 +906,7 @@ fn run() -> Result<ExitCode> {
             out,
             name,
             force,
+            lang,
             keep,
             batch,
             as_json,
@@ -919,7 +924,7 @@ fn run() -> Result<ExitCode> {
                 name,
                 force,
                 keep,
-                lang: None,
+                lang,
                 batch,
                 as_json,
                 allocator,

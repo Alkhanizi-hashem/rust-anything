@@ -1,0 +1,114 @@
+//! Shapes found porting Bazel's Java: a repository with no root manifest, a unit that takes an
+//! `Iterable`, and a source tree where other files do not compile.
+
+mod common;
+
+use std::path::{Path, PathBuf};
+
+use rust_anything::harness::{self, RecordOptions};
+use rust_anything::lang::Lang;
+use rust_anything::{analyze, bridge};
+
+fn fresh(name: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!("rust-anything-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    root
+}
+
+fn write(root: &Path, file: &str, text: &str) {
+    let path = root.join(file);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+/// Bazel: a `pyproject.toml` at the top, Java under `src/main/java`, and the only Gradle build
+/// script in a vendored folder, shorter than the paths of the sources.
+fn bazel_like() -> PathBuf {
+    let root = fresh("bazel-like");
+    write(&root, "pyproject.toml", "[project]\nname = \"x\"\n");
+    write(
+        &root,
+        "third_party/java/a/b/c/buildscripts/build.gradle",
+        "plugins { id 'java' }\n",
+    );
+    write(
+        &root,
+        "src/main/java/p/Spell.java",
+        "package p;\n\
+         public final class Spell {\n\
+           public static int longest(String first, Iterable<String> rest) {\n\
+             int n = first.length();\n\
+             for (String s : rest) { n = Math.max(n, s.length()); }\n\
+             return n;\n\
+           }\n\
+         }\n",
+    );
+    // Part of the same tree, but not something a unit needs, and not valid here.
+    write(
+        &root,
+        "src/main/java/p/Newer.java",
+        "package p;\nclass Newer { int f(Object o) { return switch (o) { case String _ -> 1; default -> 0; }; } }\n",
+    );
+    root
+}
+
+#[test]
+fn a_repository_with_one_nested_manifest_is_analyzed_not_a_panic() {
+    let root = bazel_like();
+    let report = analyze::analyze_lang(&root, Lang::Java).unwrap();
+    assert!(
+        report.units.iter().any(|u| u.id == "src/main/java/p/"),
+        "units: {:?}",
+        report.units.iter().map(|u| &u.id).collect::<Vec<_>>()
+    );
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn an_iterable_parameter_is_bridged_and_recorded_without_compiling_the_whole_tree() {
+    let root = bazel_like();
+    let out = root.join("port");
+    bridge::bridge(&bridge::Options {
+        root: &root,
+        unit: "src/main/java/p/Spell.java",
+        kind: None,
+        out: Some(out.clone()),
+        name: Some("spell-rs".into()),
+        force: false,
+        keep: Vec::new(),
+        lang: Some(Lang::Java),
+        batch: Vec::new(),
+        as_json: Vec::new(),
+        allocator: Default::default(),
+    })
+    .unwrap();
+    let wrapper =
+        std::fs::read_to_string(out.join("java/rustanything/SpellRsNative.java")).unwrap();
+    assert!(
+        wrapper.contains("RustAnythingWire.listOf("),
+        "an Iterable has no size(): {wrapper}"
+    );
+    if common::have("javac") {
+        // `Newer.java` needs Java 22 and is not a dependency of the unit: record compiles the
+        // unit and what it uses, and leaves the rest of the tree alone.
+        let cases = root.join("inputs.jsonl");
+        std::fs::write(
+            &cases,
+            "{\"fn\":\"longest\",\"args\":[\"ab\",[\"abc\",\"a\"]]}\n",
+        )
+        .unwrap();
+        harness::record(&RecordOptions {
+            crate_dir: &out,
+            count: 1,
+            inputs: Some(&cases),
+            module: None,
+            resolve_from: None,
+            node_args: &[],
+        })
+        .unwrap();
+        let recorded = std::fs::read_to_string(out.join("cases.jsonl")).unwrap();
+        assert!(recorded.contains("\"ok\":3"), "{recorded}");
+    }
+    std::fs::remove_dir_all(&root).unwrap();
+}

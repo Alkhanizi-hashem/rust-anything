@@ -67,6 +67,7 @@ fn compile(crate_dir: &Path, m: &Manifest, rust: bool) -> Result<PathBuf> {
     }
     std::fs::create_dir_all(&classes)?;
     let mut sources = java_files(&work.join("java-support"));
+    let mut lazy: Option<(Vec<PathBuf>, std::ffi::OsString)> = None;
     if rust {
         sources.extend(
             java_files(&crate_dir.join("java"))
@@ -82,22 +83,38 @@ fn compile(crate_dir: &Path, m: &Manifest, rust: bool) -> Result<PathBuf> {
                 .filter(|f| f.kind == crate::ts::discover::FileKind::Source)
                 .map(|f| m.root.join(&f.path)),
         );
+        lazy = lazy_sources(m, &sources_support(&work));
     }
-    let mut javac = Command::new("javac");
-    javac.args(["-encoding", "UTF-8", "-nowarn"]);
-    let user = user_classpath();
-    if !user.is_empty() {
-        javac.arg("-cp").arg(std::env::join_paths(user)?);
-    }
-    run(
-        javac.arg("-d").arg(&classes).args(&sources),
-        if rust {
-            "javac (driver and wrapper classes)"
-        } else {
-            "javac (driver and original sources)"
-        },
-    )
-    .map_err(|e| {
+    let compile_with = |sources: &[PathBuf], sourcepath: Option<&std::ffi::OsStr>| {
+        let mut javac = Command::new("javac");
+        javac.args(["-encoding", "UTF-8", "-nowarn"]);
+        let user = user_classpath();
+        if !user.is_empty() {
+            javac.arg("-cp").arg(std::env::join_paths(user)?);
+        }
+        if let Some(path) = sourcepath {
+            javac.arg("-sourcepath").arg(path);
+        }
+        run(
+            javac.arg("-d").arg(&classes).args(sources),
+            if rust {
+                "javac (driver and wrapper classes)"
+            } else {
+                "javac (driver and original sources)"
+            },
+        )
+    };
+    let result = match lazy {
+        // The unit's files, and only the classes they use: a repository's other modules may not
+        // build here (Bazel's need a newer JDK than most machines have).
+        Some((files, path)) => compile_with(&files, Some(&path)).or_else(|_| {
+            let _ =
+                std::fs::remove_dir_all(&classes).and_then(|()| std::fs::create_dir_all(&classes));
+            compile_with(&sources, None)
+        }),
+        None => compile_with(&sources, None),
+    };
+    result.map_err(|e| {
         let text = format!("{e:#}");
         if missing_classes(&text) {
             anyhow::anyhow!(
@@ -110,6 +127,44 @@ fn compile(crate_dir: &Path, m: &Manifest, rust: bool) -> Result<PathBuf> {
         }
     })?;
     Ok(classes)
+}
+
+/// The support files, as `lazy_sources` starts from them.
+fn sources_support(work: &Path) -> Vec<PathBuf> {
+    java_files(&work.join("java-support"))
+}
+
+/// The files javac starts from when it may find the rest on a source path: the driver, and the
+/// files the bridged functions come from, with the source roots of those files (a file's folder
+/// minus its `package`). `None` when a root cannot be worked out.
+fn lazy_sources(m: &Manifest, support: &[PathBuf]) -> Option<(Vec<PathBuf>, std::ffi::OsString)> {
+    let mut files: Vec<String> = m.exports.iter().map(|e| e.file.clone()).collect();
+    files.extend(m.classes.iter().map(|c| c.file.clone()));
+    files.sort();
+    files.dedup();
+    if files.is_empty() {
+        return None;
+    }
+    let mut roots: Vec<PathBuf> = Vec::new();
+    let mut sources = support.to_vec();
+    for file in files {
+        let path = m.root.join(&file);
+        let text = std::fs::read_to_string(&path).ok()?;
+        let package = text.lines().find_map(|l| {
+            l.trim()
+                .strip_prefix("package ")
+                .map(|p| p.trim_end_matches(';').trim().to_string())
+        })?;
+        let mut root = path.parent()?.to_path_buf();
+        for _ in package.split('.').filter(|p| !p.is_empty()) {
+            root = root.parent()?.to_path_buf();
+        }
+        if !roots.contains(&root) {
+            roots.push(root);
+        }
+        sources.push(path);
+    }
+    Some((sources, std::env::join_paths(roots).ok()?))
 }
 
 /// Whether javac failed on types it could not find, as a Gradle or Maven module compiled

@@ -98,6 +98,24 @@ over a class object, in `bridge`, `analyze` and `profile` alike. A plugin with s
 **A bridge found no functions in a module that exports a list.** `export { a, b as c }` was not
 read. `ts/exports.rs` reads export lists; check `bridge` on a unit written that way.
 
+**`analyze` and `bridge` read a Java repository as Python.** Bazel has a `pyproject.toml` at the root
+and no root `pom.xml`, so detection chose Python (22 files) over Java (1,117); `bridge` had no `--lang`
+and said "no unit". Pass `--lang java` to `analyze`, `bridge` and `go`, and check the first line of
+the plan ("Rust migration plan: x (Java)").
+
+**One nested `build.gradle` made `analyze` panic.** `unit_id` cut a file's path by the length of the
+package folder, and the package was `third_party/.../buildscripts` while the file was elsewhere
+(`start byte index 53 is out of bounds`). A file outside the package folder is a unit of the root.
+`tests/bazel_shapes.rs` has the layout.
+
+**`record` compiled the whole source tree for one 56-line unit.** Bazel's `Eval.java` uses Java 22
+syntax, so a JDK 21 machine could not record `SpellChecker`. The Java harness now compiles the unit's
+files with `-sourcepath` and falls back to the whole tree only when that fails.
+
+**An `Iterable` parameter did not compile in the wrapper.** The generated encoder wrote `a.size()`
+for every list type, and an `Iterable` has none. The wrapper copies it with
+`RustAnythingWire.listOf` first.
+
 ## Recording
 
 **Capture code tripped the project's coverage threshold.** Code `record --from-tests` appends to

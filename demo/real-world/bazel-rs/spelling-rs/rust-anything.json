@@ -1,0 +1,103 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "<the original sources; see demo/real-world/README.md>",
+  "unit": "src/main/java/net/starlark/java/spelling/",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "spelling-rs",
+  "exports": [
+    {
+      "name": "editDistance",
+      "file": "src/main/java/net/starlark/java/spelling/SpellChecker.java",
+      "line": 33,
+      "params": [
+        {
+          "name": "s1",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "s2",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "maxEditDistance",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int",
+      "prototype": "net.starlark.java.spelling.SpellChecker.editDistance(String s1, String s2, int maxEditDistance)"
+    },
+    {
+      "name": "suggest",
+      "file": "src/main/java/net/starlark/java/spelling/SpellChecker.java",
+      "line": 82,
+      "params": [
+        {
+          "name": "input",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "words",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "Iterable<String>"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "net.starlark.java.spelling.SpellChecker.suggest(String input, Iterable<String> words)"
+    },
+    {
+      "name": "didYouMean",
+      "file": "src/main/java/net/starlark/java/spelling/SpellChecker.java",
+      "line": 102,
+      "params": [
+        {
+          "name": "input",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "words",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "Iterable<String>"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "net.starlark.java.spelling.SpellChecker.didYouMean(String input, Iterable<String> words)"
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}
