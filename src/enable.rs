@@ -34,6 +34,34 @@ pub struct Switched {
     pub skipped: Vec<String>,
     /// The variable that sends this unit back to the original for one run.
     pub switch: String,
+    /// What to do about the app's own callers: `enable` fills it in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app: Option<AppAdvice>,
+}
+
+/// The unit's recorded cases hold JSON values; the app's own callers may pass others (objects,
+/// AST nodes). This says whether the repository has the app's cases and how to replay them with
+/// the unit on, and holds the outcome when `enable --check-app` replayed them.
+#[derive(Debug, Serialize)]
+pub struct AppAdvice {
+    /// Whether the repository has recorded app cases (`rust/app-cases`).
+    pub cases: bool,
+    /// The exact command that replays the app with this unit on.
+    pub replay: String,
+    /// What to tell the user.
+    pub warning: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checked: Option<AppCheck>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AppCheck {
+    pub passed: usize,
+    pub total: usize,
+    /// The cases that differed, at most ten.
+    pub failing: Vec<String>,
+    /// The unit was switched off again because the replay failed.
+    pub rolled_back: bool,
 }
 
 /// Whether `enable` left its block in any of the unit's files.
@@ -144,6 +172,7 @@ pub fn enable_only(
         functions: Vec::new(),
         skipped,
         switch: switch.clone(),
+        app: None,
     };
     let mut edits = Vec::new();
     for (file, names) in by_file {
@@ -309,6 +338,117 @@ pub fn select_matching(
     Ok((selected, skipped))
 }
 
+/// The repository a unit was bridged from, when `app record` wrote cases for it.
+fn app_cases(manifest: &Manifest) -> Option<PathBuf> {
+    let repo = manifest.root.canonical().ok()?;
+    crate::app::Config::load(&repo).ok().flatten()?;
+    Some(repo)
+}
+
+/// What `enable` must say about the app: the recorded cases of a unit prove only the values that
+/// were recorded, and the app calls the unit with whatever it holds. Terser's `member(name,
+/// array)` matched every recorded case and crashed the app at the first call with an AST node.
+pub fn app_advice(crate_dir: &Path) -> Result<AppAdvice> {
+    let manifest = Manifest::load(&crate_dir.canonical()?)?;
+    let repo = manifest.root.canonical()?;
+    let replay = format!(
+        "rust-anything app replay {}",
+        crate::app::shell_quote(&repo.to_string_lossy())
+    );
+    let found = app_cases(&manifest).is_some();
+    let warning = if found {
+        format!(
+            "Not checked against the app yet: the recorded cases hold JSON values, and the app's own callers may pass others (objects, AST nodes, classes) that crash the port. Replay the app's own cases now with `{replay}` (`enable --check-app` does it and switches the unit off again if they fail)."
+        )
+    } else {
+        format!(
+            "No app cases are recorded in {}: the unit's cases hold only JSON values, and the app's own callers may pass others. Record the app first (`rust-anything app record`) or the callers' tests (`rust-anything record --from-tests`), then replay with `{replay}` or `enable --check-app`.",
+            crate::app::cases_dir(&repo).display()
+        )
+    };
+    Ok(AppAdvice {
+        cases: found,
+        replay,
+        warning,
+        checked: None,
+    })
+}
+
+/// Fails before `enable --check-app` switches anything on when there is nothing to replay.
+pub fn require_app_cases(crate_dir: &Path) -> Result<()> {
+    let advice = app_advice(crate_dir)?;
+    if !advice.cases {
+        bail!("--check-app: {}", advice.warning);
+    }
+    Ok(())
+}
+
+/// Fills `on.app` and, with `check`, replays the app's own cases with the unit on; when they
+/// fail, switches the unit off again (the audit log gets the `disable`) and says why.
+pub fn finish(crate_dir: &Path, on: &mut Switched, check: bool) -> Result<()> {
+    let mut advice = app_advice(crate_dir)?;
+    if !check {
+        on.app = Some(advice);
+        return Ok(());
+    }
+    if !advice.cases {
+        bail!("--check-app: {}", advice.warning);
+    }
+    let manifest = Manifest::load(&crate_dir.canonical()?)?;
+    let repo = manifest.root.canonical()?;
+    let replayed = crate::app::replay_with_units_on(&crate::app::ReplayOptions {
+        repo: &repo,
+        build: None,
+        timeout_secs: None,
+        port: None,
+        case: None,
+    });
+    let (passed, total, failing, why) = match &replayed {
+        Ok(o) => (
+            o.passed,
+            o.total,
+            o.failures.iter().take(10).map(|f| f.case.clone()).collect(),
+            (o.passed < o.total).then(|| {
+                format!(
+                    "{}/{} app cases match with the unit on (see {})",
+                    o.passed,
+                    o.total,
+                    o.report.display()
+                )
+            }),
+        ),
+        Err(e) => (
+            0,
+            0,
+            Vec::new(),
+            Some(format!("the app replay failed: {e:#}")),
+        ),
+    };
+    let rolled_back = why.is_some();
+    advice.warning = match &why {
+        None => format!(
+            "The app's own {total} cases match with this unit on (`{}`).",
+            advice.replay
+        ),
+        Some(why) => format!(
+            "{why}: a unit whose recorded cases all passed still fails in the app, so it was switched off again. Keep the failing function in the original (`bridge --keep`), or record the callers' values (`record --from-tests`)."
+        ),
+    };
+    advice.checked = Some(AppCheck {
+        passed,
+        total,
+        failing,
+        rolled_back,
+    });
+    if rolled_back {
+        let off = disable(crate_dir)?;
+        crate::audit::switched(crate_dir, "disable", &off, None, false);
+        bail!("{}", advice.warning);
+    }
+    on.app = Some(advice);
+    Ok(())
+}
+
 pub fn disable(crate_dir: &Path) -> Result<Switched> {
     let crate_dir = crate_dir.canonical().with_context(|| {
         format!(
@@ -324,6 +464,7 @@ pub fn disable(crate_dir: &Path) -> Result<Switched> {
         functions: Vec::new(),
         skipped: Vec::new(),
         switch: crate::front_door::kill_switch(&manifest.crate_name),
+        app: None,
     };
     for file in files(&manifest) {
         let path = manifest.root.join(file);

@@ -116,7 +116,10 @@ and `app record` sorts it into three kinds, each listed by case:
 - `lines`: a different number of lines. That stretch became `...`, which matches anything.
 
 Never accept noise silently: an `order` or `lines` case is exactly the behavior that can change
-for real in a port. Ask the user about each one in the grilling (is the order part of the
+for real in a port. A host's own stack frames are a different kind of difference: a port prints
+the same error message and not Node's, Java's or Python's internal frames, so record with
+`--normalize stack-frames` and the frame lines come out of both sides (the message and exit code
+are still compared). Ask the user about each one in the grilling (is the order part of the
 contract? should the output be sorted?), and narrow a `lines` wildcard by hand, or with an input
 that makes the output stable, where you can. Normalize noise in the case, never in the port.
 `rust-anything app record <repo> -- <command that runs the original>` does all of this: the
@@ -197,6 +200,41 @@ idiomatic only after `replay` passes, and run `replay` again. Where the original
 an error, return an error: `unwrap`, `expect` and `panic!` are for states the original also
 treats as impossible, marked `// INFALLIBLE: <why>`; `gate` fails on any other in a function whose
 original returns an error, and on an error path no recorded case reaches.
+
+### Checklist: what a passing unit does not prove
+
+Each of these was a mistake made while porting Terser (the pitfalls file has them). Run through
+them for every unit before you call it done:
+
+- **Replay the app's own cases after `enable`.** The unit's recorded cases hold JSON values; the
+  app passes objects. `rust-anything enable <crate> --check-app` replays `rust/app-cases` with the
+  unit on and switches it off again when one fails (or run `rust-anything app replay <repo>`
+  yourself). A function whose callers pass objects the bridge cannot carry stays in the original:
+  switch on the others with `enable --only <names>`. `bridge`, `record` and `analyze` warn about the
+  exports where this can happen (a parameter typed `unknown`, `any` or `object`).
+- **Keep the original clean.** A switched-on unit makes the original partly Rust, and everything
+  recorded or compared against it is suspect. `record` and `app record` refuse and `app replay`,
+  `diff` and `gate` warn while a `>>> rust-anything` block is in the sources; `rust-anything
+  doctor <repo>` lists them with the command that switches them off. `disable` an experiment as
+  soon as it is over, and read `git status` of the original before using it as the oracle.
+- **Re-run fuzz with new seeds before quoting its result.** `rust-anything fuzz <crate> --seeds
+  20` counts seeds up, prints the ones it used, and for parameters typed `unknown`, `any` or
+  `object` mutates the recorded cases (boundary numbers, empty and nested values, swapped
+  arguments). "0 mismatches" from a run with fixed seeds is a statement about those seeds.
+- **Port a builtin in the order of the spec's steps, early returns included.** `indexOf` on an
+  empty array returns before it converts `fromIndex`; a port that converts first throws on an
+  argument the original never looks at. Read the spec's steps, not the summary.
+- **Measure the port's own coverage and write inputs for what no case ran.** `gate` reports the
+  line ranges of `src/port.rs` the recorded cases do not reach (`cargo-llvm-cov`; `--min-port-coverage
+  <pct>` to require a share). For each range, write inputs that reach it (`record --inputs`), see
+  what the original returns, and let `diff` compare: a differential check on a new input, not a
+  coverage number. A line that runs and is checked against nothing proves nothing.
+- **Quote only numbers you re-ran from the repository.** Run the script (`scripts/check-*`,
+  `bench`, `gate`), name the machine and what the original does that the port does not (Terser
+  throws on a BigInt in `+1n`, the port leaves it alone), and write down the slow cases too.
+- **A port that prints the same message without the host's stack frames** passes with
+  `--normalize stack-frames` (step 3): Node's `at fn (file:line:col)`, Java's `\tat ...` and
+  Python's `File "x.py", line N` lines come out of both sides before they are compared.
 
 Stop at the checkpoints from `DECISIONS.md`, and report the units done, gate results, `replay`
 results, the fallback rate and what is left. At each checkpoint, update `MAP.md` and write

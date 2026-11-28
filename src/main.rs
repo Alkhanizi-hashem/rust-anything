@@ -26,7 +26,7 @@ use rust_anything::{
 #[command(
     name = "rust-anything",
     version,
-    about = "Rewrite TypeScript/JavaScript, Python, C, Go, Ruby, Java, Kotlin, PHP, C# or PowerShell apps in Rust, one verified piece at a time",
+    about = "Rewrite TypeScript/JavaScript, Python, C, Go, Ruby, Java, Kotlin, PHP, C#, PowerShell or Swift apps in Rust, one verified piece at a time",
     after_help = "Loop per unit: analyze -> bridge -> record -> port src/port.rs -> build -> diff -> shadow -> gate\nOnly the slow part: go --agent claude -- <workload>, then enable/disable and report"
 )]
 struct Cli {
@@ -178,6 +178,12 @@ enum Cmd {
         /// Stop pinning the clock and random numbers.
         #[arg(long)]
         no_pin_clock: bool,
+        /// Run the original with no network, its repository read-only and CPU and memory limits
+        /// (RUST_ANYTHING_SANDBOX_CPU seconds, 600 by default; RUST_ANYTHING_SANDBOX_MEMORY_MB,
+        /// 4096, Linux only): bubblewrap on Linux, sandbox-exec on macOS. Fails when the tool
+        /// is missing rather than recording unsandboxed.
+        #[arg(long)]
+        sandbox: bool,
     },
     /// 3b. Build the crate's native module for its language (napi-rs `.node` or wasm-bindgen output
     /// for TS/JS, a PyO3 extension for Python, a shared library for the others) or, with
@@ -266,7 +272,13 @@ enum Cmd {
         /// Seed of the first round; random (and printed) when omitted. Later rounds count up.
         #[arg(long)]
         seed: Option<u64>,
-        /// Keep running new rounds until this many seconds have passed (one round otherwise).
+        /// Run this many rounds, each with the next seed (one round otherwise); the seeds used
+        /// are printed. Parameters typed unknown, any or object also get cases made by mutating
+        /// the recorded ones (numbers, strings, nesting, empty values, swapped arguments).
+        #[arg(long, value_name = "N")]
+        seeds: Option<u64>,
+        /// Keep running new rounds, each with the next seed, until this many seconds have passed
+        /// (on top of `--seeds`; one round when neither is given).
         #[arg(long, value_name = "SECS", allow_negative_numbers = true)]
         time: Option<f64>,
         /// Append the mismatching cases (`--keep`) or every fresh case (`--keep=all`) to
@@ -347,6 +359,10 @@ enum Cmd {
         /// Switch it on even when recorded cases differ.
         #[arg(long)]
         force: bool,
+        /// After switching on, replay the app's own cases (`app replay`) and switch the unit off
+        /// again if any differ: recorded unit cases hold JSON values, the app's callers may not.
+        #[arg(long)]
+        check_app: bool,
         /// Print the machine-readable report as JSON.
         #[arg(long)]
         json: bool,
@@ -404,7 +420,7 @@ enum Cmd {
         /// `<crate>/shadow/<name>.shadow.ts` (TypeScript), `<crate>/shadow/<name>_shadow.py`
         /// (Python), `<crate>/shadow/<name>_shadow.c` (C), `<crate>/go/shadow/<pkg>.go` (Go),
         /// `<crate>/ruby/<lib>_shadow.rb` (Ruby), and a folder, `<crate>/java/`, for Java and
-        /// Kotlin. PHP, C# and PowerShell have no shadow module yet and stop with an error.
+        /// Kotlin. PHP, C#, PowerShell and Swift have no shadow module yet and stop with an error.
         #[arg(long, short)]
         out: Option<PathBuf>,
     },
@@ -413,6 +429,14 @@ enum Cmd {
         /// Crate folder made by `bridge`.
         #[arg(default_value = ".", value_parser = absolute)]
         crate_dir: PathBuf,
+        /// Fail when the recorded cases run less than this percent of the port's lines (needs
+        /// `cargo-llvm-cov`; napi and PyO3 crates). Without it the coverage is only reported.
+        #[arg(long, value_name = "PCT")]
+        min_port_coverage: Option<f64>,
+        /// Do not measure how much of the port the recorded cases run (the measurement builds
+        /// the port a second time, instrumented, when `cargo-llvm-cov` is installed).
+        #[arg(long, conflicts_with = "min_port_coverage")]
+        no_port_coverage: bool,
         /// Print the machine-readable report as JSON.
         #[arg(long)]
         json: bool,
@@ -481,8 +505,8 @@ enum Cmd {
         json: bool,
     },
     /// Map the port: every unit of the original, the crate that ports it, its cases and last
-    /// diff, the whole app's glue, and which recordings the original changed past since they
-    /// were made. Commit the map (`--write`) to see upstream changes in it.
+    /// diff, its last switch from the audit log, the whole app's glue, and which recordings the
+    /// original changed past since they were made. Commit the map (`--write`) to see upstream changes in it.
     Map {
         /// Repository root.
         #[arg(default_value = ".")]
@@ -500,9 +524,23 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// The audit log (rust/audit.jsonl): every enable, disable, app wire and app lift, and each
+    /// gate result, oldest first, with the time, the version and the commit.
+    Log {
+        /// Repository root, or a crate folder made by `bridge`.
+        #[arg(default_value = ".")]
+        repo: PathBuf,
+        /// Print the machine-readable report as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Check the language runtimes, the agent setup and the MCP server, with the command that
     /// fixes each problem. Exits 1 when something required is missing.
     Doctor {
+        /// Also check that no unit is left switched on in this repository's original sources
+        /// (an `enable` that was not undone makes the original partly Rust).
+        #[arg(value_parser = absolute)]
+        root: Option<PathBuf>,
         /// Print the machine-readable report as JSON.
         #[arg(long)]
         json: bool,
@@ -535,7 +573,7 @@ enum AppCmd {
         /// Extra cases: JSONL of `{"name", "args": [...], "stdin", "env": {...}, "files": {path: text}}`.
         #[arg(long)]
         inputs: Option<PathBuf>,
-        /// Normalizer: `timestamps`, `uuids`, `key-order`, or `name=regex` for your own. Repeatable;
+        /// Normalizer: `timestamps`, `uuids`, `key-order`, `stack-frames` (removes Node, Java and Python stack-frame lines from both sides, so a port that prints the message without the host's frames passes), or `name=regex` for your own. Repeatable;
         /// saved with the cases.
         #[arg(long)]
         normalize: Vec<String>,
@@ -642,6 +680,11 @@ enum AppCmd {
         /// with the effects.
         #[arg(long, value_name = "COMMAND")]
         db_dump: Option<String>,
+        /// Run the original with no network, the repository read-only and CPU and memory limits,
+        /// as `record --sandbox` does. On macOS loopback stays open for `--http` and the effect
+        /// sinks; on Linux (bubblewrap) they do not combine with it.
+        #[arg(long)]
+        sandbox: bool,
         /// Print the machine-readable report as JSON.
         #[arg(long)]
         json: bool,
@@ -842,6 +885,30 @@ fn counted(n: usize, word: &str) -> String {
     }
 }
 
+/// What `app record` prints when it finishes: every count singular for one, so a one-trap
+/// recording does not say "1 traps".
+fn recorded_summary(
+    cases: usize,
+    dir: &std::path::Path,
+    examples: usize,
+    inputs: usize,
+    traps: usize,
+    dropped: Option<usize>,
+) -> String {
+    let head = format!(
+        "Recorded {} in {} ({} from examples, {} from inputs, {}",
+        counted(cases, "case"),
+        dir.display(),
+        examples,
+        inputs,
+        counted(traps, "trap")
+    );
+    match dropped {
+        Some(n) => format!("{head}, {} dropped)", counted(n, "trap")),
+        None => format!("{head})"),
+    }
+}
+
 /// The stack `run` gets: Linux's main-thread default. Windows gives the main thread 1 MB, which
 /// an unoptimized `run` overflows before it parses the arguments.
 const STACK_SIZE: usize = 8 << 20;
@@ -961,10 +1028,15 @@ fn run() -> Result<ExitCode> {
             device,
             pin_clock,
             no_pin_clock,
+            sandbox,
         } => {
             anyhow::ensure!(
                 profile != Profile::Host || device.is_none(),
                 "`--device` needs `--profile android`"
+            );
+            anyhow::ensure!(
+                !sandbox || !from_tests,
+                rust_anything::from_tests::NOT_SANDBOXED
             );
             anyhow::ensure!(
                 from_tests || test_command.is_empty(),
@@ -1031,6 +1103,7 @@ fn run() -> Result<ExitCode> {
                 module: module.as_deref(),
                 resolve_from: resolve_from.as_deref(),
                 node_args: &node_args,
+                sandbox,
             };
             let outcome = match profile {
                 Profile::Host => harness::record(&opts)?,
@@ -1052,6 +1125,11 @@ fn run() -> Result<ExitCode> {
                     pin.seed,
                     rust_anything::pin::FILE
                 );
+            }
+            if !from_tests {
+                for warning in &outcome.warnings {
+                    say!("Warning: {warning}");
+                }
             }
             if !outcome.regex_functions.is_empty() {
                 say!(
@@ -1260,12 +1338,14 @@ fn run() -> Result<ExitCode> {
             crate_dir,
             cases,
             seed,
+            seeds,
             time,
             keep,
             resolve_from,
             json,
             node_args,
         } => {
+            anyhow::ensure!(seeds != Some(0), "`--seeds` must be at least 1");
             // `--time 0` means "one round", so zero is a valid value here: the helper rejects it,
             // and a value `Duration` cannot hold is an error rather than a panic.
             let time = time
@@ -1284,6 +1364,7 @@ fn run() -> Result<ExitCode> {
                 crate_dir: &crate_dir,
                 cases,
                 seed,
+                seeds,
                 time,
                 keep,
                 resolve_from: resolve_from.as_deref(),
@@ -1292,13 +1373,18 @@ fn run() -> Result<ExitCode> {
             if json {
                 say!("{}", serde_json::to_string_pretty(&f)?);
             } else {
-                say!("Seed {} (replay with --seed {})", f.seed, f.seed);
+                say!("{}", rust_anything::fuzz::seeds_line(&f));
                 say!(
-                    "{}/{} fresh cases match ({} round{})",
+                    "{}/{} fresh cases match ({} round{}{})",
                     f.passed,
                     f.cases,
                     f.rounds,
-                    if f.rounds == 1 { "" } else { "s" }
+                    if f.rounds == 1 { "" } else { "s" },
+                    if f.mutated > 0 {
+                        format!(", {} made by mutating recorded arguments", f.mutated)
+                    } else {
+                        String::new()
+                    }
                 );
                 if !f.missing.is_empty() {
                     say!("Missing exports: {}", f.missing.join(", "));
@@ -1375,11 +1461,18 @@ fn run() -> Result<ExitCode> {
                     .map(|m| m.language)
                     .unwrap_or_default();
                 let v = harness::verdict(&rows, lang);
+                let compared = rows.len() - v.left_out.len();
+                let noun = if compared == 1 {
+                    "function"
+                } else {
+                    "functions"
+                };
                 say!(
-                    "\nTimed as callers call it, crossing included. Overall {} (geometric mean); {} of {} functions at least 1.1x faster.",
+                    "\nTimed as callers call it, crossing included. Overall {} (geometric mean); {} of {} {} at least 1.1x faster.",
                     harness::speed_phrase(v.speedup),
                     v.faster.len(),
-                    rows.len() - v.left_out.len()
+                    compared,
+                    noun
                 );
                 if !v.left_out.is_empty() {
                     say!(
@@ -1443,8 +1536,12 @@ fn run() -> Result<ExitCode> {
             only,
             partial,
             force,
+            check_app,
             json,
         } => {
+            if check_app {
+                rust_anything::enable::require_app_cases(&crate_dir)?;
+            }
             let diff_opts = harness::DiffOptions {
                 crate_dir: &crate_dir,
                 module: None,
@@ -1452,7 +1549,7 @@ fn run() -> Result<ExitCode> {
                 node_args: &[],
                 float_tolerance: None,
             };
-            let on = if partial || (!only.is_empty() && !force) {
+            let mut on = if partial || (!only.is_empty() && !force) {
                 harness::build(&crate_dir)?;
                 let (d, counts) = harness::diff_full_with_counts(&diff_opts)?;
                 let manifest = bridge::Manifest::load(&crate_dir)?;
@@ -1475,6 +1572,15 @@ fn run() -> Result<ExitCode> {
                 }
                 rust_anything::enable::enable(&crate_dir)?
             };
+            let selection = if partial {
+                Some("partial")
+            } else if only.is_empty() {
+                None
+            } else {
+                Some("only")
+            };
+            rust_anything::audit::switched(&crate_dir, "enable", &on, selection, force);
+            rust_anything::enable::finish(&crate_dir, &mut on, check_app)?;
             if json {
                 say!("{}", serde_json::to_string_pretty(&on)?);
             } else {
@@ -1498,10 +1604,14 @@ fn run() -> Result<ExitCode> {
                     on.switch,
                     crate_dir.display()
                 );
+                if let Some(app) = &on.app {
+                    say!("{}", app.warning);
+                }
             }
         }
         Cmd::Disable { crate_dir, json } => {
             let off = rust_anything::enable::disable(&crate_dir)?;
+            rust_anything::audit::switched(&crate_dir, "disable", &off, None, false);
             if json {
                 say!("{}", serde_json::to_string_pretty(&off)?);
             } else if off.files.is_empty() {
@@ -1658,10 +1768,26 @@ fn run() -> Result<ExitCode> {
         }
         Cmd::Gate {
             crate_dir,
+            min_port_coverage,
+            no_port_coverage,
             json,
             node_args,
         } => {
-            let outcome = gate::gate(&crate_dir, &node_args)?;
+            if let Some(min) = min_port_coverage {
+                anyhow::ensure!(
+                    min.is_finite() && (0.0..=100.0).contains(&min),
+                    "`--min-port-coverage` is a percent from 0 to 100, not {min}"
+                );
+            }
+            let outcome = gate::gate_with(
+                &crate_dir,
+                &node_args,
+                &gate::GateOptions {
+                    port_coverage: !no_port_coverage,
+                    min_port_coverage,
+                    exe: None,
+                },
+            )?;
             if json {
                 say!("{}", serde_json::to_string_pretty(&outcome)?);
             } else {
@@ -1722,8 +1848,19 @@ fn run() -> Result<ExitCode> {
                 return Ok(ExitCode::FAILURE);
             }
         }
-        Cmd::Doctor { json } => {
-            let report = rust_anything::doctor::run();
+        Cmd::Log { repo, json } => {
+            let log = rust_anything::audit::read(&repo)?;
+            if json {
+                say!("{}", serde_json::to_string_pretty(&log)?);
+            } else {
+                say_raw!("{}", rust_anything::audit::text(&log));
+            }
+        }
+        Cmd::Doctor { root, json } => {
+            let report = match &root {
+                Some(root) => rust_anything::doctor::run_in(root),
+                None => rust_anything::doctor::run(),
+            };
             if json {
                 say!("{}", serde_json::to_string_pretty(&report)?);
             } else {
@@ -1795,6 +1932,7 @@ fn run_app(command: AppCmd) -> Result<ExitCode> {
             effect_response,
             db_reset,
             db_dump,
+            sandbox,
             json,
             run,
         } => {
@@ -1842,31 +1980,23 @@ fn run_app(command: AppCmd) -> Result<ExitCode> {
                 effects,
                 ready_secs: ready_timeout,
                 ready_request: ready.as_deref(),
+                sandbox,
             })?;
             if json {
                 say!("{}", serde_json::to_string_pretty(&outcome)?);
                 return Ok(ExitCode::SUCCESS);
             }
-            if outcome.traps_dropped > 0 {
-                say!(
-                    "Recorded {} in {} ({} from examples, {} from inputs, {} traps, {} dropped)",
-                    counted(outcome.cases, "case"),
-                    outcome.dir.display(),
+            say!(
+                "{}",
+                recorded_summary(
+                    outcome.cases,
+                    &outcome.dir,
                     outcome.examples,
                     outcome.inputs,
                     outcome.traps,
-                    counted(outcome.traps_dropped, "trap")
-                );
-            } else {
-                say!(
-                    "Recorded {} in {} ({} from examples, {} from inputs, {} traps)",
-                    counted(outcome.cases, "case"),
-                    outcome.dir.display(),
-                    outcome.examples,
-                    outcome.inputs,
-                    outcome.traps
-                );
-            }
+                    (outcome.traps_dropped > 0).then_some(outcome.traps_dropped)
+                )
+            );
             for (kind, what) in [
                 (
                     app::NoiseKind::Lines,
@@ -2250,4 +2380,29 @@ fn run_app(command: AppCmd) -> Result<ExitCode> {
 /// a relative crate path points nowhere.
 fn absolute(arg: &str) -> Result<PathBuf, String> {
     std::path::absolute(arg).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::recorded_summary;
+    use std::path::Path;
+
+    #[test]
+    fn the_record_summary_counts_traps_like_every_other_count() {
+        // Issue #854: a recording with one trap said "1 traps" while the case count next to it was
+        // already singular.
+        let dir = Path::new("/tmp/app-cases");
+        assert_eq!(
+            recorded_summary(1, dir, 0, 0, 1, None),
+            "Recorded 1 case in /tmp/app-cases (0 from examples, 0 from inputs, 1 trap)"
+        );
+        assert_eq!(
+            recorded_summary(2, dir, 1, 1, 61, None),
+            "Recorded 2 cases in /tmp/app-cases (1 from examples, 1 from inputs, 61 traps)"
+        );
+        assert_eq!(
+            recorded_summary(1, dir, 0, 0, 0, Some(1)),
+            "Recorded 1 case in /tmp/app-cases (0 from examples, 0 from inputs, 0 traps, 1 trap dropped)"
+        );
+    }
 }

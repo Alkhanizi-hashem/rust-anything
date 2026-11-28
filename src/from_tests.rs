@@ -23,6 +23,10 @@ use crate::walk::Canonical;
 const PER_FUNCTION: usize = 1000;
 pub const TEST_INPUTS: &str = "test-inputs.jsonl";
 const BACKUP: &str = ".rust-anything-backup";
+/// Why `record --sandbox` refuses `--from-tests`.
+pub const NOT_SANDBOXED: &str = "`--sandbox` does not combine with `--from-tests`: the project's \
+     own test suite would run outside the sandbox (and TS/JS capture edits the unit's files for \
+     the run). Use one or the other";
 
 #[derive(Debug)]
 pub struct Capture {
@@ -37,6 +41,14 @@ pub struct Capture {
 
 pub fn capture(crate_dir: &Path, command: &[String]) -> Result<Capture> {
     let m = Manifest::load(crate_dir)?;
+    // The tests run the sources as they are, with no kill switch: any unit left on, this
+    // crate's too, would be captured in Rust.
+    crate::oracle::guard(
+        "record --from-tests",
+        &m.root,
+        None,
+        crate::oracle::Rule::Refuse,
+    )?;
     let Some((program, args)) = command.split_first() else {
         bail!("--from-tests needs the test command after `--`, e.g. `-- npx jest`");
     };

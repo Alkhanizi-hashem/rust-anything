@@ -46,6 +46,7 @@ fn unbuilt_ts_napi_crate_reports_run_build_first() {
         module: None,
         resolve_from: None,
         node_args: &[],
+        sandbox: false,
     })
     .unwrap();
 
@@ -78,6 +79,7 @@ fn unbuilt_ts_napi_crate_reports_run_build_first() {
         crate_dir: &dir,
         cases: 2,
         seed: Some(1),
+        seeds: None,
         time: None,
         keep: None,
         resolve_from: None,

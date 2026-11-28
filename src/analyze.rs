@@ -65,6 +65,8 @@ pub enum Bridge {
     DotnetFfi,
     /// PowerShell through P/Invoke over a C ABI, declared at run time with Reflection.Emit.
     PwshFfi,
+    /// Swift through a C module map over a C ABI.
+    SwiftFfi,
 }
 
 impl Bridge {
@@ -81,6 +83,7 @@ impl Bridge {
             Self::PhpFfi => "PHP FFI (C ABI)",
             Self::DotnetFfi => "P/Invoke (C ABI)",
             Self::PwshFfi => "PowerShell P/Invoke (C ABI)",
+            Self::SwiftFfi => "Swift module map (C ABI)",
         }
     }
 
@@ -96,6 +99,7 @@ impl Bridge {
             Lang::Php => Self::PhpFfi,
             Lang::Csharp => Self::DotnetFfi,
             Lang::Powershell => Self::PwshFfi,
+            Lang::Swift => Self::SwiftFfi,
         }
     }
 }
@@ -354,6 +358,7 @@ fn check_bridgeable(root: &Path, report: &mut Report, lang: Lang) {
         }
         let (mut exports, mut bridgeable) = (0, 0);
         let mut foreign = Vec::new();
+        let mut json_only: Vec<String> = Vec::new();
         for file in &unit.files {
             let Ok(text) = std::fs::read_to_string(root.join(file)) else {
                 continue;
@@ -371,7 +376,12 @@ fn check_bridgeable(root: &Path, report: &mut Report, lang: Lang) {
             }
             for f in crate::bridge::ts_functions(root, file, &text, &types) {
                 exports += 1;
-                bridgeable += usize::from(crate::bridge::js_only_reason(&f, &types).is_none());
+                let crosses = crate::bridge::js_only_reason(&f, &types).is_none();
+                bridgeable += usize::from(crosses);
+                let params = crate::bridge::json_only_params(&f, lang, &types);
+                if crosses && !params.is_empty() {
+                    json_only.push(format!("`{}` ({})", f.name, params.join(", ")));
+                }
             }
             for class in exported_classes(file, &text) {
                 exports += 1;
@@ -379,13 +389,23 @@ fn check_bridgeable(root: &Path, report: &mut Report, lang: Lang) {
                     usize::from(crate::bridge::class_reason(&class, &types, true).is_none());
             }
         }
-        bridgeable += foreign
+        let crossing: Vec<&crate::ts::exports::ExportedFn> = foreign
             .iter()
             .zip(crate::bridge::state_through_calls(&foreign))
             .filter(|(f, state)| state.is_none() && crate::bridge::js_only_reason(f, &[]).is_none())
-            .count();
+            .map(|(f, _)| f)
+            .collect();
+        bridgeable += crossing.len();
+        for f in crossing {
+            let params = crate::bridge::json_only_params(f, lang, &[]);
+            if !params.is_empty() {
+                json_only.push(format!("`{}` ({})", f.name, params.join(", ")));
+            }
+        }
         unit.exports = exports;
         unit.bridgeable = bridgeable;
+        unit.notes
+            .extend(crate::bridge::json_only_text(&json_only).map(|w| format!("Warning: {w}")));
         if exports > 0 && bridgeable == 0 {
             unit.status = Status::Caution;
             unit.notes.insert(

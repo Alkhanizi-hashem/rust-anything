@@ -171,7 +171,8 @@ pub fn handle(request: &Value) -> Option<Value> {
                 "extensions": { "io.modelcontextprotocol/skills": {} },
             },
             "serverInfo": { "name": "rust-anything", "version": env!("CARGO_PKG_VERSION") },
-            "instructions": "Incremental TS/JS to Rust migration. Loop per unit: analyze -> bridge -> \
+            "instructions": "Rewrite TypeScript/JavaScript, Python, C, Go, Ruby, Java, Kotlin, PHP, C#, \
+                PowerShell or Swift apps in Rust, one verified piece at a time. Loop per unit: analyze -> bridge -> \
                 record -> (port src/port.rs) -> build -> diff -> shadow -> gate. Never mark a port done \
                 before gate passes. Read rust/RULES.md (`rules`) before porting; when the user corrects \
                 behavior, add it with `rules`.",
@@ -457,6 +458,7 @@ const TOOL_META: &[ToolMeta] = &[
     ),
     meta("map", "Map the port", [true, false, true, false]),
     meta("rules", "Port rules", [false, false, true, false]),
+    meta("log", "Read the audit log", [true, false, true, false]),
     meta("package", "Lay out packages", [false, false, true, false]),
     meta(
         "app_record",
@@ -501,10 +503,10 @@ fn tool_schemas() -> Value {
     json!([
         {
             "name": "analyze",
-            "description": "Map a repository (TypeScript/JavaScript, Python, C, Go, Ruby, Java, Kotlin, PHP, C# or PowerShell): units, port order (waves), risks with file:line, bridge per unit, dependency-to-crate fit, and `start_here`: the best first ports.",
+            "description": "Map a repository (TypeScript/JavaScript, Python, C, Go, Ruby, Java, Kotlin, PHP, C#, PowerShell or Swift): units, port order (waves), risks with file:line, bridge per unit, dependency-to-crate fit, and `start_here`: the best first ports.",
             "inputSchema": { "type": "object", "properties": {
                 "root": { "type": "string", "description": "Repository root." },
-                "lang": { "type": "string", "enum": ["ts", "python", "c", "go", "ruby", "java", "kotlin", "php", "csharp", "powershell"], "description": "Source language; detected from the repository when omitted." },
+                "lang": { "type": "string", "enum": ["ts", "python", "c", "go", "ruby", "java", "kotlin", "php", "csharp", "powershell", "swift"], "description": "Source language; detected from the repository when omitted." },
                 "whole_app": { "type": "boolean", "description": "Plan a whole-app port: entry points and shape (cli, server, library), every dependency imported or declared with its crate and fit, pieces in port order (units that import each other together), and numbered decisions with a recommended answer for the grilling round." },
             }, "required": ["root"] },
         },
@@ -549,6 +551,7 @@ fn tool_schemas() -> Value {
                 "profile": { "type": "string", "enum": ["host", "android"], "description": "Record on this machine (default) or on a connected Android device (JVM crates)." },
                 "device": { "type": "string", "description": "Android device serial; picked automatically when only one is connected." },
                 "pin_clock": { "type": "boolean", "description": "TS/JS (napi) and Python: true pins the clock and random numbers while recording and diffing (`Date.now()`, `new Date()`, `Math.random`; `time.time`, `datetime.now`, `random`) to the values in pinned.json, and writes src/port/pinned.rs for the port to read them (`mod pinned;` in port.rs). Kept for later runs; false stops pinning." },
+                "sandbox": { "type": "boolean", "description": "Run the original with no network, its repository read-only and CPU and memory limits: bubblewrap on Linux, sandbox-exec on macOS. Fails when the tool is missing rather than recording unsandboxed. Not with test_command or profile android." },
             }, "required": ["crate"] },
         },
         {
@@ -608,6 +611,7 @@ fn tool_schemas() -> Value {
                 "only": { "type": "array", "items": { "type": "string" }, "description": "Switch on only these exported functions." },
                 "partial": { "type": "boolean", "description": "Switch on only the functions whose recorded cases all match; leave the rest in the original." },
                 "force": { "type": "boolean", "description": "Switch it on even when recorded cases differ." },
+                "check_app": { "type": "boolean", "description": "After switching on, replay the app's own cases (app_replay) and switch the unit off again if any differ; recorded unit cases hold JSON values, the app's callers may pass others. Without it the result's `app` says how to replay." },
             }, "required": ["crate"] },
         },
         {
@@ -638,12 +642,13 @@ fn tool_schemas() -> Value {
         },
         {
             "name": "fuzz",
-            "description": "Live differential test: generate fresh inputs from a new seed (the record generator, without the cases already recorded), run them through the original and the built port, and report mismatches the recording missed. Returns the seed to replay, counts and the first mismatches; `keep` appends mismatching (or all) fresh cases to cases.jsonl so the next diff and gate check them. Works wherever record and diff do on this machine (TS/JS, Python, C, Go, Ruby, Java, Kotlin, PHP, C#, PowerShell).",
+            "description": "Live differential test: generate fresh inputs from a new seed (the record generator, without the cases already recorded), run them through the original and the built port, and report mismatches the recording missed. Returns the seed to replay, counts and the first mismatches; `keep` appends mismatching (or all) fresh cases to cases.jsonl so the next diff and gate check them. Works wherever record and diff do on this machine (TS/JS, Python, C, Go, Ruby, Java, Kotlin, PHP, C#, PowerShell, Swift).",
             "inputSchema": { "type": "object", "properties": {
                 "crate": crate_dir,
                 "cases": { "type": "integer", "description": "Fresh cases per function (and scenarios per class) in each round (default 200)." },
                 "seed": { "type": "integer", "description": "Seed of the first round; random when omitted (returned as `seed`). Later rounds count up from it." },
-                "time": { "type": "number", "description": "Keep running new rounds until this many seconds have passed; one round when omitted." },
+                "seeds": { "type": "integer", "description": "Run this many rounds, each with the next seed; the seeds used are returned as `seeds`. Parameters typed unknown, any or object also get cases made by mutating the recorded ones (`mutated`)." },
+                "time": { "type": "number", "description": "Keep running new rounds (each with the next seed, on top of `seeds`) until this many seconds have passed; one round when both are omitted." },
                 "keep": { "type": "string", "enum": ["mismatches", "all"], "description": "Append the mismatching fresh cases, or all of them, to cases.jsonl." },
                 "resolve_from": { "type": "string", "description": "Resolve npm packages the original imports from this folder's node_modules." },
                 "node_args": { "type": "array", "items": { "type": "string" }, "description": "Extra arguments for node, e.g. [\"--import=tsx\"]." },
@@ -656,10 +661,17 @@ fn tool_schemas() -> Value {
         },
         {
             "name": "map",
-            "description": "Port map of a repository: each unit of the original with the crate that ports it, its functions in Rust and kept in the original, its cases and last diff, the whole app's glue (Rust only, or still handing cases to the original), the units not ported yet in the order analyze suggests, and every port whose original changed since it was recorded (`changed_upstream`: re-record it and diff). Read-only; the CLI's `map --write` saves it as rust/PORT_MAP.md.",
+            "description": "Port map of a repository: each unit of the original with the crate that ports it, its functions in Rust and kept in the original, its cases and last diff, the whole app's glue (Rust only, or still handing cases to the original), the units not ported yet in the order analyze suggests, every port whose original changed since it was recorded (`changed_upstream`: re-record it and diff), and each port's last switch from the audit log (`last_change`). Read-only; the CLI's `map --write` saves it as rust/PORT_MAP.md.",
             "inputSchema": { "type": "object", "properties": {
                 "repo": { "type": "string", "description": "Repository root." },
                 "crates": { "type": "array", "items": { "type": "string" }, "description": "Folders with crates kept outside the repository." }
+            }, "required": ["repo"] },
+        },
+        {
+            "name": "log",
+            "description": "The audit log of a repository (rust/audit.jsonl, append-only, committed with the port): every enable, disable, app_wire and app_lift, and each gate result, oldest first. Each entry has the UTC time, the command, the unit and crate, what changed (functions switched on or off, `forced: true` when switched on without matching cases, routes wired, units lifted), gate pass or fail with check and case counts, the rust-anything version and the repository's git commit. Read it to see what changed what runs in production, and when; it holds no user names or emails.",
+            "inputSchema": { "type": "object", "properties": {
+                "repo": { "type": "string", "description": "Repository root, or a crate folder made by `bridge`." }
             }, "required": ["repo"] },
         },
         {
@@ -687,7 +699,12 @@ fn tool_schemas() -> Value {
         {
             "name": "gate",
             "description": "Definition of done: fmt, clippy -D warnings, cargo test, unsafe with SAFETY comments only, no unimplemented functions, build, API present, recorded behavior matches, no recorded values hard-coded in the port, no tests or assertions removed since the last passing gate, and the recorded cases not edited.",
-            "inputSchema": { "type": "object", "properties": { "crate": crate_dir, "node_args": { "type": "array", "items": { "type": "string" }, "description": "Extra arguments for node, e.g. [\"--import=tsx\"]." } }, "required": ["crate"] },
+            "inputSchema": { "type": "object", "properties": {
+                "crate": crate_dir,
+                "min_port_coverage": { "type": "number", "description": "Fail when the recorded cases run less than this percent of the port's lines (needs cargo-llvm-cov; napi and PyO3 crates)." },
+                "port_coverage": { "type": "boolean", "description": "Measure how much of the port the recorded cases run (default true; it builds the port a second time, instrumented, when cargo-llvm-cov is installed). The check lists the lines no case ran." },
+                "node_args": { "type": "array", "items": { "type": "string" }, "description": "Extra arguments for node, e.g. [\"--import=tsx\"]." },
+            }, "required": ["crate"] },
         },
         {
             "name": "app_record",
@@ -696,7 +713,7 @@ fn tool_schemas() -> Value {
                 "repo": { "type": "string", "description": "Repository root." },
                 "run": { "type": "array", "items": { "type": "string" }, "description": "Command that runs the original, paths relative to repo: [\"python3\", \"cli.py\"]. Optional after the first record." },
                 "inputs": { "type": "string", "description": "JSONL of extra cases: {\"name\", \"args\": [...], \"stdin\", \"env\": {...}, \"files\": {path: text}}." },
-                "normalize": { "type": "array", "items": { "type": "string" }, "description": "Normalizers: timestamps, uuids, key-order, or name=regex." },
+                "normalize": { "type": "array", "items": { "type": "string" }, "description": "Normalizers: timestamps, uuids, key-order, stack-frames (removes Node, Java and Python stack-frame lines from both sides before comparing), or name=regex." },
                 "name": { "type": "string", "description": "Name the app is invoked by in its docs." },
                 "timeout": { "type": "integer", "description": "Seconds before a run is killed (default 30)." },
                 "traps": { "type": "boolean", "description": "Add semantic-trap cases (default true)." },
@@ -714,6 +731,7 @@ fn tool_schemas() -> Value {
                 "ready": { "type": "string", "description": "Servers: a request that says the app is ready once it answers 2xx, e.g. \"GET /health\", for a framework that opens its port before its routes work. Implies http; saved with the cases and used by replay and the front door." },
                 "float_tolerance": { "type": "number", "description": "Numeric output: numbers match when they differ by at most this times the larger magnitude (absolute below 1), e.g. 1e-9. Saved with the cases; 0 removes it." },
                 "float_file": { "type": "array", "items": { "type": "string" }, "description": "Written files of raw floats, compared value by value within float_tolerance: `PATH=f32le` or `PATH=f64le`. Saved with the cases." },
+                "sandbox": { "type": "boolean", "description": "Run the original with no network, the repository read-only and CPU and memory limits: bubblewrap on Linux, sandbox-exec on macOS. Fails when the tool is missing rather than recording unsandboxed. On macOS loopback stays open for http and effects; on Linux they do not combine with it." },
             }, "required": ["repo"] },
         },
         {
@@ -995,12 +1013,17 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 .transpose()?;
             let ignore_key_order = opt_bool(args, "ignore_key_order")?;
             let pin_clock = opt_bool(args, "pin_clock")?;
+            let sandbox = opt_bool(args, "sandbox")?.unwrap_or(false);
             let count = opt_usize(args, "count")?.unwrap_or(200);
             let mut inputs = opt_path("inputs")?;
             // Read before the test capture below, which runs the test command and writes files.
             let module = opt_path("module")?;
             let resolve_from = opt_path("resolve_from")?;
             let test_command = strings("test_command");
+            anyhow::ensure!(
+                !sandbox || test_command.is_empty(),
+                crate::from_tests::NOT_SANDBOXED
+            );
             let captured = if test_command.is_empty() {
                 None
             } else {
@@ -1037,6 +1060,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 module: module.as_deref(),
                 resolve_from: resolve_from.as_deref(),
                 node_args: &strings("node_args"),
+                sandbox,
             };
             let device = args["device"].as_str();
             let mut out = serde_json::to_value(match profile {
@@ -1170,6 +1194,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 crate_dir: &crate_dir,
                 cases: opt_usize(args, "cases")?.unwrap_or(200),
                 seed: opt_u64(args, "seed")?,
+                seeds: opt_u64(args, "seeds")?,
                 time,
                 keep,
                 resolve_from: resolve_from.as_deref(),
@@ -1186,6 +1211,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
             serde_json::to_value(crate::port_map::map(&path("repo")?, &crates)?)?
         }
         "rules" => serde_json::to_value(crate::rules::add(&path("root")?, &strings("add"))?)?,
+        "log" => serde_json::to_value(crate::audit::read(&path("repo")?)?)?,
         "package" => {
             let crate_dir = path("crate")?;
             serde_json::to_value(crate::package::package(&crate::package::Options {
@@ -1226,10 +1252,14 @@ fn call(name: &str, args: &Value) -> Result<Value> {
             let only = strings("only");
             let partial = opt_bool(args, "partial")?.unwrap_or(false);
             let force = opt_bool(args, "force")?.unwrap_or(false);
+            let check_app = opt_bool(args, "check_app")?.unwrap_or(false);
             anyhow::ensure!(
                 !(partial && (!only.is_empty() || force)),
                 "`partial` cannot be combined with `only` or `force`"
             );
+            if check_app {
+                crate::enable::require_app_cases(&crate_dir)?;
+            }
             let diff_opts = harness::DiffOptions {
                 crate_dir: &crate_dir,
                 module: None,
@@ -1237,7 +1267,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 node_args: &[],
                 float_tolerance: None,
             };
-            let on = if partial || (!only.is_empty() && !force) {
+            let mut on = if partial || (!only.is_empty() && !force) {
                 harness::build(&crate_dir)?;
                 let (d, counts) = harness::diff_full_with_counts(&diff_opts)?;
                 let manifest = bridge::Manifest::load(&crate_dir)?;
@@ -1259,11 +1289,23 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 }
                 crate::enable::enable(&crate_dir)?
             };
+            let selection = if partial {
+                Some("partial")
+            } else if only.is_empty() {
+                None
+            } else {
+                Some("only")
+            };
+            crate::audit::switched(&crate_dir, "enable", &on, selection, force);
+            crate::enable::finish(&crate_dir, &mut on, check_app)?;
             serde_json::to_value(on)?
         }
-        "disable" => serde_json::to_value(crate::enable::disable(&std::path::absolute(path(
-            "crate",
-        )?)?)?)?,
+        "disable" => {
+            let crate_dir = std::path::absolute(path("crate")?)?;
+            let off = crate::enable::disable(&crate_dir)?;
+            crate::audit::switched(&crate_dir, "disable", &off, None, false);
+            serde_json::to_value(off)?
+        }
         "report" => {
             let crate_dir = std::path::absolute(path("crate")?)?;
             let out = opt_path("out")?.map(std::path::absolute).transpose()?;
@@ -1275,10 +1317,24 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 resolve_from: opt_path("resolve_from")?.as_deref(),
             })?)?
         }
-        "gate" => serde_json::to_value(gate::gate(
-            Path::new(&path("crate")?),
-            &strings("node_args"),
-        )?)?,
+        "gate" => {
+            let min_port_coverage = opt_f64(args, "min_port_coverage")?;
+            if let Some(min) = min_port_coverage {
+                anyhow::ensure!(
+                    min.is_finite() && (0.0..=100.0).contains(&min),
+                    "`min_port_coverage` is a percent from 0 to 100, not {min}"
+                );
+            }
+            serde_json::to_value(gate::gate_with(
+                Path::new(&path("crate")?),
+                &strings("node_args"),
+                &gate::GateOptions {
+                    port_coverage: opt_bool(args, "port_coverage")?.unwrap_or(true),
+                    min_port_coverage,
+                    exe: None,
+                },
+            )?)?
+        }
         "app_record" => {
             let repo = path("repo")?;
             let timeout_secs = opt_timeout()?;
@@ -1327,6 +1383,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 ready_secs: opt_u64(args, "ready_timeout")?,
                 ready_request: ready.as_deref(),
                 effects,
+                sandbox: opt_bool(args, "sandbox")?.unwrap_or(false),
             })?)?
         }
         "app_replay" => {
@@ -1394,6 +1451,23 @@ fn call(name: &str, args: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn initialize_instructions_name_every_language_not_only_ts_js() {
+        let init =
+            handle(&json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }))
+                .unwrap();
+        let instructions = init["result"]["instructions"].as_str().unwrap();
+
+        assert!(
+            !instructions.contains("TS/JS"),
+            "initialize instructions still narrow the supported languages: {instructions}"
+        );
+        assert_eq!(
+            instructions,
+            "Rewrite TypeScript/JavaScript, Python, C, Go, Ruby, Java, Kotlin, PHP, C#, PowerShell or Swift apps in Rust, one verified piece at a time. Loop per unit: analyze -> bridge -> record -> (port src/port.rs) -> build -> diff -> shadow -> gate. Never mark a port done before gate passes. Read rust/RULES.md (`rules`) before porting; when the user corrects behavior, add it with `rules`."
+        );
+    }
 
     #[test]
     fn a_string_argument_is_none_when_it_is_absent_or_null() {
@@ -1757,6 +1831,7 @@ mod tests {
                 "fuzz",
                 "shadow",
                 "map",
+                "log",
                 "rules",
                 "package",
                 "gate",

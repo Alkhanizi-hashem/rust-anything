@@ -2,6 +2,112 @@
 
 ## Unreleased
 
+- `enable` says how to replay the app's own cases, and `enable --check-app` (MCP `check_app`)
+  does it. A unit whose recorded cases all pass can still crash the app: the cases hold JSON values
+  and the app's callers pass others (Terser's `member(name, array)` was recorded with strings and
+  called with AST nodes). The report now holds the exact `rust-anything app replay <repo>` command,
+  or says no app cases are recorded; with `--check-app` the app is replayed with the unit on, the
+  unit is switched off again when a case fails (the audit log gets the `disable`), and the command
+  fails. It refuses before switching anything on when there are no app cases.
+- Keeping the original clean. An `enable` left switched on makes the original partly Rust, and a
+  recording or comparison made against it measures the port against itself. `record` (and
+  `record --from-tests`, whatever unit is on) and `app record` refuse while a `>>> rust-anything`
+  block is in the original's sources, and `app replay`, `diff` and `gate` print a warning; each
+  names the files and the `rust-anything disable <crate>` (or `git checkout`) command that undoes
+  them. A unit's own block does not stop its own `record`, `diff` or `gate`, which set its kill
+  switch. `RUST_ANYTHING_ALLOW_SWITCHED=1` goes ahead on purpose, and `rust-anything doctor <repo>`
+  lists them as an `original sources` check.
+- `app record --normalize stack-frames` (and `app replay`): removes Node `    at fn (file:line:col)`,
+  Java `\tat ...` and `\t... N more`, and Python `  File "x.py", line N` frames (with their
+  source and caret lines) from both sides before they are compared, saved with the cases like the
+  other normalizers, so a port that prints the same message without the host's internal frames
+  passes. The message and exit code are still compared.
+- `fuzz --seeds N` runs N rounds with the next seeds and prints the seeds used (`Seeds 7 to 9
+  (replay with --seed 7 --seeds 3)`; `seeds` in the JSON); `--time` counts seeds up the same way.
+  For parameters typed `unknown`, `any` or `object` (and unannotated Python ones), which the
+  generator fills from nine fixed values and so ran out after one round, `fuzz` also derives cases
+  by mutating the recorded cases' arguments, keeping each value's kind: boundary numbers, empty and
+  doubled strings, empty and nested containers, an argument taken from another recorded case and
+  two arguments swapped (`mutated` in the JSON). `FuzzOptions` gained `seeds`.
+- `gate` reports how much of `src/port.rs` (and the crate's other sources) the recorded cases run,
+  when `cargo-llvm-cov` is installed: the percent and the line ranges no case ran, as a `port
+  coverage` check. `--min-port-coverage <pct>` (MCP `min_port_coverage`) fails below a share;
+  `--no-port-coverage` (MCP `port_coverage: false`) skips it; without the tool it says how to
+  install it. It builds the port a second time, instrumented, in `target/portcov`, replays the
+  cases through it and puts the normal library back; napi and PyO3 crates. The library's
+  `gate::gate` does not measure (`gate::gate_with` with `GateOptions` does).
+- `bridge`, `record` and `analyze` warn about exports whose recorded cases can hold only JSON
+  values while the app's callers may pass others: a parameter typed `unknown`, `any` or `object`,
+  or (TS/JS) by a class the unit does not declare. The warning names each function and parameter
+  and points at `enable --check-app` and `record --from-tests`. `record --json` has it as
+  `warnings`.
+
+- `record --sandbox` and `app record --sandbox` (MCP `record` and `app_record`: `sandbox`) run
+  the original with no network, its repository read-only and CPU and memory limits:
+  bubblewrap on Linux (`--unshare-net`, the file system read-only apart from the run's scratch
+  and work folders), sandbox-exec on macOS (writes refused in the repository, loopback kept for
+  `--http` and effect sinks, no memory limit). A missing tool fails with its install command
+  instead of recording unsandboxed, and `doctor` has a `sandbox` line.
+- An audit log of every change to what runs in production. `enable` (with `--only`, `--partial`
+  or `--force`), `disable`, `app wire`, `app lift` and `go` append a line to
+  `<repo>/rust/audit.jsonl`, and every `gate` appends its result: the time in UTC, the command,
+  the unit and crate, the functions switched, gate's pass or fail with check and case counts, the
+  rust-anything version and the repository's git commit, never a user name or email. A forced
+  `enable` is marked `"forced": true`. The file is only appended to. `rust-anything log <repo>`
+  (`--json`, and the MCP `log` tool) reads it, and `map` has a "Last change" column.
+
+- Swift units: `analyze` reads SwiftPM packages (targets, `.package(url:)` dependencies mapped to
+  crates, SwiftUI/UIKit files set aside as UI) and flags Swift's traps, grapheme-counted strings
+  and `Double` formatting; `bridge`, `record`, `build`, `diff` and `gate` cover a file's top-level
+  functions with `String`, integer, `Double`, `Bool`, optional, array and `[String: T]` types and
+  `throws`. The generated `swift/<Crate>.swift` keeps each function's labels and defaults and
+  calls Rust through a C module map; `record` compiles a driver with `swiftc` and keeps an `Int`
+  overflow as a trap, which a port matches by panicking (Swift crates build with
+  `overflow-checks`). `doctor` checks for `swiftc`. No `shadow`, `--batch`, `bench` or `profile`
+  for Swift yet (#200).
+- `record` refuses to leave a secret in `cases.jsonl`. A recorded function that returned the
+  value of an environment variable such as `API_TOKEN` or `DB_PASSWORD` wrote it into the file
+  the workflow says to commit. When the recording holds the value (8 characters or more) of a
+  variable whose name says secret (also when the driver escaped it, as Go does `<`), `record`
+  removes the file, or empties it where the folder does not allow that, and fails, naming the
+  variable and the functions, never the value (#869, #870 by @AyhamJo7).
+- `record`'s coverage line (and `gate`'s coverage check) says `ran 1 of the original's 1 line`
+  for a one-line unit, not "1 lines" (#855, #885 by @XiaoBinGan).
+- Two Python units now link into one front door. Every bridged Python crate defined
+  `PyInit__native`, so a release build with two of them failed with `duplicate symbol`. The
+  module is behind a `python-module` cargo feature (on by default; `refresh` adds it to older
+  crates), and `app wire` depends on the unit with `default-features = false` (#882, #883 by
+  @AyhamJo7).
+- `bridge` writes the repository root of a crate inside its repository as a relative path
+  (`"root": "../.."`), where it wrote the absolute one. The manifest is committed with the
+  crate, and the absolute path held the machine's user and folder layout and pointed nowhere
+  in a clone (#871, #872 by @AyhamJo7).
+- The MCP server's `initialize` instructions open with the CLI's own summary, naming all ten
+  languages, instead of "Incremental TS/JS to Rust migration" (#844, #866 by @jay23606).
+- `record --pin-clock` on a unit it does not cover names the language and the bridge in words
+  (`this crate is TypeScript/JavaScript with the wasm-bindgen bridge`), not by their Rust names
+  (`Ts with the Wasm bridge`) (#850, #865 by @jay23606).
+- `doctor` checks for the Android SDK's `d8` and `android.jar` (an optional "Android build-tools"
+  line, also in `doctor --json`), which `record --profile android` needs on a device. A machine
+  without them passed `doctor` and failed at record time (#843, #863 by @jay23606).
+- `record --inputs` refuses a line with `"kwargs"` on a unit whose language has no keyword
+  arguments, naming the file and line and saying to pass them in `"args"`. On a TS/JS unit the
+  keyword arguments were dropped without a word and the case was recorded at the defaults
+  (#842, #868 by @jay23606).
+- `diff` and `app replay` keep the digits of a quoted key when they group mismatches by path:
+  `$["a[3]"]` was read as `$["a[]"]`, so a difference under the key `a[3]` was counted together
+  with one under `a[4]`. Unit tests now cover `first_difference`, `key_path`, `without_indices`,
+  and Python's `requirement_name` and `normalized_name` (#858, #859, #867 by @abiramcodes).
+- `map` with one changed unit says `**1 changed upstream** since it was recorded: re-record it`,
+  not "since they were recorded: re-record them" (#853, #864 by @jay23606).
+- `analyze --whole-app` reads a Gemfile's `group(:test) do` (the parenthesized form) as a group,
+  so the gems inside it are development dependencies, as with `group :test do`. They were listed
+  as runtime dependencies (#835, #862 by @tony88pisa).
+- `bench` on a unit with one function says `0 of 1 function at least 1.1x faster` and "this
+  function together with its callers", not "functions" and "these functions" (#856, #861 by
+  @jay23606).
+- `app record` counts a single trap in the singular: a recording with one trap said
+  `(…, 1 traps)` (#854, #860 by @XiaoBinGan).
 - Java and Kotlin: `bridge` follows calls inside the unit. A function that calls one kept in the
   original for taking or returning an object of a class (a singleton's `instance()`, say), directly
   or through others, stays too, with a reason that names the chain

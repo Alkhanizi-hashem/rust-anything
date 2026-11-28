@@ -95,6 +95,15 @@ list each export's calls, and `bridge::state_through_calls` keeps a caller of a 
 over a class object, in `bridge`, `analyze` and `profile` alike. A plugin with such a reason fills
 `ExportedFn::calls` and builds the reason with `lang::uses_class`.
 
+**A coverage build left its library where every loader reads it.** `gate`'s port coverage builds
+the port instrumented, and `build` installs that library next to the normal one (`<lib>.node`,
+`_native.abi3.so`): the next `diff` would have run the instrumented port, writing profile data
+wherever the host's cwd was. `portcov::measure` builds in its own target folder and always runs
+the normal `harness::build` afterwards, also when the measurement failed; `tests/port_coverage.rs`
+compares the installed library's bytes before and after. `cargo llvm-cov report` reads
+`<CARGO_TARGET_DIR>/llvm-cov-target` and needs `--release` for a release build, so the build runs
+in that folder.
+
 **A bridge found no functions in a module that exports a list.** `export { a, b as c }` was not
 read. `ts/exports.rs` reads export lists; check `bridge` on a unit written that way.
 
@@ -121,6 +130,19 @@ for every list type, and an `Iterable` has none. The wrapper copies it with
 **Capture code tripped the project's coverage threshold.** Code `record --from-tests` appends to
 the original counted against Jest's limit. Wrap anything added to user files in
 `/* c8 ignore start */` and `/* istanbul ignore next */`.
+
+**A recording held a secret from the environment.** A recorded function that returns an
+environment variable (`os.environ.get("API_TOKEN")`) put its value into `cases.jsonl`, the file
+the workflow says to commit. `record` now fails and removes the file when it holds the value of
+a variable whose name says secret (token, password, secret, credential, API key, private key,
+8 characters or more); record with `env -u NAME`, or change the inputs.
+
+**Two Python units would not link into one front door.** Each bridged crate defines
+`PyInit__native`, and `rust/app` links units as rlibs, so the second unit made the release link
+fail with `duplicate symbol`. The module sits behind the `python-module` feature and the front
+door turns it off; after changing what a PyO3 crate defines at link time, wire two units into
+one front door and build release (a glue that never calls its crate links, as the linker drops
+it).
 
 **A test command's output corrupted the MCP stream.** The child wrote to the server's stdout.
 Send every child's stdout to stderr or a pipe, never to the MCP server's stdout.
@@ -174,6 +196,19 @@ result JSON cannot hold (a PHP string that is not UTF-8). The only `html_entity_
 `&#39;` also decoded `&nbsp;` to a lone Latin-1 byte, so a port that wrongly decoded `&#39;` passed.
 After writing inputs for a behavior, check that `cases.jsonl` holds them, and break the port once
 to see `diff` fail.
+
+**`fuzz` on an `any` parameter ran one round and stopped.** The generator draws a JSON-typed
+parameter from nine fixed values, so the second round's cases were all seen and the loop
+`break`ed on "nothing fresh", so a bug that needs a list of three items was out of reach. `fuzz` now also
+mutates the recorded cases' arguments (`mutate.rs`), counts seeds up (`--seeds`, `--time`) and
+prints the ones it used; an exhausted domain ends a `--time` run after 50 idle seeds, not on the
+first. A new generator needs a test whose planted mismatch only its inputs reach.
+
+**An oracle check blocked the unit's own recording.** Looking for `>>> rust-anything` blocks in
+the original refused `record` of a unit that was switched on, though that run sets the unit's kill
+switch and reads the original. `oracle::guard` takes the crate whose block the command already
+neutralizes and skips it; `record --from-tests` runs the sources as they are, with no switch, so it
+skips nothing. Another unit's block always counts.
 
 ## Numbers and claims
 

@@ -6,7 +6,7 @@ Generated from the MCP server's tool list by `tests/tools.rs`; do not edit by ha
 
 Tool `analyze` · CLI `rust-anything analyze`
 
-Map a repository (TypeScript/JavaScript, Python, C, Go, Ruby, Java, Kotlin, PHP, C# or PowerShell): units, port order (waves), risks with file:line, bridge per unit, dependency-to-crate fit, and `start_here`: the best first ports.
+Map a repository (TypeScript/JavaScript, Python, C, Go, Ruby, Java, Kotlin, PHP, C#, PowerShell or Swift): units, port order (waves), risks with file:line, bridge per unit, dependency-to-crate fit, and `start_here`: the best first ports.
 
 Read-only.
 
@@ -69,6 +69,7 @@ Runs the original's code or commands.
 | `profile` | string |  | Record on this machine (default) or on a connected Android device (JVM crates). |
 | `device` | string |  | Android device serial; picked automatically when only one is connected. |
 | `pin_clock` | boolean |  | TS/JS (napi) and Python: true pins the clock and random numbers while recording and diffing (`Date.now()`, `new Date()`, `Math.random`; `time.time`, `datetime.now`, `random`) to the values in pinned.json, and writes src/port/pinned.rs for the port to read them (`mod pinned;` in port.rs). Kept for later runs; false stops pinning. |
+| `sandbox` | boolean |  | Run the original with no network, its repository read-only and CPU and memory limits: bubblewrap on Linux, sandbox-exec on macOS. Fails when the tool is missing rather than recording unsandboxed. Not with test_command or profile android. |
 
 ## Build crate
 
@@ -151,6 +152,7 @@ Switch a ported TS/JS, Python or PowerShell unit on: one marked block in each or
 | `only` | string[] |  | Switch on only these exported functions. |
 | `partial` | boolean |  | Switch on only the functions whose recorded cases all match; leave the rest in the original. |
 | `force` | boolean |  | Switch it on even when recorded cases differ. |
+| `check_app` | boolean |  | After switching on, replay the app's own cases (app_replay) and switch the unit off again if any differ; recorded unit cases hold JSON values, the app's callers may pass others. Without it the result's `app` says how to replay. |
 
 ## Switch a unit off
 
@@ -197,7 +199,7 @@ Runs the original's code or commands.
 
 Tool `fuzz` · CLI `rust-anything fuzz`
 
-Live differential test: generate fresh inputs from a new seed (the record generator, without the cases already recorded), run them through the original and the built port, and report mismatches the recording missed. Returns the seed to replay, counts and the first mismatches; `keep` appends mismatching (or all) fresh cases to cases.jsonl so the next diff and gate check them. Works wherever record and diff do on this machine (TS/JS, Python, C, Go, Ruby, Java, Kotlin, PHP, C#, PowerShell).
+Live differential test: generate fresh inputs from a new seed (the record generator, without the cases already recorded), run them through the original and the built port, and report mismatches the recording missed. Returns the seed to replay, counts and the first mismatches; `keep` appends mismatching (or all) fresh cases to cases.jsonl so the next diff and gate check them. Works wherever record and diff do on this machine (TS/JS, Python, C, Go, Ruby, Java, Kotlin, PHP, C#, PowerShell, Swift).
 
 Runs the original's code or commands.
 
@@ -206,7 +208,8 @@ Runs the original's code or commands.
 | `crate` | string | yes | Folder of the generated crate (holds rust-anything.json). |
 | `cases` | integer |  | Fresh cases per function (and scenarios per class) in each round (default 200). |
 | `seed` | integer |  | Seed of the first round; random when omitted (returned as `seed`). Later rounds count up from it. |
-| `time` | number |  | Keep running new rounds until this many seconds have passed; one round when omitted. |
+| `seeds` | integer |  | Run this many rounds, each with the next seed; the seeds used are returned as `seeds`. Parameters typed unknown, any or object also get cases made by mutating the recorded ones (`mutated`). |
+| `time` | number |  | Keep running new rounds (each with the next seed, on top of `seeds`) until this many seconds have passed; one round when both are omitted. |
 | `keep` | string |  | Append the mismatching fresh cases, or all of them, to cases.jsonl. |
 | `resolve_from` | string |  | Resolve npm packages the original imports from this folder's node_modules. |
 | `node_args` | string[] |  | Extra arguments for node, e.g. ["--import=tsx"]. |
@@ -228,7 +231,7 @@ Runs the original's code or commands.
 
 Tool `map` · CLI `rust-anything map`
 
-Port map of a repository: each unit of the original with the crate that ports it, its functions in Rust and kept in the original, its cases and last diff, the whole app's glue (Rust only, or still handing cases to the original), the units not ported yet in the order analyze suggests, and every port whose original changed since it was recorded (`changed_upstream`: re-record it and diff). Read-only; the CLI's `map --write` saves it as rust/PORT_MAP.md.
+Port map of a repository: each unit of the original with the crate that ports it, its functions in Rust and kept in the original, its cases and last diff, the whole app's glue (Rust only, or still handing cases to the original), the units not ported yet in the order analyze suggests, every port whose original changed since it was recorded (`changed_upstream`: re-record it and diff), and each port's last switch from the audit log (`last_change`). Read-only; the CLI's `map --write` saves it as rust/PORT_MAP.md.
 
 Read-only.
 
@@ -236,6 +239,18 @@ Read-only.
 | --- | --- | --- | --- |
 | `repo` | string | yes | Repository root. |
 | `crates` | string[] |  | Folders with crates kept outside the repository. |
+
+## Read the audit log
+
+Tool `log` · CLI `rust-anything log`
+
+The audit log of a repository (rust/audit.jsonl, append-only, committed with the port): every enable, disable, app_wire and app_lift, and each gate result, oldest first. Each entry has the UTC time, the command, the unit and crate, what changed (functions switched on or off, `forced: true` when switched on without matching cases, routes wired, units lifted), gate pass or fail with check and case counts, the rust-anything version and the repository's git commit. Read it to see what changed what runs in production, and when; it holds no user names or emails.
+
+Read-only.
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `repo` | string | yes | Repository root, or a crate folder made by `bridge`. |
 
 ## Port rules
 
@@ -276,6 +291,8 @@ Runs the original's code or commands.
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
 | `crate` | string | yes | Folder of the generated crate (holds rust-anything.json). |
+| `min_port_coverage` | number |  | Fail when the recorded cases run less than this percent of the port's lines (needs cargo-llvm-cov; napi and PyO3 crates). |
+| `port_coverage` | boolean |  | Measure how much of the port the recorded cases run (default true; it builds the port a second time, instrumented, when cargo-llvm-cov is installed). The check lists the lines no case ran. |
 | `node_args` | string[] |  | Extra arguments for node, e.g. ["--import=tsx"]. |
 
 ## Record whole app
@@ -291,7 +308,7 @@ Runs the original's code or commands.
 | `repo` | string | yes | Repository root. |
 | `run` | string[] |  | Command that runs the original, paths relative to repo: ["python3", "cli.py"]. Optional after the first record. |
 | `inputs` | string |  | JSONL of extra cases: {"name", "args": [...], "stdin", "env": {...}, "files": {path: text}}. |
-| `normalize` | string[] |  | Normalizers: timestamps, uuids, key-order, or name=regex. |
+| `normalize` | string[] |  | Normalizers: timestamps, uuids, key-order, stack-frames (removes Node, Java and Python stack-frame lines from both sides before comparing), or name=regex. |
 | `name` | string |  | Name the app is invoked by in its docs. |
 | `timeout` | integer |  | Seconds before a run is killed (default 30). |
 | `traps` | boolean |  | Add semantic-trap cases (default true). |
@@ -309,6 +326,7 @@ Runs the original's code or commands.
 | `ready` | string |  | Servers: a request that says the app is ready once it answers 2xx, e.g. "GET /health", for a framework that opens its port before its routes work. Implies http; saved with the cases and used by replay and the front door. |
 | `float_tolerance` | number |  | Numeric output: numbers match when they differ by at most this times the larger magnitude (absolute below 1), e.g. 1e-9. Saved with the cases; 0 removes it. |
 | `float_file` | string[] |  | Written files of raw floats, compared value by value within float_tolerance: `PATH=f32le` or `PATH=f64le`. Saved with the cases. |
+| `sandbox` | boolean |  | Run the original with no network, the repository read-only and CPU and memory limits: bubblewrap on Linux, sandbox-exec on macOS. Fails when the tool is missing rather than recording unsandboxed. On macOS loopback stays open for http and effects; on Linux they do not combine with it. |
 
 ## Replay app cases
 
