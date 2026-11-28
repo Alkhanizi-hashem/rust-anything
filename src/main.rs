@@ -569,7 +569,7 @@ enum AppCmd {
         /// Extra cases: JSONL of `{"name", "args": [...], "stdin", "env": {...}, "files": {path: text}}`.
         #[arg(long)]
         inputs: Option<PathBuf>,
-        /// Normalizer: `timestamps`, `uuids`, `key-order`, or `name=regex` for your own. Repeatable;
+        /// Normalizer: `timestamps`, `uuids`, `key-order`, `stack-frames` (removes Node, Java and Python stack-frame lines from both sides, so a port that prints the message without the host's frames passes), or `name=regex` for your own. Repeatable;
         /// saved with the cases.
         #[arg(long)]
         normalize: Vec<String>,

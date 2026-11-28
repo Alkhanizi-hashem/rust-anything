@@ -93,8 +93,12 @@ rust-anything app replay . --build "target/release/mytool"
   (`{"name", "args", "stdin", "env", "files"}`), and semantic traps derived from those cases
   (non-ASCII and emoji strings, negative division and modulo, overflow, large and tiny floats,
   map order, missing files). Each case runs twice; what differs between the two runs becomes a
-  `[..]` wildcard. `--normalize timestamps|uuids|key-order` or `--normalize name=regex` adds
-  normalizers, saved with the cases. A normalizer applies to the names of written files
+  `[..]` wildcard. `--normalize timestamps|uuids|key-order|stack-frames` or `--normalize
+  name=regex` adds normalizers, saved with the cases. `stack-frames` removes the lines a runtime
+  prints for the stack of an error (Node's `    at fn (file:line:col)`, Java's `\tat pkg.Class.method(File.java:12)`
+  and `\t... 5 more`, Python's `  File "x.py", line 3, in f` with the source and caret lines under
+  it) from both sides before they are compared, so a port that prints the same message and exit
+  code without the host's own frames passes; the message is still compared. A normalizer applies to the names of written files
   too: a file the app names by a time or an id (`run-20261128T101500Z.log`) is the same
   file in every run when a normalizer matches that part of its name. The `cargo test` that
   `app lift` writes compares written files by their exact names (trycmd), so it skips such
@@ -277,6 +281,25 @@ rust-anything app lift .
   shadows from the units and leaves `rust/app` as one pure Rust library. It does not touch any
   `port.rs`, so the cases that matched through the bindings still describe it; the checklist
   warns about files of the original that still import the shadows.
+
+### Checking a unit against the app, and keeping the original clean
+
+A unit whose recorded cases all pass can still crash the app: the cases hold JSON values and the
+app's callers pass others (Terser's `member(name, array)` was recorded with strings and called with
+AST nodes). Three things guard against it:
+
+- `rust-anything enable <crate>` prints the exact `rust-anything app replay <repo>` command (or says
+  that `rust/app-cases` is empty), and `enable <crate> --check-app` runs it with the unit on and
+  switches the unit off again when a case fails. `bridge`, `record` and `analyze` warn about the
+  exports with a parameter typed `unknown`, `any` or `object`, or by a class of another file.
+- A unit left switched on makes the original partly Rust. `record`, `record --from-tests` and
+  `app record` refuse while a `>>> rust-anything` block is in the original's sources (a unit's own
+  block does not count for its own `record`: its kill switch is set), and `app replay`, `diff` and
+  `gate` print a warning. `rust-anything doctor <repo>` names the files and the `disable` command
+  for each. `RUST_ANYTHING_ALLOW_SWITCHED=1` goes ahead on purpose (`enable --check-app` replays
+  the app with a unit on by design, and does not warn).
+- `gate` reports the line ranges of `src/port.rs` the recorded cases never run (needs
+  `cargo-llvm-cov`; napi and PyO3 crates), and `--min-port-coverage <pct>` fails below a share.
 
 ### Saved settings (`rust/app-cases/rust-anything.json`)
 

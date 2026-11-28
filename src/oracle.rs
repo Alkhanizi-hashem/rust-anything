@@ -67,10 +67,10 @@ pub fn find(root: &Path) -> Vec<Block> {
             continue;
         };
         for line in text.lines().filter(|l| l.contains(START)) {
-            if let Some(block) = parse(path, line) {
-                if !blocks.contains(&block) {
-                    blocks.push(block);
-                }
+            if let Some(block) = parse(path, line)
+                && !blocks.contains(&block)
+            {
+                blocks.push(block);
             }
         }
     }

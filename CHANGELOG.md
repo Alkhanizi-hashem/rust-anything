@@ -2,6 +2,46 @@
 
 ## Unreleased
 
+- `enable` says how to replay the app's own cases, and `enable --check-app` (MCP `check_app`)
+  does it. A unit whose recorded cases all pass can still crash the app: the cases hold JSON values
+  and the app's callers pass others (Terser's `member(name, array)` was recorded with strings and
+  called with AST nodes). The report now holds the exact `rust-anything app replay <repo>` command,
+  or says no app cases are recorded; with `--check-app` the app is replayed with the unit on, the
+  unit is switched off again when a case fails (the audit log gets the `disable`), and the command
+  fails. It refuses before switching anything on when there are no app cases.
+- Keeping the original clean. An `enable` left switched on makes the original partly Rust, and a
+  recording or comparison made against it measures the port against itself. `record` (and
+  `record --from-tests`, whatever unit is on) and `app record` refuse while a `>>> rust-anything`
+  block is in the original's sources, and `app replay`, `diff` and `gate` print a warning; each
+  names the files and the `rust-anything disable <crate>` (or `git checkout`) command that undoes
+  them. A unit's own block does not stop its own `record`, `diff` or `gate`, which set its kill
+  switch. `RUST_ANYTHING_ALLOW_SWITCHED=1` goes ahead on purpose, and `rust-anything doctor <repo>`
+  lists them as an `original sources` check.
+- `app record --normalize stack-frames` (and `app replay`): removes Node `    at fn (file:line:col)`,
+  Java `\tat ...` and `\t... N more`, and Python `  File "x.py", line N` frames (with their
+  source and caret lines) from both sides before they are compared, saved with the cases like the
+  other normalizers, so a port that prints the same message without the host's internal frames
+  passes. The message and exit code are still compared.
+- `fuzz --seeds N` runs N rounds with the next seeds and prints the seeds used (`Seeds 7 to 9
+  (replay with --seed 7 --seeds 3)`; `seeds` in the JSON); `--time` counts seeds up the same way.
+  For parameters typed `unknown`, `any` or `object` (and unannotated Python ones), which the
+  generator fills from nine fixed values and so ran out after one round, `fuzz` also derives cases
+  by mutating the recorded cases' arguments, keeping each value's kind: boundary numbers, empty and
+  doubled strings, empty and nested containers, an argument taken from another recorded case and
+  two arguments swapped (`mutated` in the JSON). `FuzzOptions` gained `seeds`.
+- `gate` reports how much of `src/port.rs` (and the crate's other sources) the recorded cases run,
+  when `cargo-llvm-cov` is installed: the percent and the line ranges no case ran, as a `port
+  coverage` check. `--min-port-coverage <pct>` (MCP `min_port_coverage`) fails below a share;
+  `--no-port-coverage` (MCP `port_coverage: false`) skips it; without the tool it says how to
+  install it. It builds the port a second time, instrumented, in `target/portcov`, replays the
+  cases through it and puts the normal library back; napi and PyO3 crates. The library's
+  `gate::gate` does not measure (`gate::gate_with` with `GateOptions` does).
+- `bridge`, `record` and `analyze` warn about exports whose recorded cases can hold only JSON
+  values while the app's callers may pass others: a parameter typed `unknown`, `any` or `object`,
+  or (TS/JS) by a class the unit does not declare. The warning names each function and parameter
+  and points at `enable --check-app` and `record --from-tests`. `record --json` has it as
+  `warnings`.
+
 - `record --sandbox` and `app record --sandbox` (MCP `record` and `app_record`: `sandbox`) run
   the original with no network, its repository read-only and CPU and memory limits:
   bubblewrap on Linux (`--unshare-net`, the file system read-only apart from the run's scratch

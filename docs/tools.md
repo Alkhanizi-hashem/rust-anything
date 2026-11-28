@@ -152,6 +152,7 @@ Switch a ported TS/JS, Python or PowerShell unit on: one marked block in each or
 | `only` | string[] |  | Switch on only these exported functions. |
 | `partial` | boolean |  | Switch on only the functions whose recorded cases all match; leave the rest in the original. |
 | `force` | boolean |  | Switch it on even when recorded cases differ. |
+| `check_app` | boolean |  | After switching on, replay the app's own cases (app_replay) and switch the unit off again if any differ; recorded unit cases hold JSON values, the app's callers may pass others. Without it the result's `app` says how to replay. |
 
 ## Switch a unit off
 
@@ -207,7 +208,8 @@ Runs the original's code or commands.
 | `crate` | string | yes | Folder of the generated crate (holds rust-anything.json). |
 | `cases` | integer |  | Fresh cases per function (and scenarios per class) in each round (default 200). |
 | `seed` | integer |  | Seed of the first round; random when omitted (returned as `seed`). Later rounds count up from it. |
-| `time` | number |  | Keep running new rounds until this many seconds have passed; one round when omitted. |
+| `seeds` | integer |  | Run this many rounds, each with the next seed; the seeds used are returned as `seeds`. Parameters typed unknown, any or object also get cases made by mutating the recorded ones (`mutated`). |
+| `time` | number |  | Keep running new rounds (each with the next seed, on top of `seeds`) until this many seconds have passed; one round when both are omitted. |
 | `keep` | string |  | Append the mismatching fresh cases, or all of them, to cases.jsonl. |
 | `resolve_from` | string |  | Resolve npm packages the original imports from this folder's node_modules. |
 | `node_args` | string[] |  | Extra arguments for node, e.g. ["--import=tsx"]. |
@@ -289,6 +291,8 @@ Runs the original's code or commands.
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
 | `crate` | string | yes | Folder of the generated crate (holds rust-anything.json). |
+| `min_port_coverage` | number |  | Fail when the recorded cases run less than this percent of the port's lines (needs cargo-llvm-cov; napi and PyO3 crates). |
+| `port_coverage` | boolean |  | Measure how much of the port the recorded cases run (default true; it builds the port a second time, instrumented, when cargo-llvm-cov is installed). The check lists the lines no case ran. |
 | `node_args` | string[] |  | Extra arguments for node, e.g. ["--import=tsx"]. |
 
 ## Record whole app
@@ -304,7 +308,7 @@ Runs the original's code or commands.
 | `repo` | string | yes | Repository root. |
 | `run` | string[] |  | Command that runs the original, paths relative to repo: ["python3", "cli.py"]. Optional after the first record. |
 | `inputs` | string |  | JSONL of extra cases: {"name", "args": [...], "stdin", "env": {...}, "files": {path: text}}. |
-| `normalize` | string[] |  | Normalizers: timestamps, uuids, key-order, or name=regex. |
+| `normalize` | string[] |  | Normalizers: timestamps, uuids, key-order, stack-frames (removes Node, Java and Python stack-frame lines from both sides before comparing), or name=regex. |
 | `name` | string |  | Name the app is invoked by in its docs. |
 | `timeout` | integer |  | Seconds before a run is killed (default 30). |
 | `traps` | boolean |  | Add semantic-trap cases (default true). |
