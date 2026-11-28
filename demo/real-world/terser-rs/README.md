@@ -18,6 +18,21 @@ Replay of the 633 recorded cases (`rust-anything app replay . --build core/targe
 389 match exactly, and the other 244 differ only in the `    at ...` stack-frame lines Node prints for
 an uncaught error (they name Node internals and the bundle's path, and cannot be reproduced).
 
+Re-run on 2026-11-28 from this repository, against an unmodified Terser, with fresh fuzz seeds: the
+17 compress option sets over the corpus, 2,607 of 2,607 fixtures (2,606 plus the regression found by
+the fresh run), 39,000 + 19,500 + 15,864 + 60,000 + 18,000 new differential cases (`ufuzz` programs,
+random options, builtin calls, wrapped fixtures: all identical, except 88 where only Terser throws on a
+BigInt), the parser corpus, 74,291 case pairs and 6,000 + 2,000 fuzzed inputs, 212,466 printer pairs,
+6,048 CLI runs, the 633 recorded cases (389 exact, 244 differing in stack-frame lines only), 622 argument
+vectors (598 identical, 17 stop at unported stages, 7 are `--timings`), and every code point of
+`unicode.js` (0 of 1,114,112 differ).
+
+Line coverage of `core/src` while running all of the above (`cargo llvm-cov`): **91.7%** of 37,441 lines,
+91.5% of regions. Least covered: `js_regex.rs` 64%, `equivalent_to.rs` 67%, `jsregex.rs` 68%,
+`js_builtins.rs` 70%, `js_math.rs` 74%, `minify.rs` 76%, `jsvalue.rs` 80%. They hold the regular-expression
+engines (only reached by `unsafe` regexp folding and `comments` regexes), the native methods and `Math`
+functions that `unsafe` evaluation can fold, and error paths of the option layer. 100% is not claimed.
+
 Speed and memory, `terser -c -m` on one file from stdin, best of 5, this machine (4 cores, Node 22.23.5):
 
 | Input | Node | Rust | Peak RSS Node / Rust | Output |

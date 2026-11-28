@@ -48,6 +48,21 @@ compressor bugs. Give both sides the same text, and keep the AST-route output se
 `SymbolDef.scope`) is `Rc` cycles, as in the JavaScript; a batch run reached 3 GB. Restart a batch
 harness every few hundred inputs; the CLI exits after one.
 
+**The reference checkout still had a switched-on unit.** After a one-off `enable` on Terser's
+`lib/utils/index.js`, the clone every comparison used as the original ran six of its helpers through
+Rust. Undo an experiment (`rust-anything disable`, or `git checkout` the file) as soon as it is over,
+and check `git status` of the original before using it as the oracle.
+
+**A fuzz run with fixed seeds said "0 mismatches" about a bug it could not reach.** `indexOf` and
+`includes` on an empty array returned after converting `fromIndex`, where the spec returns before it
+(`lastIndexOf` had the early return): `[].indexOf("-0", 1n, Infinity)` folded in Terser and not in the
+port. Port a builtin in the order of the spec's steps, early returns included, and re-run every fuzz with
+new seeds before quoting its result.
+
+**Numbers were repeated from a report before they were re-run.** Quote a figure only after running its
+script from the repository (`scripts/check-*`), and name what the original does that the port does not
+(here: Terser throws on a BigInt in `+1n`, the port leaves it alone).
+
 **Deep JSON stopped recording at 128 levels.** serde_json's recursion limit rejected Prettier's
 doc trees. Case and input lines are read with `unbounded_depth` and the limit disabled, in the
 harness and in generated `from_json`; a test reads a 200-deep line.
