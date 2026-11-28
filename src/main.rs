@@ -268,7 +268,13 @@ enum Cmd {
         /// Seed of the first round; random (and printed) when omitted. Later rounds count up.
         #[arg(long)]
         seed: Option<u64>,
-        /// Keep running new rounds until this many seconds have passed (one round otherwise).
+        /// Run this many rounds, each with the next seed (one round otherwise); the seeds used
+        /// are printed. Parameters typed unknown, any or object also get cases made by mutating
+        /// the recorded ones (numbers, strings, nesting, empty values, swapped arguments).
+        #[arg(long, value_name = "N")]
+        seeds: Option<u64>,
+        /// Keep running new rounds, each with the next seed, until this many seconds have passed
+        /// (on top of `--seeds`; one round when neither is given).
         #[arg(long, value_name = "SECS", allow_negative_numbers = true)]
         time: Option<f64>,
         /// Append the mismatching cases (`--keep`) or every fresh case (`--keep=all`) to
@@ -1314,12 +1320,14 @@ fn run() -> Result<ExitCode> {
             crate_dir,
             cases,
             seed,
+            seeds,
             time,
             keep,
             resolve_from,
             json,
             node_args,
         } => {
+            anyhow::ensure!(seeds != Some(0), "`--seeds` must be at least 1");
             // `--time 0` means "one round", so zero is a valid value here: the helper rejects it,
             // and a value `Duration` cannot hold is an error rather than a panic.
             let time = time
@@ -1338,6 +1346,7 @@ fn run() -> Result<ExitCode> {
                 crate_dir: &crate_dir,
                 cases,
                 seed,
+                seeds,
                 time,
                 keep,
                 resolve_from: resolve_from.as_deref(),
@@ -1346,13 +1355,18 @@ fn run() -> Result<ExitCode> {
             if json {
                 say!("{}", serde_json::to_string_pretty(&f)?);
             } else {
-                say!("Seed {} (replay with --seed {})", f.seed, f.seed);
+                say!("{}", rust_anything::fuzz::seeds_line(&f));
                 say!(
-                    "{}/{} fresh cases match ({} round{})",
+                    "{}/{} fresh cases match ({} round{}{})",
                     f.passed,
                     f.cases,
                     f.rounds,
-                    if f.rounds == 1 { "" } else { "s" }
+                    if f.rounds == 1 { "" } else { "s" },
+                    if f.mutated > 0 {
+                        format!(", {} made by mutating recorded arguments", f.mutated)
+                    } else {
+                        String::new()
+                    }
                 );
                 if !f.missing.is_empty() {
                     say!("Missing exports: {}", f.missing.join(", "));

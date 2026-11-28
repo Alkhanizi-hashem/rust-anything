@@ -13,8 +13,9 @@ use anyhow::{Result, bail};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::bridge::Manifest;
+use crate::bridge::{Manifest, RType, param_type};
 use crate::harness::{self, CASES, DiffOptions, RecordOptions, WORK_DIR};
+use crate::mutate::{Mutator, mutate_args};
 
 /// Which fresh cases `--keep` appends to the recording.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, clap::ValueEnum)]
@@ -32,7 +33,10 @@ pub struct FuzzOptions<'a> {
     pub cases: usize,
     /// The first round's seed; later rounds count up from it. Random when `None`.
     pub seed: Option<u64>,
-    /// Keep starting rounds until this much time has passed; one round when `None`.
+    /// At least this many rounds, each with the next seed (`--seeds`); one when `None`.
+    pub seeds: Option<u64>,
+    /// Keep starting rounds until this much time has passed (each with the next seed, on top
+    /// of `seeds`); one round when both are `None`.
     pub time: Option<Duration>,
     pub keep: Option<Keep>,
     pub resolve_from: Option<&'a Path>,
@@ -41,13 +45,18 @@ pub struct FuzzOptions<'a> {
 
 #[derive(Debug, Serialize)]
 pub struct FuzzOutcome {
-    /// Replays this run with `--seed`.
+    /// The first seed: replays this run with `--seed` (and `--seeds` for its rounds).
     pub seed: u64,
+    /// The seed of every round, in order.
+    pub seeds: Vec<u64>,
     pub rounds: u64,
     /// Fresh cases run on both sides (inputs the original timed out on are left out).
     pub cases: usize,
     pub passed: usize,
     pub failed: usize,
+    /// Of `cases`, those made by mutating recorded arguments (parameters typed unknown, any or
+    /// object have too few generated values to fuzz with).
+    pub mutated: usize,
     /// Exports the port does not provide.
     pub missing: Vec<String>,
     /// The first mismatches: `{ fn, args, expected, actual }`.
@@ -57,7 +66,21 @@ pub struct FuzzOutcome {
     pub recording: PathBuf,
 }
 
+/// The seeds a run used and how to replay them: `Seeds 7 to 9 (replay with --seed 7 --seeds 3)`.
+pub fn seeds_line(outcome: &FuzzOutcome) -> String {
+    match outcome.seeds.as_slice() {
+        [] => format!("Seed {}", outcome.seed),
+        [only] => format!("Seed {only} (replay with --seed {only})"),
+        [first, .., last] => format!(
+            "Seeds {first} to {last} (replay with --seed {first} --seeds {})",
+            outcome.seeds.len()
+        ),
+    }
+}
+
 const SHOWN: usize = 20;
+/// Rounds in a row that found nothing new before a `--time` run stops: the inputs are used up.
+const MAX_IDLE: u32 = 50;
 
 /// Puts `cases.jsonl` and the timed-out list back as they were, also on an error.
 struct Restore(Vec<(PathBuf, Option<Vec<u8>>)>);
@@ -145,6 +168,74 @@ fn case_keys(c: &Value) -> Vec<String> {
     keys
 }
 
+/// New cases for the functions that take a JSON-typed parameter, made by mutating the recorded
+/// cases' arguments (see [`crate::mutate`]); `count` per function, none seen before.
+fn mutated_cases(
+    manifest: &Manifest,
+    record_opts: &RecordOptions,
+    recorded: &[Value],
+    count: usize,
+    salt: u64,
+    seen: &mut HashSet<String>,
+) -> Result<Vec<Value>> {
+    let mut out = Vec::new();
+    for f in &manifest.exports {
+        let types: Vec<RType> = f.params.iter().map(param_type).collect();
+        if !types.iter().any(RType::contains_json) {
+            continue;
+        }
+        let bases: Vec<&Value> = recorded
+            .iter()
+            .filter(|c| c.get("class").is_none() && c["fn"] == f.name.as_str())
+            .filter(|c| c["args"].is_array())
+            .collect();
+        if bases.is_empty() {
+            continue;
+        }
+        let pool: Vec<&[Value]> = bases
+            .iter()
+            .filter_map(|c| c["args"].as_array().map(Vec::as_slice))
+            .collect();
+        let module = harness::module_path(record_opts, manifest, &f.file)?;
+        let swappable = |i: usize, j: usize| match (types.get(i), types.get(j)) {
+            (Some(a), Some(b)) => a == b || (a.contains_json() && b.contains_json()),
+            _ => false,
+        };
+        let named = f.name.bytes().fold(0x9E37_79B9_7F4A_7C15_u64, |h, b| {
+            (h ^ u64::from(b)).wrapping_mul(0x100_0000_01B3)
+        });
+        let mut mutator = Mutator::new(salt ^ named);
+        let mut made = 0;
+        for _ in 0..count.saturating_mul(20) {
+            if made >= count {
+                break;
+            }
+            let base = bases[mutator.below(bases.len())];
+            let Some(args) = base["args"].as_array() else {
+                continue;
+            };
+            let Some(args) = mutate_args(args, &pool, &swappable, &mut mutator) else {
+                continue;
+            };
+            let name = Value::String(f.name.clone());
+            let args = Value::Array(args);
+            if !seen.insert(key(&name, &args)) {
+                continue;
+            }
+            let mut case = serde_json::json!({ "fn": f.name, "module": module, "args": args });
+            if let Some(kwargs) = base
+                .get("kwargs")
+                .filter(|k| k.as_object().is_some_and(|o| !o.is_empty()))
+            {
+                case["kwargs"] = kwargs.clone();
+            }
+            out.push(case);
+            made += 1;
+        }
+    }
+    Ok(out)
+}
+
 fn lines(text: &str) -> impl Iterator<Item = (&str, Value)> {
     text.lines()
         .filter(|l| !l.trim().is_empty())
@@ -180,12 +271,17 @@ pub fn fuzz(opts: &FuzzOptions) -> Result<FuzzOutcome> {
         node_args: opts.node_args,
         float_tolerance: None,
     };
+    let recorded_cases: Vec<Value> = lines(&original).map(|(_, c)| c).collect();
+    let min_rounds = opts.seeds.unwrap_or(1).max(1);
+    let mut idle = 0;
     let mut outcome = FuzzOutcome {
         seed,
+        seeds: Vec::new(),
         rounds: 0,
         cases: 0,
         passed: 0,
         failed: 0,
+        mutated: 0,
         missing: Vec::new(),
         mismatches: Vec::new(),
         kept: 0,
@@ -199,10 +295,12 @@ pub fn fuzz(opts: &FuzzOptions) -> Result<FuzzOutcome> {
             crate_dir.join(WORK_DIR).join(harness::TIMED_OUT),
         ]);
         loop {
-            let salt = splitmix(seed.wrapping_add(outcome.rounds)) | 0x100;
+            let round_seed = seed.wrapping_add(outcome.rounds);
+            let salt = splitmix(round_seed) | 0x100;
+            outcome.seeds.push(round_seed);
             outcome.rounds += 1;
             let (generated, _, _) = harness::generate_cases_salted(&record_opts, &manifest, salt)?;
-            let fresh: Vec<Value> = generated
+            let mut fresh: Vec<Value> = generated
                 .into_iter()
                 .filter(|c| {
                     case_keys(c)
@@ -211,42 +309,56 @@ pub fn fuzz(opts: &FuzzOptions) -> Result<FuzzOutcome> {
                         .is_some_and(|k| seen.insert(k))
                 })
                 .collect();
+            let mutants = mutated_cases(
+                &manifest,
+                &record_opts,
+                &recorded_cases,
+                opts.cases,
+                salt,
+                &mut seen,
+            )?;
+            outcome.mutated += mutants.len();
+            fresh.extend(mutants);
             if fresh.is_empty() {
-                break;
-            }
-            harness::record_with(&record_opts, &manifest, &fresh)?;
-            let ran = std::fs::read_to_string(&recording).unwrap_or_default();
-            let d = harness::settle(&diff_opts, harness::diff_exact(&diff_opts)?)?;
-            outcome.cases += d.total;
-            outcome.passed += d.passed;
-            outcome.failed += d.failed;
-            for m in &d.missing {
-                if !outcome.missing.contains(m) {
-                    outcome.missing.push(m.clone());
+                idle += 1;
+            } else {
+                idle = 0;
+                harness::record_with(&record_opts, &manifest, &fresh)?;
+                let ran = std::fs::read_to_string(&recording).unwrap_or_default();
+                let d = harness::settle(&diff_opts, harness::diff_exact(&diff_opts)?)?;
+                outcome.cases += d.total;
+                outcome.passed += d.passed;
+                outcome.failed += d.failed;
+                for m in &d.missing {
+                    if !outcome.missing.contains(m) {
+                        outcome.missing.push(m.clone());
+                    }
                 }
-            }
-            let failing: HashSet<String> = d
-                .mismatches
-                .iter()
-                .map(|m| key(&m["fn"], &m["args"]))
-                .collect();
-            for (line, c) in lines(&ran) {
-                let wanted = match opts.keep {
-                    Some(Keep::All) => true,
-                    Some(Keep::Mismatches) => case_keys(&c).iter().any(|k| failing.contains(k)),
-                    None => false,
-                };
-                if wanted {
-                    keep.push_str(line);
-                    keep.push('\n');
-                    outcome.kept += 1;
+                let failing: HashSet<String> = d
+                    .mismatches
+                    .iter()
+                    .map(|m| key(&m["fn"], &m["args"]))
+                    .collect();
+                for (line, c) in lines(&ran) {
+                    let wanted = match opts.keep {
+                        Some(Keep::All) => true,
+                        Some(Keep::Mismatches) => case_keys(&c).iter().any(|k| failing.contains(k)),
+                        None => false,
+                    };
+                    if wanted {
+                        keep.push_str(line);
+                        keep.push('\n');
+                        outcome.kept += 1;
+                    }
                 }
+                let room = SHOWN.saturating_sub(outcome.mismatches.len());
+                outcome
+                    .mismatches
+                    .extend(d.mismatches.into_iter().take(room));
             }
-            let room = SHOWN.saturating_sub(outcome.mismatches.len());
-            outcome
-                .mismatches
-                .extend(d.mismatches.into_iter().take(room));
-            if opts.time.is_none_or(|budget| started.elapsed() >= budget) {
+            let more_seeds = outcome.rounds < min_rounds;
+            let more_time = opts.time.is_some_and(|budget| started.elapsed() < budget);
+            if !(more_seeds || more_time) || idle >= MAX_IDLE {
                 break;
             }
         }

@@ -23,13 +23,29 @@ pub const CASES_DIR: &str = "rust/app-cases";
 pub const CONFIG_FILE: &str = "rust-anything.json";
 pub const REPORT_FILE: &str = "replay-report.md";
 pub const FALLBACK_ENV: &str = "RUST_ANYTHING_FALLBACK_LOG";
-pub const BUILTIN_NORMALIZERS: [&str; 3] = ["timestamps", "uuids", "key-order"];
+pub const BUILTIN_NORMALIZERS: [&str; 4] = ["timestamps", "uuids", "key-order", "stack-frames"];
 pub(crate) const SCHEMA: &str = "rust-anything/app-cases@1";
 pub(crate) const MAX_TRAPS: usize = 300;
 pub(crate) const FRESH_DIR: &str = "files";
 const REMOVED_EXT: &str = "removed";
 const MAX_INPUT_FILE: u64 = 1 << 20;
 const TIMESTAMP: &str = r"\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{2} \d{4} \d{2}:\d{2}:\d{2} GMT[+-]\d{4}(?: \([^)\n]*\))?|\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?|\b\d{2}:\d{2}:\d{2}(?:[.,]\d+)?\b";
+/// The lines a runtime prints for the stack of an error, whole lines with their line break:
+/// Node's `    at fn (file:line:col)`, Java's `\tat pkg.Class.method(File.java:12)` and `\t... 5 more`,
+/// and Python's `  File "x.py", line 3, in f` with the source and caret lines under it. A port
+/// prints the same message and not the host's frames; the `stack-frames` normalizer takes these
+/// lines out of both sides, so the message is what is compared.
+const STACK_FRAMES: &str = concat!(
+    r"(?m)^(?:",
+    // Node, V8: `at fn (file:1:2)`, `at file:1:2`, `at Array.map (<anonymous>)`, `at async f (...)`.
+    r"[ \t]+at (?:[^\n(]*\((?:[^\n)]*:\d+:\d+|<anonymous>|native|index \d+)\)|[^\s(]+:\d+:\d+)[ \t]*",
+    // Java and Kotlin: `at java.base/java.lang.Thread.run(Thread.java:833)`, `... 7 more`.
+    r"|[ \t]+at [\w$./<>\[\]-]+\([^()\n]*\)[ \t]*",
+    r"|[ \t]+\.\.\. \d+ (?:more|common frames omitted)[ \t]*",
+    // Python: the `File` line, then the source and caret lines indented under it.
+    r#"|[ \t]*File "[^"\n]*", line \d+(?:, in [^\n]*)?[ \t]*(?:\r?\n[ \t]{4,}[^\n]*)*"#,
+    r")\r?(?:\n|\z)"
+);
 const UUID: &str =
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b";
 
@@ -234,6 +250,7 @@ impl Run {
 pub(crate) struct Normalizers {
     patterns: Vec<Regex>,
     key_order: bool,
+    stack_frames: Option<Regex>,
     float_tolerance: Option<f64>,
     float_files: BTreeMap<PathBuf, usize>,
     unordered: BTreeMap<String, Vec<String>>,
@@ -243,11 +260,13 @@ impl Normalizers {
     pub(crate) fn new(config: &Config) -> Result<Self> {
         let mut sources: Vec<(&str, &str)> = Vec::new();
         let mut key_order = false;
+        let mut stack_frames = false;
         for name in &config.normalize {
             match name.as_str() {
                 "timestamps" => sources.push((name, TIMESTAMP)),
                 "uuids" => sources.push((name, UUID)),
                 "key-order" => key_order = true,
+                "stack-frames" => stack_frames = true,
                 other => bail!(
                     "unknown normalizer `{other}`: use {} or define it as `name=regex`",
                     BUILTIN_NORMALIZERS.join(", ")
@@ -278,6 +297,10 @@ impl Normalizers {
         Ok(Normalizers {
             patterns,
             key_order,
+            stack_frames: stack_frames
+                .then(|| Regex::new(STACK_FRAMES))
+                .transpose()
+                .context("normalizer `stack-frames`")?,
             float_tolerance,
             float_files,
             unordered: config.unordered.clone(),
@@ -292,7 +315,10 @@ impl Normalizers {
     }
 
     pub(crate) fn apply(&self, text: &str) -> String {
-        let mut out = text.to_string();
+        let mut out = match &self.stack_frames {
+            Some(frames) => frames.replace_all(text, "").into_owned(),
+            None => text.to_string(),
+        };
         for p in &self.patterns {
             out = p.replace_all(&out, "[..]").into_owned();
         }
@@ -3520,6 +3546,53 @@ mod tests {
         assert_eq!(merge_line("k2Pq_x9Lm4", "Zt7w_bR3nV"), "[..]");
         let merged = merge_noise("x 1\n", "x 2\n");
         assert!(text_matches_exact(&merged, "x 3\n"));
+    }
+
+    #[test]
+    fn stack_frames_come_out_whole_lines_and_the_message_stays() {
+        let config = Config {
+            schema: SCHEMA.to_string(),
+            name: "app".to_string(),
+            run: Vec::new(),
+            normalize: vec!["stack-frames".into()],
+            normalizers: BTreeMap::new(),
+            timeout_secs: 30,
+            http: None,
+            float_tolerance: None,
+            float_files: BTreeMap::new(),
+            unordered: BTreeMap::new(),
+            effects: None,
+            fresh: Vec::new(),
+            recorded: Vec::new(),
+        };
+        let norm = Normalizers::new(&config).unwrap();
+        let node = "Error: bad input\n    at check (/app/lib/x.js:12:9)\n    at Object.<anonymous> (/app/cli.js:3:1)\n    at Module._compile (node:internal/modules/cjs/loader:1554:14)\n    at node:internal/main/run_main_module:36:49\n    at Array.map (<anonymous>)\n    at async main (file:///app/cli.mjs:4:2)\n\nNode.js v22.0.0\n";
+        assert_eq!(norm.apply(node), "Error: bad input\n\nNode.js v22.0.0\n");
+        let java = "Exception in thread \"main\" java.lang.IllegalStateException: bad input\n\tat com.acme.Tool.check(Tool.java:12)\n\tat java.base/java.util.ArrayList.forEach(ArrayList.java:1596)\n\tat com.acme.Tool.<init>(Native Method)\nCaused by: java.io.IOException: disk\n\tat com.acme.Io.read(Io.java:3)\n\t... 2 more\n";
+        assert_eq!(
+            norm.apply(java),
+            "Exception in thread \"main\" java.lang.IllegalStateException: bad input\nCaused by: java.io.IOException: disk\n"
+        );
+        let python = "Traceback (most recent call last):\n  File \"/app/tool.py\", line 10, in <module>\n    print(check(sys.argv[1]))\n          ~~~~~^^^^^^^^^^^^^^\n  File \"/app/tool.py\", line 6, in check\n    raise ValueError(\"bad input: \" + word)\nValueError: bad input: bad\n";
+        assert_eq!(
+            norm.apply(python),
+            "Traceback (most recent call last):\nValueError: bad input: bad\n"
+        );
+        // Windows line endings, and a frame on the last line without a newline.
+        assert_eq!(
+            norm.apply("Error: x\r\n    at f (a.js:1:2)\r\nend"),
+            "Error: x\r\nend"
+        );
+        assert_eq!(norm.apply("Error: x\n    at f (a.js:1:2)"), "Error: x\n");
+        // Ordinary text that looks a little like a frame stays.
+        for plain in [
+            "  at least three (or more)\n",
+            "meet at noon (sharp)\n",
+            "    at 10:30\n",
+            "File \"x\" is missing\n",
+        ] {
+            assert_eq!(norm.apply(plain), plain);
+        }
     }
 
     #[test]

@@ -64,6 +64,7 @@ pub mod mcp;
 pub mod mcp_prompts;
 mod mime;
 pub mod mismatch;
+pub mod mutate;
 pub mod oracle;
 pub mod package;
 pub mod pin;

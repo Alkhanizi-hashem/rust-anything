@@ -150,6 +150,17 @@ fn python_types(root: &Path, file: &str) -> Vec<LocalType> {
         .collect()
 }
 
+/// The path a case's `module` names for the unit's source file `file`.
+pub(crate) fn module_path(opts: &RecordOptions, manifest: &Manifest, file: &str) -> Result<String> {
+    let path = match opts.module {
+        Some(m) => m
+            .canonical()
+            .with_context(|| format!("resolving {}", m.display()))?,
+        None => manifest.root.join(file),
+    };
+    Ok(path.to_string_lossy().into_owned())
+}
+
 /// Generates the cases a recording runs, shared by the host and on-device drivers.
 fn generate_cases(
     opts: &RecordOptions,
@@ -166,15 +177,7 @@ pub(crate) fn generate_cases_salted(
     salt: u64,
 ) -> Result<(Vec<Value>, usize, Vec<String>)> {
     let mut cases: Vec<Value> = Vec::new();
-    let module_for = |file: &str| -> Result<String> {
-        let path = match opts.module {
-            Some(m) => m
-                .canonical()
-                .with_context(|| format!("resolving {}", m.display()))?,
-            None => manifest.root.join(file),
-        };
-        Ok(path.to_string_lossy().into_owned())
-    };
+    let module_for = |file: &str| module_path(opts, manifest, file);
     let mut scopes: BTreeMap<String, Vec<LocalType>> = BTreeMap::new();
     let mut regex_files: BTreeMap<String, bool> = BTreeMap::new();
     let mut regex_functions = Vec::new();
