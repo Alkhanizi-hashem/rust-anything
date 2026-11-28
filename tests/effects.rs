@@ -697,7 +697,7 @@ fn shadow_lets_the_original_mail_once_and_sends_the_build_mail_to_a_sink() {
     .unwrap();
 
     let (smtp_port, mails) = counting_smtp();
-    let original_port = rust_anything::http::free_port().unwrap();
+    let original_port = common::fixed_port();
     let mut original = std::process::Command::new(python)
         .arg("server.py")
         .current_dir(&repo)
@@ -715,7 +715,7 @@ fn shadow_lets_the_original_mail_once_and_sends_the_build_mail_to_a_sink() {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
 
-    let port = rust_anything::http::free_port().unwrap();
+    let port = common::fixed_port();
     let shadow = {
         let repo = repo.clone();
         let build = format!("{python} twice.py");

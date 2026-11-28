@@ -918,7 +918,7 @@ fn http_rerecord_uses_the_existing_fixed_port() {
         return;
     }
     let repo = fixture("ts", "saved-port");
-    let port = rust_anything::http::free_port().unwrap();
+    let port = common::fixed_port();
     let server = repo.join("server.js");
     let text = std::fs::read_to_string(&server).unwrap();
     let condition = format!("if (Number(process.env.PORT) !== {port}) process.exit(2);");
@@ -1923,7 +1923,7 @@ http.server.HTTPServer(("127.0.0.1", int(os.environ["PORT"])), H).serve_forever(
     .unwrap();
 
     // 1. Record as a server with --arg, --fresh, and a fixed port.
-    let port = rust_anything::http::free_port().unwrap();
+    let port = common::fixed_port();
     let rec1 = app::record(&RecordOptions {
         repo: &repo,
         run: &[python.to_string(), "server.py".to_string()],
@@ -2193,7 +2193,7 @@ fn shadow_answers_with_the_original_and_logs_the_build_mismatch_as_a_shape() {
     .unwrap();
     record(&repo, "node server.js", false);
 
-    let port = rust_anything::http::free_port().unwrap();
+    let port = common::fixed_port();
     let shadow = {
         let repo = repo.clone();
         std::thread::spawn(move || {
