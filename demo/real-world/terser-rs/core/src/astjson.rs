@@ -116,7 +116,9 @@ pub fn node_from_json(v: &Value) -> Node {
         }
         if k == "_annotations" {
             n.set(Prop::u_annotations, Val::Num(v.as_f64().unwrap_or(0.0)));
-        } else if let Some(p) = prop_by_name(k) {
+        } else if let Some(p) = prop_by_name(k)
+            && n.has(p)
+        {
             n.set(p, val_from_json(v));
         }
     }

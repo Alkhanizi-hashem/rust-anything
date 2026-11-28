@@ -8,7 +8,10 @@ const A = await import(pathToFileURL(path.join(root, "lib/ast.js")).href);
 const nodes = [];
 for (const [name, c] of Object.entries(A)) {
   if (!name.startsWith("AST_") || typeof c !== "function" || name === "AST_Token") continue;
-  nodes.push({ name, base: c.BASE ? c.BASE.name : null, own: c.SELF_PROPS || [], all: c.PROPS || [] });
+  let own = c.SELF_PROPS || [], all = c.PROPS || [];
+  // The constructor of AST_ClassPrivateProperty sets `static` but the DEFNODE does not declare it.
+  if (name === "AST_ClassPrivateProperty" && !all.includes("static")) { own = ["static", ...own]; all = ["static", ...all]; }
+  nodes.push({ name, base: c.BASE ? c.BASE.name : null, own, all });
 }
 // parents before children, otherwise in export order
 const byName = new Map(nodes.map(n => [n.name, n]));

@@ -13,7 +13,7 @@ export async function load(root) {
   return { A, P };
 }
 
-const SKIP = new Set(["scope", "parent_scope", "thedef", "variables", "globals", "enclosed", "references", "block_scope", "exported_definition", "uses_arguments", "uses_eval", "uses_with", "cname", "screwy_argnames_scope"]);
+const SKIP = new Set(["scope", "parent_scope", "thedef", "variables", "globals", "enclosed", "references", "block_scope", "uses_arguments", "uses_eval", "uses_with", "cname", "screwy_argnames_scope"]);
 
 function str(s) {
   for (let i = 0; i < s.length; i++) {
@@ -43,6 +43,8 @@ export function dumper(A) {
     if (typeof v === "number") return Number.isNaN(v) ? { $num: "NaN" } : v === Infinity ? { $num: "Infinity" } : v === -Infinity ? { $num: "-Infinity" } : Object.is(v, -0) ? { $num: "-0" } : v;
     if (typeof v === "bigint") return { $bigint: String(v) };
     if (v instanceof RegExp) return { $regex: [str(v.source), v.flags] };
+    // 5.51.4's parser stores AST_RegExp.value as a plain {source, flags} object
+    if (v && typeof v === "object" && !Array.isArray(v) && !(v instanceof A.AST_Node) && !(v instanceof A.AST_Token) && "source" in v && "flags" in v) return { $regex: [str(v.source), v.flags] };
     if (Array.isArray(v)) return v.map(val);
     if (v instanceof A.AST_Token) return tok(v);
     if (v instanceof A.AST_Node) return node(v);
@@ -50,7 +52,8 @@ export function dumper(A) {
   };
   const node = (n) => {
     const o = { _: n.TYPE };
-    for (const p of n.CTOR.PROPS) {
+    const props = n.TYPE === "ClassPrivateProperty" && !n.CTOR.PROPS.includes("static") ? ["static", ...n.CTOR.PROPS] : n.CTOR.PROPS;
+    for (const p of props) {
       if (SKIP.has(p) || p === "_annotations") continue;
       if (p === "start" || p === "end") o[p] = tok(n[p]) ?? null;
       else if (n[p] !== undefined) o[p] = val(n[p]);

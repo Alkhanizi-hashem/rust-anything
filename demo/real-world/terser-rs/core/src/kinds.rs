@@ -860,7 +860,13 @@ impl Kind {
                 Prop::end,
             ],
             Kind::ObjectProperty => &[Prop::key, Prop::value, Prop::start, Prop::end],
-            Kind::ClassPrivateProperty => &[Prop::key, Prop::value, Prop::start, Prop::end],
+            Kind::ClassPrivateProperty => &[
+                Prop::static_,
+                Prop::key,
+                Prop::value,
+                Prop::start,
+                Prop::end,
+            ],
             Kind::ClassProperty => &[
                 Prop::static_,
                 Prop::quote,
