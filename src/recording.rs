@@ -354,9 +354,16 @@ pub fn track(crate_dir: &Path, passed: usize, total: usize) -> Option<Trend> {
         hash ^= u64::from(*b);
         hash = hash.wrapping_mul(0x0100_0000_01b3);
     }
-    let hash = format!("{hash:016x}");
-    let path = crate_dir.join(HISTORY);
-    let mut runs: Vec<Value> = std::fs::read_to_string(&path)
+    Some(track_in(
+        &crate_dir.join(HISTORY),
+        &format!("{hash:016x}"),
+        passed,
+        total,
+    ))
+}
+
+pub(crate) fn track_in(path: &Path, hash: &str, passed: usize, total: usize) -> Trend {
+    let mut runs: Vec<Value> = std::fs::read_to_string(path)
         .unwrap_or_default()
         .lines()
         .filter_map(|l| serde_json::from_str(l).ok())
@@ -373,13 +380,13 @@ pub fn track(crate_dir: &Path, passed: usize, total: usize) -> Option<Trend> {
         let _ = std::fs::create_dir_all(dir);
     }
     let text: String = runs.iter().map(|r| format!("{r}\n")).collect();
-    let _ = std::fs::write(&path, text);
-    Some(trend(
+    let _ = std::fs::write(path, text);
+    trend(
         runs.iter()
             .filter_map(|r| r["passed"].as_u64().map(|p| p as usize))
             .collect(),
         total,
-    ))
+    )
 }
 
 pub fn last_diff(crate_dir: &Path) -> Option<(usize, usize)> {

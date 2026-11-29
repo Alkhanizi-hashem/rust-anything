@@ -130,6 +130,24 @@ pub(crate) fn check_timeout(timeout_secs: Option<u64>) -> Result<()> {
 }
 
 impl Config {
+    pub fn new(name: &str) -> Config {
+        Config {
+            schema: SCHEMA.to_string(),
+            name: name.to_string(),
+            run: Vec::new(),
+            normalize: Vec::new(),
+            normalizers: BTreeMap::new(),
+            timeout_secs: default_timeout(),
+            http: None,
+            float_tolerance: None,
+            float_files: BTreeMap::new(),
+            unordered: BTreeMap::new(),
+            effects: None,
+            fresh: Vec::new(),
+            recorded: Vec::new(),
+        }
+    }
+
     pub fn load(repo: &Path) -> Result<Option<Config>> {
         let path = cases_dir(repo).join(CONFIG_FILE);
         if !path.exists() {
@@ -144,7 +162,11 @@ impl Config {
 }
 
 pub fn cases_dir(repo: &Path) -> PathBuf {
-    repo.join(CASES_DIR)
+    if crate::spec::is_new_app(repo) {
+        repo.join(crate::spec::CASES)
+    } else {
+        repo.join(CASES_DIR)
+    }
 }
 
 /// One line of an `--inputs` file.
@@ -3034,6 +3056,32 @@ fn load_specs(dir: &Path) -> Result<Vec<Spec>> {
     Ok(specs)
 }
 
+pub(crate) struct CasePreview {
+    pub name: String,
+    pub args: Vec<String>,
+    pub stdout: Option<Vec<u8>>,
+}
+
+pub(crate) fn case_previews(dir: &Path) -> Result<Vec<CasePreview>> {
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(dir)
+        .with_context(|| format!("reading {}", dir.display()))?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "toml"))
+        .collect();
+    paths.sort();
+    paths
+        .iter()
+        .map(|p| {
+            load_spec(dir, p).map(|s| CasePreview {
+                name: s.name,
+                args: s.case.args,
+                stdout: s.stdout,
+            })
+        })
+        .collect()
+}
+
 /// The recorded cases' arguments, each with whether the original exited 0.
 pub(crate) fn recorded_args(repo: &Path) -> Result<Vec<(Vec<String>, bool)>> {
     Ok(load_specs(&cases_dir(repo))?
@@ -3104,21 +3152,7 @@ fn replay_cases(opts: &ReplayOptions) -> Result<ReplayOutcome> {
         ),
     };
     ensure!(!command.is_empty(), "the build command is empty");
-    let config = config.unwrap_or_else(|| Config {
-        schema: SCHEMA.to_string(),
-        name: "app".to_string(),
-        run: Vec::new(),
-        normalize: Vec::new(),
-        normalizers: BTreeMap::new(),
-        timeout_secs: default_timeout(),
-        http: None,
-        float_tolerance: None,
-        float_files: BTreeMap::new(),
-        unordered: BTreeMap::new(),
-        effects: None,
-        fresh: Vec::new(),
-        recorded: Vec::new(),
-    });
+    let config = config.unwrap_or_else(|| Config::new("app"));
     let norm = Normalizers::new(&config)?;
     let timeout_secs = opts.timeout_secs.unwrap_or(config.timeout_secs);
     ensure!(

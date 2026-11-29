@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- New apps in Rust, spec first (CLIs). `rust-anything new <dir>` starts a binary crate with
+  `spec/`: SPEC.md (what the app does, what it does not, open questions), RULES.md and
+  `spec/cases/`, trycmd cases in the format `app record` writes. The user approves the cases with
+  `rust-anything spec approve` (a terminal command, not an MCP tool), and `rust-anything spec
+  check` builds the app, runs every case against it, runs fmt, clippy, tests and the `unsafe`
+  audit, and says whether it is done: every case approved and passing, none edited or removed
+  since its approval, no open question. Otherwise it names the next step, and says when the last
+  changes to `src/` gained nothing. `new` and `spec_check` are MCP tools, the skill has a
+  `new-app.md`, and `rules` writes `spec/RULES.md` in such an app. Design and later slices
+  (libraries, servers, a reference program as the oracle): `docs/proposals/new-apps.md`.
 - Java and Kotlin: `bridge` keeps a function that reads app state in the original, with the reason
   in the CLI output and the crate's README: a singleton reached through a static accessor
   (``reads app state (`LocaleManager.instance`)``, `getInstance()` too) or, in Java, a static
