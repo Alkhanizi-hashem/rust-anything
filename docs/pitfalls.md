@@ -390,3 +390,40 @@ and skips without it; to run those tests, put a current Ruby first on `PATH` (Ho
 other tests were starting processes; a child forked during the write still held the file open for
 writing, so exec failed. Write a script that a test runs from a separate process (`cp` from a text
 file) and never rewrite one that already ran.
+
+## Verdicts that could be weakened
+
+**A port that answered with the original passed `lift` and `package`.** `lift` checked that the glue
+text lacked `original::`, so a front door running `python3 app.py` through `Command` was "pure
+Rust" and passed 0 of 68 once the original was moved. Check by running: replay with the original's
+files moved aside, and scan the front door for spawns and interpreters as well.
+
+**A replay that normalised bytes accepted a different output.** A missing trailing newline, CRLF for
+LF and a literal `[..]` line in the original's own output all passed. Compare exactly, and keep
+wildcards in a structure that cannot collide with real output.
+
+**`record` shrank the recording and said it was done.** An original that exited mid-run, a result
+that could not be encoded and a case that timed out each dropped inputs, and the run printed a
+count of what was left. Count what was generated against what was recorded, fail on the
+difference, and keep the old recording until the new one is complete.
+
+**`diff` read a result file the driver may not have written.** A port whose body was `exit(0)` read
+the previous green `diff.json`. Delete the result before every driver run and check it is the
+one this run wrote.
+
+**An error matched because something was thrown.** Any throw matched any recorded throw, a Python
+`TypeError` matched every recorded error, and a wasm panic (`RuntimeError: unreachable`) looked
+like an ordinary error. Compare the type, and make a panic impossible to mistake for a thrown error
+on every path the port is reached by.
+
+**A function that changes an argument or prints was bridged as pure.** Only the return value is
+recorded, so an empty port of `sort_in_place(xs) -> None` passed every case. Keep such exports in the
+original with the reason, in one rule shared by `bridge`, `analyze` and `profile`.
+
+**A scan that read only exact text said "ready".** `from re import sub`, `import re as regex`,
+`java.util.*`, `.sort()` and `\d` in a regex were not seen, and a unit with many traps scored 99.
+Test a risk with the same code written the other common ways, and keep the table in the docs
+checked against the code (`tests/risks_doc.rs`).
+
+**A source file that could not be read vanished.** A non-UTF-8 file or a parse error shortened the
+export list and the unit stayed "ready". Count it, warn, and refuse to bridge it without `--force`.

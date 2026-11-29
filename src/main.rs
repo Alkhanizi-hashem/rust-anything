@@ -177,12 +177,17 @@ enum Cmd {
         /// Stop pinning the clock and random numbers.
         #[arg(long)]
         no_pin_clock: bool,
-        /// Run the original with no network, its repository read-only and CPU and memory limits
+        /// Run the original with no network, its repository read-only and a CPU limit and, on Linux only, a memory limit
         /// (RUST_ANYTHING_SANDBOX_CPU seconds, 600 by default; RUST_ANYTHING_SANDBOX_MEMORY_MB,
         /// 4096, Linux only): bubblewrap on Linux, sandbox-exec on macOS. Fails when the tool
         /// is missing rather than recording unsandboxed.
         #[arg(long)]
         sandbox: bool,
+        /// Let `record` leave out up to N generated inputs it could not record (the original's
+        /// result could not be encoded, or it ended the run). Without it, `record` fails and keeps
+        /// the old recording; `gate` then needs `--accept-dropped N` for the ones that were left out.
+        #[arg(long, value_name = "N")]
+        allow_dropped: Option<usize>,
     },
     /// 3b. Build the crate's native module for its language (napi-rs `.node` or wasm-bindgen output
     /// for TS/JS, a PyO3 extension for Python, a shared library for the others) or, with
@@ -676,7 +681,7 @@ enum AppCmd {
         /// with the effects.
         #[arg(long, value_name = "COMMAND")]
         db_dump: Option<String>,
-        /// Run the original with no network, the repository read-only and CPU and memory limits,
+        /// Run the original with no network, the repository read-only and a CPU limit and, on Linux only, a memory limit,
         /// as `record --sandbox` does. On macOS loopback stays open for `--http` and the effect
         /// sinks; on Linux (bubblewrap) they do not combine with it.
         #[arg(long)]
@@ -1065,7 +1070,11 @@ fn run() -> Result<ExitCode> {
             pin_clock,
             no_pin_clock,
             sandbox,
+            allow_dropped,
         } => {
+            if let Some(n) = allow_dropped {
+                harness::set_allow_dropped(n);
+            }
             anyhow::ensure!(
                 profile != Profile::Host || device.is_none(),
                 "`--device` needs `--profile android`"
@@ -1183,6 +1192,35 @@ fn run() -> Result<ExitCode> {
                 for c in &outcome.timed_out {
                     say!("  {}({})", c["fn"].as_str().unwrap_or("?"), c["args"]);
                 }
+            }
+            if !outcome.dropped.is_empty() {
+                say!(
+                    "Left out {} of {} generated inputs the original could not be recorded on \
+                     (allowed with --allow-dropped; `gate` needs --accept-dropped {}):",
+                    outcome.dropped.len(),
+                    outcome.generated,
+                    outcome.dropped.len()
+                );
+                for d in &outcome.dropped {
+                    say!("  {}: {} (input {})", d.function, d.kind, d.input);
+                }
+            }
+            if outcome.inapplicable > 0 {
+                say!(
+                    "{} generated input{} did not fit the original's parameter types and {} not recorded; the original cannot be called with {}.",
+                    outcome.inapplicable,
+                    if outcome.inapplicable == 1 { "" } else { "s" },
+                    if outcome.inapplicable == 1 {
+                        "was"
+                    } else {
+                        "were"
+                    },
+                    if outcome.inapplicable == 1 {
+                        "it"
+                    } else {
+                        "them"
+                    },
+                );
             }
             if let Some(line) = outcome
                 .coverage
