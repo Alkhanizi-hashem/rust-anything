@@ -161,6 +161,16 @@ passed with a `>` where the lexer has `>=` (a file that ends in two operator cha
 off by one; the hand-written set failed 150 and 16 cases. Break the port once against each recording, and keep the
 small hand-written set next to the corpus.
 
+**A dump that was enough to compare was not enough to feed a parser.** The lexer's errors came as one list at
+the end, but Bazel's parser adds its own errors to the same list while it reads, so the order of the two kinds
+changed; and a quote inside a string ended the string for the reader. Each error now carries the number of the call
+that reported it, and the quote is written `\u0022`. When a recording is going to be read back by the code it
+replaced, write it for that reader, and run the project's own tests on the swapped build.
+
+**A speed claim was assumed and not measured.** A Rust lexer behind a text dump parsed 706 files in 214-416 ms where
+Bazel's Java lexer took 50-54 ms (JNI per file, a dump to build and read back, a warmed-up JIT on the other side).
+Time the swapped build once the tests pass, and say so when the port is slower.
+
 ## Recording
 
 **Capture code tripped the project's coverage threshold.** Code `record --from-tests` appends to

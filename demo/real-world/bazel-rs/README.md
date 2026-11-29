@@ -102,9 +102,35 @@ The Rust port (`lexer-rs/src/port.rs`, 931 lines for Bazel's 810-line `Lexer.jav
 | `gate` | passes; the size check counts `Lexer.java` too (`counts_also` in `rust-anything.json`), since the adapter is 79 lines |
 | Break the port once | `>` for `>=` in the two-character-operator check fails 150 of 3,273; a doc-comment line number off by one fails 16; a shifted octal escape fails 3. None of the three is reached by the corpus alone: the committed set carries them |
 
-Not done for the lexer: Bazel's `Parser` still calls the Java `Lexer`, so Bazel's own `LexerTest` and
-`ParserTest` do not run on the Rust one; swapping them needs `Lexer` to read the dump (about a hundred lines of
-Java) and Truth and JUnit jars. The parser (1,756 lines), `Resolver` and the type checker are not ported.
+#### The lexer behind Bazel's parser
+
+`lexer-rs/integration/` has a 30-line patch for `Lexer.java` (applied by `setup.sh`) and `RustLexerTokens.java`, which reads
+the dump back into the tokens, comments and errors the parser expects. With `-Drust-anything.lexer=rust` every `Lexer`
+(the parser's, `StringLiteral`'s, Bazel's tests') takes its tokens from the Rust port; without it nothing changes. The dump
+gives each error the number of the `nextToken` call that reported it, so errors land in the shared error list in the
+order the Java scanner would have put them among the parser's own.
+
+`scripts/syntax_tests.sh` runs Bazel's own `SyntaxTests` (lexer, parser, resolver, node printer, type checker and tagger:
+492 tests, unchanged) twice, 2026-11-29:
+
+| Lexer | Result |
+| --- | --- |
+| Java (patched sources, switch off) | OK (492 tests) |
+| Rust, and the Rust `SpellChecker` (the resolver's "did you mean") | OK (492 tests) |
+
+A wrong library path fails every test with `UnsatisfiedLinkError`, so the Rust code is what ran; with the lexer's doc-comment
+line number off by one, 6 of the 492 fail. The tests that run on a Rust-backed `Lexer` include Bazel's own `LexerTest`
+(`new Lexer(...)` takes the Rust path) and `ParserTest`.
+
+It is slower, not faster. Parsing all 706 Starlark files of the clone (3.48 million characters, the full parser, same 24
+syntax errors in both) on JDK 21, 4 vCPU, five rounds in one JVM: the Java lexer takes 50-54 ms a round once warm
+(287 ms the first), the Rust lexer behind the text dump 214-416 ms (463 the first). The HotSpot-compiled Java scanner is
+fast and each call crosses JNI with the whole file as text, then a dump that is parsed back; the port is a correctness
+result here, not a performance one. A binary token buffer instead of text would cut the cost but was not tried.
+
+Not done: Starlark's evaluator tests (`eval/`) did not compile here (sealed classes with private permits and a flogger
+dependency; the evaluator is written for JDK 22), so the lexer was not run under them. The parser (1,756 lines),
+`Resolver` and the type checker are not ported.
 
 ## Not done
 

@@ -122,3 +122,8 @@ rust-anything record "$crate" --count 50 --inputs "$work/lexer-inputs/inputs-cor
 rust-anything diff "$crate"
 rust-anything record "$crate" --inputs "$crate/inputs.jsonl"   # back to the committed set
 unset JDK_JAVAC_OPTIONS JDK_JAVA_OPTIONS
+
+# Bazel's own SyntaxTests on the Java lexer and on the Rust one (needs JARS: see syntax_tests.sh).
+if [ -n "${JARS:-}" ]; then
+  "$here/syntax_tests.sh" "$dest"
+fi

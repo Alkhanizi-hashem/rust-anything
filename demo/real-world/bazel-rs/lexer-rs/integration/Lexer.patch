@@ -1,0 +1,71 @@
+diff --git a/src/main/java/net/starlark/java/syntax/Lexer.java b/src/main/java/net/starlark/java/syntax/Lexer.java
+index 45c1bfb..1d3743e 100644
+--- a/src/main/java/net/starlark/java/syntax/Lexer.java
++++ b/src/main/java/net/starlark/java/syntax/Lexer.java
+@@ -44,6 +44,10 @@ final class Lexer {
+ 
+   private final List<SyntaxError> errors;
+ 
++  // rust-anything: the Rust port's output, or null when this lexer scans in Java.
++  private final RustLexerTokens.Scan rust;
++  private int rustNext;
++
+   private final FileOptions options;
+ 
+   // Input buffer and position
+@@ -93,7 +97,14 @@ final class Lexer {
+   // Constructs a lexer which tokenizes the parser input.
+   // Errors are appended to errors.
+   Lexer(ParserInput input, List<SyntaxError> errors, FileOptions options) {
++    this(input, errors, options, RustLexerTokens.ENABLED);
++  }
++
++  // rust-anything: with useRust, the tokens, comments and errors come from the Rust port (through
++  // LexerDump, then RustLexerTokens), all at once; the Java scanner below is then not used.
++  Lexer(ParserInput input, List<SyntaxError> errors, FileOptions options, boolean useRust) {
+     this.locs = FileLocations.create(input.getContent(), input.getFile());
++    this.rust = useRust ? RustLexerTokens.scan(input.getContent(), locs, options) : null;
+     this.buffer = input.getContent();
+     this.pos = 0;
+     this.errors = errors;
+@@ -106,7 +117,7 @@ final class Lexer {
+   }
+ 
+   ImmutableList<Comment> getComments() {
+-    return comments.build();
++    return rust != null ? rust.comments : comments.build();
+   }
+ 
+   /**
+@@ -114,6 +125,10 @@ final class Lexer {
+    * further calls to {@code nextToken()} will produce only EOF.
+    */
+   void nextToken() {
++    if (rust != null) {
++      rustNextToken();
++      return;
++    }
+     boolean afterNewline = kind == TokenKind.NEWLINE || kind == TokenKind.DOC_COMMENT_BLOCK;
+     tokenize();
+     Preconditions.checkState(kind != null);
+@@ -132,6 +147,20 @@ final class Lexer {
+     }
+   }
+ 
++  private void rustNextToken() {
++    RustLexerTokens.Tok t;
++    if (rustNext < rust.tokens.size()) {
++      t = rust.tokens.get(rustNext++);
++      errors.addAll(t.errors);
++    } else {
++      t = rust.tokens.get(rust.tokens.size() - 1); // EOF, again
++    }
++    this.kind = t.kind;
++    this.start = t.start;
++    this.end = t.end;
++    this.value = t.value;
++  }
++
+   private void popParen() {
+     if (openParenStackDepth == 0) {
+       // TODO(adonovan): fix: the input ')' should not report an indentation error.

@@ -24,4 +24,10 @@ PY
 done
 # The lexer unit goes through an adapter that is not in Bazel: a text dump of what Lexer produces.
 cp "$here/lexer-rs/adapter/LexerDump.java" "$dest/src/main/java/net/starlark/java/syntax/LexerDump.java"
+# Lexer can take its tokens from the Rust port (off unless -Drust-anything.lexer=rust): a 30-line patch and
+# the class that reads the dump.
+cp "$here/lexer-rs/integration/RustLexerTokens.java" "$dest/src/main/java/net/starlark/java/syntax/RustLexerTokens.java"
+if git -C "$dest" apply --check "$here/lexer-rs/integration/Lexer.patch" 2>/dev/null; then
+  git -C "$dest" apply "$here/lexer-rs/integration/Lexer.patch"
+fi
 echo "Next: scripts/verify.sh $dest"

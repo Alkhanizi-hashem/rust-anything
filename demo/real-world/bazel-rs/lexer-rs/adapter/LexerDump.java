@@ -12,8 +12,9 @@ public final class LexerDump {
 
   /**
    * One line per token ({@code T KIND start end [value]}), then one per comment ({@code C start
-   * "text"}), then one per error ({@code E line:column "message"}). Strings are written with
-   * {@code \\} and {@code \\uXXXX} for everything outside printable ASCII; a double by its bits.
+   * "text"}), then one per error ({@code E token line:column "message"}, where token is the index
+   * of the nextToken call that reported it). Strings are written with
+   * {@code \\} and {@code \\uXXXX} for everything outside printable ASCII and for the quote; a double by its bits.
    */
   public static String tokens(String source, boolean asciiOnly, boolean typeSyntax) {
     List<SyntaxError> errors = new ArrayList<>();
@@ -22,10 +23,17 @@ public final class LexerDump {
             .stringLiteralsAreAsciiOnly(asciiOnly)
             .allowTypeSyntax(typeSyntax)
             .build();
-    Lexer lexer = new Lexer(ParserInput.fromString(source, "f"), errors, options);
+    Lexer lexer = new Lexer(ParserInput.fromString(source, "f"), errors, options, /* useRust= */ false);
     StringBuilder out = new StringBuilder();
+    List<Integer> errorToken = new ArrayList<>();
+    int calls = 0;
     do {
+      int before = errors.size();
       lexer.nextToken();
+      for (int i = before; i < errors.size(); i++) {
+        errorToken.add(calls);
+      }
+      calls++;
       out.append("T ")
           .append(lexer.kind.name())
           .append(' ')
@@ -40,8 +48,11 @@ public final class LexerDump {
     for (Comment c : lexer.getComments()) {
       out.append("C ").append(c.getStartOffset()).append(' ').append(quote(c.getText())).append('\n');
     }
-    for (SyntaxError e : errors) {
+    for (int i = 0; i < errors.size(); i++) {
+      SyntaxError e = errors.get(i);
       out.append("E ")
+          .append(errorToken.get(i))
+          .append(' ')
           .append(e.location().line())
           .append(':')
           .append(e.location().column())
@@ -81,7 +92,7 @@ public final class LexerDump {
       char c = s.charAt(i);
       if (c == '\\') {
         sb.append("\\\\");
-      } else if (c >= 0x20 && c <= 0x7e) {
+      } else if (c >= 0x20 && c <= 0x7e && c != '"') {
         sb.append(c);
       } else {
         sb.append(String.format("\\u%04x", (int) c));

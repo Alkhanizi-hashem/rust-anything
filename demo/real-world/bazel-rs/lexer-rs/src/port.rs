@@ -41,7 +41,9 @@ struct Lexer {
     start: usize,
     end: usize,
     value: Option<Value>,
-    errors: Vec<(usize, i64, Units)>,
+    /// `(token, line, column, message)`: the `nextToken` call that reported it.
+    errors: Vec<(usize, usize, i64, Units)>,
+    calls: usize,
     /// The first position `getLocation` would throw for.
     failure: Option<String>,
     ascii_only: bool,
@@ -145,6 +147,7 @@ impl Lexer {
             end: 0,
             value: None,
             errors: Vec::new(),
+            calls: 0,
             failure: None,
             ascii_only,
             type_syntax,
@@ -194,7 +197,7 @@ impl Lexer {
     fn error_units(&mut self, message: Units, pos: i64) {
         let line = self.line_at(pos);
         let column = pos - self.linestart[line] as i64 + 1;
-        self.errors.push((line, column, message));
+        self.errors.push((self.calls, line, column, message));
     }
 
     // ---- token plumbing ----------------------------------------------------------------------
@@ -238,6 +241,7 @@ impl Lexer {
         ) {
             self.line_only_whitespace_or_comments = false;
         }
+        self.calls += 1;
     }
 
     fn pop_paren(&mut self) {
@@ -965,13 +969,13 @@ fn big_to_decimal(digits: &str, radix: u32) -> String {
 }
 
 /// A string as `LexerDump` writes it: printable ASCII as it is, `\\` for a backslash, `\uXXXX` for
-/// every other UTF-16 unit.
+/// every other UTF-16 unit (and for the quote).
 fn quote(units: &[u16]) -> String {
     let mut out = String::from("\"");
     for &c in units {
         if c == 0x5c {
             out.push_str("\\\\");
-        } else if (0x20..=0x7e).contains(&c) {
+        } else if (0x20..=0x7e).contains(&c) && c != 0x22 {
             out.push(c as u8 as char);
         } else {
             let _ = write!(out, "\\u{c:04x}");
@@ -1027,8 +1031,8 @@ pub fn tokens(source: String, ascii_only: bool, type_syntax: bool) -> Result<Str
     for c in &lexer.comments {
         let _ = writeln!(out, "C {} {}", c.start, quote(&c.text));
     }
-    for (line, column, message) in &lexer.errors {
-        let _ = writeln!(out, "E {line}:{column} {}", quote(message));
+    for (token, line, column, message) in &lexer.errors {
+        let _ = writeln!(out, "E {token} {line}:{column} {}", quote(message));
     }
     Ok(out)
 }
