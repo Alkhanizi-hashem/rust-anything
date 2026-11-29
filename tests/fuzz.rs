@@ -68,11 +68,24 @@ fn diff(dir: &Path) -> harness::DiffOutcome {
 
 fn behavior(dir: &Path) -> bool {
     let gate = rust_anything::gate::gate(dir, &[]).unwrap();
-    gate.checks
+    let check = gate
+        .checks
         .iter()
         .find(|c| c.name == "behavior")
-        .unwrap_or_else(|| panic!("no behavior check: {:?}", gate.checks))
-        .passed
+        .unwrap_or_else(|| panic!("no behavior check: {:?}", gate.checks));
+    if !check.passed {
+        // Say why: the checks around it show a stale build or a recording problem.
+        eprintln!("behavior failed: {}", check.detail);
+        for c in &gate.checks {
+            eprintln!(
+                "  {} {}: {}",
+                if c.passed { "pass" } else { "FAIL" },
+                c.name,
+                c.detail
+            );
+        }
+    }
+    check.passed
 }
 
 #[test]
