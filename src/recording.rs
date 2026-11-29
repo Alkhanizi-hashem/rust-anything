@@ -874,3 +874,237 @@ mod tests {
         assert_eq!(found[0]["fn"], "f");
     }
 }
+
+#[cfg(test)]
+mod verify_tests {
+    use super::*;
+
+    /// A unit `lib.ts` with one export `f`, three recorded cases and the fingerprint file `record`
+    /// writes for them.
+    fn recorded(tag: &str) -> (std::path::PathBuf, Manifest) {
+        let dir = crate::app::temp_dir(tag).unwrap();
+        std::fs::write(
+            dir.join("lib.ts"),
+            "export function f(x: number) { return x }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join(crate::harness::CASES),
+            "{\"fn\":\"f\",\"args\":[1],\"ok\":1}\n{\"fn\":\"f\",\"args\":[2],\"ok\":2}\n{\"fn\":\"f\",\"args\":[3],\"ok\":3}\n",
+        )
+        .unwrap();
+        let m: Manifest = serde_json::from_value(json!({
+            "schema": crate::bridge::SCHEMA,
+            "root": dir,
+            "unit": "lib.ts",
+            "crate_name": "demo",
+            "kind": "napi",
+            "exports": [{"name": "f", "file": "lib.ts", "line": 1, "params": [], "returns": "number", "is_async": false}],
+        }))
+        .unwrap();
+        save_fingerprint(&dir, &m, None).unwrap();
+        (dir, m)
+    }
+
+    fn per_export() -> VerifyOptions {
+        VerifyOptions {
+            per_export: true,
+            accept_dropped: None,
+        }
+    }
+
+    #[test]
+    fn an_untouched_recording_verifies() {
+        let (dir, m) = recorded("verify-ok");
+        let v = verify(&dir, &m, per_export());
+        assert!(v.ok(), "{:?}", v.problems);
+        assert_eq!(v.cases, 3);
+        assert!(v.notes.is_empty(), "{:?}", v.notes);
+    }
+
+    #[test]
+    fn deleting_recorded_from_json_fails_instead_of_switching_the_checks_off() {
+        // The audit's top finding: with the file gone, `stale` and `cases_tampered` both say
+        // `None`, and an agent could then delete the failing lines of cases.jsonl.
+        let (dir, m) = recorded("verify-deleted");
+        std::fs::remove_file(dir.join(RECORDED_FROM)).unwrap();
+        std::fs::write(
+            dir.join(crate::harness::CASES),
+            "{\"fn\":\"f\",\"args\":[1],\"ok\":1}\n",
+        )
+        .unwrap();
+        assert_eq!(cases_tampered(&dir), None, "the old check saw nothing");
+        let v = verify(&dir, &m, per_export());
+        assert!(!v.ok());
+        assert!(
+            v.problems[0].contains("cannot be verified"),
+            "{:?}",
+            v.problems
+        );
+        assert!(
+            v.problems[0].contains("rust-anything record"),
+            "{:?}",
+            v.problems
+        );
+    }
+
+    #[test]
+    fn a_recording_without_a_case_hash_fails_unless_marked_legacy() {
+        let (dir, m) = recorded("verify-legacy");
+        let mut saved: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join(RECORDED_FROM)).unwrap())
+                .unwrap();
+        saved.as_object_mut().unwrap().remove("cases_hash");
+        std::fs::write(dir.join(RECORDED_FROM), saved.to_string()).unwrap();
+        assert!(!verify(&dir, &m, per_export()).ok());
+        // A recording made before fingerprints is accepted only when it says so, and the
+        // verdict carries the note.
+        std::fs::write(
+            dir.join(crate::bridge::MANIFEST),
+            "{\"legacy_recording\": true}\n",
+        )
+        .unwrap();
+        let v = verify(&dir, &m, per_export());
+        assert!(v.ok(), "{:?}", v.problems);
+        assert!(v.legacy);
+        assert!(
+            v.notes.iter().any(|n| n.contains("legacy recording")),
+            "{:?}",
+            v.notes
+        );
+    }
+
+    #[test]
+    fn an_edited_removed_or_stale_recording_fails() {
+        let (dir, m) = recorded("verify-edited");
+        let cases = dir.join(crate::harness::CASES);
+        let original = std::fs::read_to_string(&cases).unwrap();
+        // One line removed.
+        std::fs::write(
+            &cases,
+            original.lines().skip(1).collect::<Vec<_>>().join("\n") + "\n",
+        )
+        .unwrap();
+        let v = verify(&dir, &m, per_export());
+        assert!(
+            v.problems.iter().any(|p| p.contains("edited or removed")),
+            "{:?}",
+            v.problems
+        );
+        // One value edited in place, same number of lines.
+        std::fs::write(&cases, original.replace("\"ok\":2", "\"ok\":9")).unwrap();
+        assert!(!verify(&dir, &m, per_export()).ok());
+        // Restored, then the original changes.
+        std::fs::write(&cases, &original).unwrap();
+        assert!(verify(&dir, &m, per_export()).ok());
+        std::fs::write(
+            dir.join("lib.ts"),
+            "export function f(x: number) { return x + 1 }\n",
+        )
+        .unwrap();
+        let v = verify(&dir, &m, per_export());
+        assert!(
+            v.problems
+                .iter()
+                .any(|p| p.contains("changed since it was recorded")),
+            "{:?}",
+            v.problems
+        );
+    }
+
+    #[test]
+    fn switching_a_unit_on_does_not_make_its_recording_stale() {
+        // `enable` writes a block into the original; the fingerprint is of the file without it.
+        let (dir, m) = recorded("verify-enabled");
+        let text = std::fs::read_to_string(dir.join("lib.ts")).unwrap();
+        let block = "// >>> rust-anything: demo is on. `rust-anything disable x` removes this block.\nf = native.f\n// <<< rust-anything: demo\n";
+        std::fs::write(dir.join("lib.ts"), format!("{block}{text}")).unwrap();
+        assert_eq!(stale(&dir, &m), None);
+        assert!(verify(&dir, &m, per_export()).ok());
+    }
+
+    #[test]
+    fn an_empty_recording_and_an_export_without_a_case_fail() {
+        let (dir, m) = recorded("verify-thin");
+        std::fs::write(
+            dir.join(crate::harness::CASES),
+            "{\"fn\":\"g\",\"args\":[],\"ok\":1}\n",
+        )
+        .unwrap();
+        save_fingerprint(&dir, &m, None).unwrap();
+        let v = verify(&dir, &m, per_export());
+        assert!(
+            v.problems
+                .iter()
+                .any(|p| p.contains("no recorded case for f")),
+            "{:?}",
+            v.problems
+        );
+        // `diff` and `map` do not ask for a case per export.
+        assert!(verify(&dir, &m, VerifyOptions::default()).ok());
+        std::fs::write(dir.join(crate::harness::CASES), "").unwrap();
+        save_fingerprint(&dir, &m, None).unwrap();
+        let v = verify(&dir, &m, VerifyOptions::default());
+        assert!(
+            v.problems
+                .iter()
+                .any(|p| p.contains("holds no recorded case")),
+            "{:?}",
+            v.problems
+        );
+    }
+
+    #[test]
+    fn cases_record_dropped_fail_until_accepted_by_number() {
+        let (dir, m) = recorded("verify-dropped");
+        let mut saved: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join(RECORDED_FROM)).unwrap())
+                .unwrap();
+        saved["generated"] = json!(10);
+        saved["dropped"] = json!(7);
+        std::fs::write(dir.join(RECORDED_FROM), saved.to_string()).unwrap();
+        let v = verify(&dir, &m, per_export());
+        assert!(
+            v.problems
+                .iter()
+                .any(|p| p.contains("could not record 7 of the 10")),
+            "{:?}",
+            v.problems
+        );
+        let accepted = VerifyOptions {
+            accept_dropped: Some(7),
+            ..per_export()
+        };
+        assert!(verify(&dir, &m, accepted).ok());
+        // A recording that does not say (older than the counts) is not failed for it.
+        saved.as_object_mut().unwrap().remove("dropped");
+        std::fs::write(dir.join(RECORDED_FROM), saved.to_string()).unwrap();
+        assert!(verify(&dir, &m, per_export()).ok());
+    }
+
+    #[test]
+    fn loosening_the_comparison_after_record_fails_the_recording() {
+        let (dir, mut m) = recorded("verify-loosened");
+        m.float_tolerance = Some(0.5);
+        let v = verify(&dir, &m, per_export());
+        assert!(
+            v.problems
+                .iter()
+                .any(|p| p.contains("loosened after `record`")),
+            "{:?}",
+            v.problems
+        );
+        // Recorded under that setting, it verifies, and says so on every verdict.
+        save_fingerprint(&dir, &m, None).unwrap();
+        assert!(verify(&dir, &m, per_export()).ok());
+        assert!(
+            Loosening {
+                float_tolerance: Some(0.5),
+                ..Loosening::default()
+            }
+            .line()
+            .contains("float tolerance 0.5")
+        );
+        assert_eq!(Loosening::default().line(), "comparison: exact");
+    }
+}

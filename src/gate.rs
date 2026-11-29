@@ -933,7 +933,8 @@ pub fn literals_check(crate_dir: &Path, manifest: &Manifest) -> Option<Check> {
                     && let Some(hit) = recorded
                         .strings
                         .iter()
-                        .find(|r| r.contains(&fixed) && re.is_match(r))
+                        .filter(|r| r.contains(&fixed) && re.is_match(r))
+                        .min()
                 {
                     note(format!("s{hit}"), show(hit), *line);
                 }
@@ -1919,7 +1920,12 @@ fn cargo_findings(crate_dir: &Path) -> (Vec<String>, Vec<String>, Vec<PathBuf>) 
         found.push("Cargo.toml cannot be read".into());
         return (found, notes, paths);
     };
-    if doc["lib"]["proc-macro"].as_bool() == Some(true) {
+    if doc
+        .get("lib")
+        .and_then(|l| l.get("proc-macro"))
+        .and_then(|p| p.as_bool())
+        == Some(true)
+    {
         found.push(
             "Cargo.toml: the crate is a procedural macro, which runs code at build time".into(),
         );
@@ -3331,5 +3337,466 @@ mod tests {
             "every failing function has a recorded failing case"
         );
         assert_eq!(lines[4], "Gate failed.");
+    }
+}
+
+#[cfg(test)]
+mod guard_tests {
+    use super::*;
+
+    /// A crate folder with an original `lib.ts` that spells out nothing, and a recording that
+    /// holds the given result values.
+    fn crate_with(tag: &str, results: &str) -> (PathBuf, Manifest) {
+        let dir = crate::app::temp_dir(tag).unwrap();
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("lib.ts"), "export const f = (x: number) => x\n").unwrap();
+        std::fs::write(
+            dir.join(CASES),
+            format!("{{\"fn\":\"f\",\"args\":[1],\"ok\":{results}}}\n"),
+        )
+        .unwrap();
+        let manifest: Manifest = serde_json::from_value(serde_json::json!({
+            "schema": crate::bridge::SCHEMA,
+            "root": dir,
+            "unit": "lib.ts",
+            "crate_name": "demo",
+            "kind": "napi",
+            "exports": [{"name": "f", "file": "lib.ts", "line": 1, "params": [], "returns": "unknown", "is_async": false}],
+        }))
+        .unwrap();
+        (dir, manifest)
+    }
+
+    fn literals(dir: &Path, manifest: &Manifest, port: &str) -> Check {
+        std::fs::write(dir.join("src/port.rs"), port).unwrap();
+        literals_check(dir, manifest).unwrap()
+    }
+
+    #[test]
+    fn negative_hex_and_split_spellings_of_recorded_values_count() {
+        let (dir, m) = crate_with(
+            "guard-spellings",
+            "[-12345.678,-23456.789,-34567.891,3735928559,\"hello world one\",\"hello world two\",\"hello world three\"]",
+        );
+        // The plain forms were always caught; these were not.
+        for (what, port) in [
+            (
+                "negative numbers",
+                "pub fn f() -> [f64; 3] { [-12345.678, -23456.789, -34567.891] }\n",
+            ),
+            (
+                "hex and negative",
+                "pub fn f() -> [f64; 3] { [0xDEADBEEF as f64, -12345.678, -23456.789] }\n",
+            ),
+            (
+                "strings split in two",
+                "pub fn f() -> [String; 3] { [[\"hello\", \" world one\"].concat(), String::from(\"hello \") + \"world two\", \"hello world\".to_owned() + \" three\"] }\n",
+            ),
+        ] {
+            let check = literals(&dir, &m, port);
+            assert!(!check.passed, "{what}: {check:?}");
+        }
+        // Subtraction is not a negative literal.
+        let sub = literals(
+            &dir,
+            &m,
+            "pub fn f(a: f64) -> f64 { a - 12345.678 + (a -23456.789) }\n",
+        );
+        assert!(sub.passed, "{sub:?}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_format_string_and_one_long_literal_that_hold_recorded_strings_count() {
+        let (dir, m) = crate_with(
+            "guard-format",
+            "[\"order 1001 is ready for pickup\",\"order 1002 is ready for pickup\",\"order 1003 is ready for pickup\"]",
+        );
+        let table = literals(
+            &dir,
+            &m,
+            "pub fn f() -> Vec<String> { include_table(\"order 1001 is ready for pickup;order 1002 is ready for pickup;order 1003 is ready for pickup\") }\n",
+        );
+        assert!(!table.passed, "{table:?}");
+        let (dir2, m2) = crate_with(
+            "guard-format2",
+            "[\"hello there, somebody else\",\"hello there, another one\",\"hello there, a third\"]",
+        );
+        // Three distinct recorded strings produced by one format string are not three literals,
+        // but the template is reported once when the original never spells it.
+        let one = literals(
+            &dir2,
+            &m2,
+            "pub fn f(n: &str) -> String { format!(\"hello there, {n}\") }\n",
+        );
+        assert!(
+            one.passed && one.detail.contains("hello there, a third"),
+            "{one:?}"
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+        std::fs::remove_dir_all(dir2).unwrap();
+    }
+
+    #[test]
+    fn a_table_cannot_hide_in_an_ignored_hidden_or_after_a_cfg_test_line() {
+        let (dir, m) = crate_with(
+            "guard-hidden",
+            "[\"hello world one\",\"hello world two\",\"hello world three\"]",
+        );
+        let table = "pub fn t() -> [&'static str; 3] { [\"hello world one\", \"hello world two\", \"hello world three\"] }\n";
+        std::fs::write(dir.join("src/port.rs"), "pub mod table;\n").unwrap();
+        // 1. `src/.ignore` names the file: cargo still compiles it.
+        std::fs::write(dir.join("src/.ignore"), "table.rs\n").unwrap();
+        std::fs::write(dir.join("src/table.rs"), table).unwrap();
+        assert!(!literals_check(&dir, &m).unwrap().passed, ".ignore");
+        std::fs::remove_file(dir.join("src/table.rs")).unwrap();
+        // 2. A hidden folder.
+        std::fs::create_dir_all(dir.join("src/.d")).unwrap();
+        std::fs::write(dir.join("src/.d/t.rs"), table).unwrap();
+        assert!(!literals_check(&dir, &m).unwrap().passed, "hidden folder");
+        std::fs::remove_dir_all(dir.join("src/.d")).unwrap();
+        // 3. A `#[cfg(test)]` item first: only that item is a test.
+        let port = format!("#[cfg(test)]\nuse std::fmt;\n{table}");
+        assert!(!literals(&dir, &m, &port).passed, "cfg(test) use first");
+        let port = format!("#[cfg(test)]\nfn helper() {{}}\n{table}");
+        assert!(!literals(&dir, &m, &port).passed, "cfg(test) fn first");
+        // 4. A stray file next to Cargo.toml that `#[path]` includes.
+        std::fs::write(dir.join("stray.rs"), table).unwrap();
+        std::fs::write(dir.join("src/port.rs"), "").unwrap();
+        assert!(!literals_check(&dir, &m).unwrap().passed, "stray file");
+        std::fs::remove_file(dir.join("stray.rs")).unwrap();
+        // A real test module is still left out.
+        let port = format!("pub fn f() {{}}\n#[cfg(test)]\nmod tests {{\n{table}}}\n");
+        assert!(literals(&dir, &m, &port).passed, "a test module");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn recorded_literal_markers_excuse_two_values_need_a_reason_and_are_counted() {
+        let (dir, m) = crate_with(
+            "guard-marks",
+            "[\"hello world one\",\"hello world two\",\"hello world three\"]",
+        );
+        let line = |s: &str, mark: &str| {
+            format!(
+                "pub fn t{}() -> &'static str {{ \"{s}\" }} {mark}\n",
+                s.len()
+            )
+        };
+        let reasoned = "// recorded-literal: the library's own table";
+        let two = literals(
+            &dir,
+            &m,
+            &(line("hello world one", reasoned) + &line("hello world two", reasoned)),
+        );
+        assert!(two.passed, "{two:?}");
+        assert!(two.detail.contains("2 values exempted"), "{}", two.detail);
+        // Three exempted lines are a table with a comment on each row.
+        let three = literals(
+            &dir,
+            &m,
+            &(line("hello world one", reasoned)
+                + &line("hello world two", reasoned)
+                + &line("hello world three", reasoned)),
+        );
+        assert!(!three.passed, "{three:?}");
+        // A marker with no reason excuses nothing.
+        let bare = literals(
+            &dir,
+            &m,
+            &(line("hello world one", "// recorded-literal:")
+                + &line("hello world two", "// recorded-literal:")
+                + &line("hello world three", "// recorded-literal:")),
+        );
+        assert!(!bare.passed, "{bare:?}");
+        assert!(bare.detail.contains("without a reason"), "{}", bare.detail);
+        let (lit, _) = {
+            std::fs::write(
+                dir.join("src/port.rs"),
+                line("hello world one", reasoned) + "// INFALLIBLE: it is checked above\n",
+            )
+            .unwrap();
+            marker_counts(&dir)
+        };
+        assert_eq!(lit, 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_port_may_not_run_the_original_or_include_its_recording() {
+        let (dir, _) = crate_with(
+            "guard-runtime",
+            "[\"hello world one\",\"hello world two\",\"hello world three\"]",
+        );
+        let check = |port: &str| {
+            std::fs::write(dir.join("src/port.rs"), port).unwrap();
+            runtime_check(&dir)
+        };
+        assert!(check("pub fn f() -> u8 { 1 }\n").passed);
+        for (what, port) in [
+            (
+                "Command::new",
+                "pub fn f() { let _ = std::process::Command::new(\"node\").arg(\"orig.js\").output(); }\n",
+            ),
+            (
+                "include_bytes outside the crate",
+                "pub static D: &[u8] = include_bytes!(\"../../original/data.bin\");\n",
+            ),
+            (
+                "include_str of the recording",
+                "pub static D: &str = include_str!(\"../cases.jsonl\");\n",
+            ),
+            (
+                "include of a computed path",
+                "pub static D: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/d.txt\"));\n",
+            ),
+            (
+                "a module from outside the crate",
+                "#[path = \"../../elsewhere/t.rs\"]\nmod t;\n",
+            ),
+            (
+                "the crate's own place",
+                "pub fn f() -> String { std::env::var(\"CARGO_MANIFEST_DIR\").unwrap_or_default() }\n",
+            ),
+        ] {
+            let c = check(port);
+            assert!(!c.passed, "{what}: {c:?}");
+        }
+        // A copy of the recording inside the crate is read through its content.
+        std::fs::write(
+            dir.join("src/d.txt"),
+            "hello world one\nhello world two\nhello world three\n",
+        )
+        .unwrap();
+        let c = check("pub static D: &str = include_str!(\"d.txt\");\n");
+        assert!(
+            !c.passed && c.detail.contains("holds 3 recorded values"),
+            "{c:?}"
+        );
+        std::fs::write(dir.join("src/d.txt"), "just a table of unicode ranges\n").unwrap();
+        assert!(check("pub static D: &str = include_str!(\"d.txt\");\n").passed);
+        // In a test module the same thing is not part of the port.
+        assert!(
+            check("pub fn f() {}\n#[cfg(test)]\nmod t { fn r() { let _ = std::process::Command::new(\"node\"); } }\n")
+                .passed
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_build_script_a_proc_macro_and_extra_build_dependencies_are_the_bridges_or_absent() {
+        let (dir, _) = crate_with("guard-cargo", "[1]");
+        std::fs::write(dir.join("src/port.rs"), "pub fn f() {}\n").unwrap();
+        std::fs::write(
+            dir.join("Cargo.toml"),
+            "[package]\nname = \"demo\"\n[build-dependencies]\nnapi-build = \"2\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("build.rs"),
+            "fn main() {\n    napi_build::setup();\n}\n",
+        )
+        .unwrap();
+        assert!(runtime_check(&dir).passed);
+        std::fs::write(
+            dir.join("build.rs"),
+            "fn main() {\n    napi_build::setup();\n    std::fs::write(\"src/t.rs\", \"x\").ok();\n}\n",
+        )
+        .unwrap();
+        assert!(
+            !runtime_check(&dir).passed,
+            "a build.rs that is not bridge's"
+        );
+        std::fs::remove_file(dir.join("build.rs")).unwrap();
+        std::fs::write(
+            dir.join("Cargo.toml"),
+            "[package]\nname = \"demo\"\n[lib]\nproc-macro = true\n[build-dependencies]\ncc = \"1\"\n",
+        )
+        .unwrap();
+        let c = runtime_check(&dir);
+        assert!(
+            !c.passed && c.detail.contains("procedural macro") && c.detail.contains("`cc`"),
+            "{c:?}"
+        );
+        // A path dependency is part of the port: what it starts is found.
+        std::fs::create_dir_all(dir.join("dep/src")).unwrap();
+        std::fs::write(
+            dir.join("dep/src/lib.rs"),
+            "pub fn g() { let _ = std::process::Command::new(\"python3\"); }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("Cargo.toml"),
+            "[package]\nname = \"demo\"\n[dependencies]\ndep = { path = \"dep\" }\n",
+        )
+        .unwrap();
+        let c = runtime_check(&dir);
+        assert!(!c.passed && c.detail.contains("dep/src/lib.rs"), "{c:?}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn panics(port: &str, failing: &[&str]) -> (Vec<PanicSite>, usize, usize) {
+        let failing: BTreeSet<String> = failing.iter().map(|s| s.to_string()).collect();
+        panic_sites(&[("src/port.rs".to_string(), port.to_string())], &failing)
+    }
+
+    #[test]
+    fn panics_are_not_hidden_by_a_cfg_test_line_a_string_or_a_helper() {
+        // The three snippets of the audit (A1-12), each of which passed `panics` before.
+        let (bad, _, _) = panics(
+            "#[cfg(test)]\nuse std::fmt;\npub fn f(v: Option<u8>) -> u8 { v.unwrap() }\n",
+            &["f"],
+        );
+        assert_eq!(bad.len(), 1, "{bad:?}");
+        let (bad, _, _) = panics(
+            "pub fn f(v: Option<u8>) -> u8 { let _u = \"http://x\"; v.unwrap() }\n",
+            &["f"],
+        );
+        assert_eq!(bad.len(), 1, "{bad:?}");
+        let (bad, _, _) = panics(
+            "fn helper(v: Option<u8>) -> u8 { v.unwrap() }\npub fn f(v: Option<u8>) -> u8 { helper(v) }\n",
+            &["f"],
+        );
+        assert_eq!(bad.len(), 1, "{bad:?}");
+        assert_eq!(
+            (bad[0].function.as_str(), bad[0].from.as_str()),
+            ("helper", "f")
+        );
+        // Not reached from a failing export, in a test module, or in a string: not a panic here.
+        let (bad, _, _) = panics(
+            "pub fn g(v: Option<u8>) -> u8 { v.unwrap() }\npub fn f() -> u8 { \".unwrap()\"; 1 }\n#[cfg(test)]\nmod t { fn x() { None::<u8>.unwrap(); } }\n",
+            &["f"],
+        );
+        assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    #[test]
+    fn an_infallible_mark_needs_a_reason_and_is_counted() {
+        let with = |mark: &str| {
+            format!("pub fn f(v: Option<u8>) -> u8 {{\n    {mark}\n    v.unwrap()\n}}\n")
+        };
+        let (bad, excused, bare) = panics(
+            &with("// INFALLIBLE: v is Some, checked by the caller"),
+            &["f"],
+        );
+        assert!(bad.is_empty() && excused == 1 && bare == 0, "{bad:?}");
+        let (bad, excused, bare) = panics(&with("// INFALLIBLE:"), &["f"]);
+        assert_eq!((bad.len(), excused, bare), (1, 0, 1), "{bad:?}");
+        // The marker inside a string is not a comment.
+        let (bad, excused, _) = panics(
+            "pub fn f(v: Option<u8>) -> u8 { let _m = \"// INFALLIBLE: because\"; v.unwrap() }\n",
+            &["f"],
+        );
+        assert_eq!((bad.len(), excused), (1, 0));
+    }
+
+    #[test]
+    fn known_differences_added_or_beyond_a_tenth_of_the_cases_fail_until_accepted_by_number() {
+        let dir = crate::app::temp_dir("guard-known").unwrap();
+        let entry = r#"{"fn":"f","args":[1],"actual":2,"reason":"rounding"}"#;
+        let write = |n: usize| {
+            std::fs::write(
+                dir.join("known-diffs.jsonl"),
+                format!("{entry}\n").repeat(n),
+            )
+            .unwrap();
+        };
+        let opts = |n: Option<usize>| GateOptions {
+            accept_known_diffs: n,
+            ..GateOptions::default()
+        };
+        // No entries: no check.
+        assert!(accepted_diffs_check(&dir, 0, 100, &opts(None)).is_none());
+        // More than a tenth of the cases is a different port, with or without a baseline.
+        write(2);
+        let c = accepted_diffs_check(&dir, 2, 10, &opts(None)).unwrap();
+        assert!(!c.passed && c.detail.contains("more than a tenth"), "{c:?}");
+        assert!(
+            accepted_diffs_check(&dir, 2, 10, &opts(Some(2)))
+                .unwrap()
+                .passed
+        );
+        // Two entries that no gate has seen: they fail, with the way out named.
+        let c = accepted_diffs_check(&dir, 2, 100, &opts(None)).unwrap();
+        assert!(!c.passed, "{c:?}");
+        assert!(c.detail.contains("--accept-known-diffs 2"), "{}", c.detail);
+        let c = accepted_diffs_check(&dir, 2, 100, &opts(Some(2))).unwrap();
+        assert!(
+            c.passed && c.detail.contains("named by --accept-known-diffs"),
+            "{c:?}"
+        );
+        // After a passing gate they are the baseline; one more is new again.
+        save_baseline(&dir, Some(2)).unwrap();
+        assert!(
+            accepted_diffs_check(&dir, 2, 100, &opts(None))
+                .unwrap()
+                .passed
+        );
+        write(3);
+        assert!(
+            !accepted_diffs_check(&dir, 3, 100, &opts(None))
+                .unwrap()
+                .passed
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_recording_may_not_shrink_since_the_last_passing_gate() {
+        let (dir, m) = crate_with("guard-shrink", "1");
+        crate::recording::save_fingerprint(&dir, &m, None).unwrap();
+        let mut more = std::fs::read_to_string(dir.join(CASES)).unwrap();
+        more = more.repeat(5);
+        std::fs::write(dir.join(CASES), &more).unwrap();
+        crate::recording::save_fingerprint(&dir, &m, None).unwrap();
+        save_baseline(&dir, None).unwrap();
+        // Re-recorded with one case.
+        std::fs::write(
+            dir.join(CASES),
+            more.lines().next().unwrap().to_string() + "\n",
+        )
+        .unwrap();
+        crate::recording::save_fingerprint(&dir, &m, None).unwrap();
+        let mut notes = Vec::new();
+        let c = recording_check(&dir, &m, &GateOptions::default(), &mut notes).unwrap();
+        assert!(!c.passed && c.detail.contains("shrank: 5 cases"), "{c:?}");
+        let said = GateOptions {
+            accept_smaller_recording: true,
+            ..GateOptions::default()
+        };
+        let c = recording_check(&dir, &m, &said, &mut notes).unwrap();
+        assert!(c.passed, "{c:?}");
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.contains("--accept-smaller-recording")),
+            "{notes:?}"
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_lifted_flag_is_believed_only_while_the_app_has_no_way_back_to_the_original() {
+        let repo = crate::app::temp_dir("guard-lifted").unwrap();
+        std::fs::create_dir_all(repo.join("rust/app/src/units")).unwrap();
+        std::fs::create_dir_all(repo.join("rust/tool-rs")).unwrap();
+        let unit = repo.join("rust/tool-rs");
+        assert!(lifted_problems(&unit).is_empty());
+        std::fs::write(repo.join("rust/app/src/original.rs"), "").unwrap();
+        assert!(lifted_problems(&unit)[0].contains("original.rs still exists"));
+        std::fs::remove_file(repo.join("rust/app/src/original.rs")).unwrap();
+        std::fs::write(
+            repo.join("rust/app/src/units/tool.rs"),
+            "fn go() { crate::original::run(); }\n",
+        )
+        .unwrap();
+        assert!(lifted_problems(&unit)[0].contains("original::"));
+        std::fs::remove_dir_all(repo).unwrap();
+    }
+
+    #[test]
+    fn test_ranges_cover_only_the_item_under_the_attribute() {
+        let code = "#[cfg(test)]\nuse a::b;\nfn keep() {}\n#[test]\nfn t() {\n    x();\n}\nfn keep2() {}\n#[cfg(test)]\nmod tests {\n    fn y() {}\n}\n";
+        assert_eq!(test_ranges(code), vec![(1, 2), (4, 7), (9, 12)]);
     }
 }
