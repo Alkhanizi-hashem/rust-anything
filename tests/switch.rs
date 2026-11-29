@@ -891,3 +891,142 @@ fn a_ruby_shadow_written_elsewhere_still_finds_the_built_extension() {
     assert_eq!(load(&out.path), "4");
     std::fs::remove_dir_all(root).unwrap();
 }
+
+/// A bridged Python unit with a recording of its one export, written the way `record` writes it
+/// (the cases, then the fingerprint file), and a stand-in module for the built Rust.
+fn recorded_unit(name: &str) -> (PathBuf, PathBuf) {
+    let root = scratch(name, "go-fuzzy");
+    let crate_dir = bridged(&root, "fuzzy.py", "dedupe-rs", &["levenshtein"]);
+    let package = crate_dir.join("python/dedupe_rs");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(
+        package.join("__init__.py"),
+        "def dedupe(names, limit):\n    return []\n",
+    )
+    .unwrap();
+    std::fs::write(
+        crate_dir.join("cases.jsonl"),
+        "{\"fn\":\"dedupe\",\"args\":[[\"ab\",\"ac\"],1],\"ok\":[[\"ab\",\"ac\"]]}\n\
+         {\"fn\":\"dedupe\",\"args\":[[],1],\"ok\":[]}\n",
+    )
+    .unwrap();
+    let manifest = bridge::Manifest::load(&crate_dir).unwrap();
+    rust_anything::recording::save_fingerprint(&crate_dir, &manifest, None).unwrap();
+    (root, crate_dir)
+}
+
+fn enable_cli(crate_dir: &Path, extra: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_rust-anything"))
+        .arg("enable")
+        .arg(crate_dir)
+        .args(extra)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn enable_checks_the_recording_before_it_edits_a_source_file() {
+    if common::python().is_none() {
+        return;
+    }
+    let (root, crate_dir) = recorded_unit("enable-guard");
+    let manifest = bridge::Manifest::load(&crate_dir).unwrap();
+    let original = std::fs::read(root.join("fuzzy.py")).unwrap();
+
+    // A freshly bridged crate and an untouched recording pass the same checks `gate` runs.
+    enable::guard(&crate_dir, &manifest, false).expect("a recording as `record` wrote it");
+
+    // The fingerprint file is deleted, and a failing line with it: `enable` went on before.
+    std::fs::remove_file(crate_dir.join("recorded-from.json")).unwrap();
+    let out = enable_cli(&crate_dir, &[]);
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(!out.status.success(), "{stderr}");
+    assert!(stderr.contains("cannot be verified"), "{stderr}");
+    assert_eq!(std::fs::read(root.join("fuzzy.py")).unwrap(), original);
+
+    // `--force` goes on, and says what it went past, in the output and in the audit log.
+    let out = enable_cli(&crate_dir, &["--force"]);
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(stdout.contains("FORCED past a failing check"), "{stdout}");
+    assert!(stdout.contains("comparison: exact"), "{stdout}");
+    let log = Command::new(env!("CARGO_BIN_EXE_rust-anything"))
+        .arg("log")
+        .arg(&root)
+        .output()
+        .unwrap();
+    let log = String::from_utf8_lossy(&log.stdout).into_owned();
+    assert!(log.contains("note: FORCED past a failing check"), "{log}");
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn enable_refuses_a_stale_an_edited_and_a_cheating_port() {
+    if common::python().is_none() {
+        return;
+    }
+    let (root, crate_dir) = recorded_unit("enable-guard2");
+    let manifest = bridge::Manifest::load(&crate_dir).unwrap();
+    let refused = |why: &str| {
+        let err = enable::guard(&crate_dir, &manifest, false).unwrap_err();
+        let text = format!("{err:#}");
+        assert!(text.contains(why), "{why}: {text}");
+        // With force the same problem is a note, not an error.
+        let notes = enable::guard(&crate_dir, &manifest, true).unwrap();
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.starts_with("FORCED past a failing check")),
+            "{notes:?}"
+        );
+    };
+    // A case removed from the recording.
+    let cases = std::fs::read_to_string(crate_dir.join("cases.jsonl")).unwrap();
+    std::fs::write(
+        crate_dir.join("cases.jsonl"),
+        cases.lines().skip(1).collect::<Vec<_>>().join("\n") + "\n",
+    )
+    .unwrap();
+    refused("edited or removed");
+    std::fs::write(crate_dir.join("cases.jsonl"), &cases).unwrap();
+    // The original changed after it was recorded.
+    let source = std::fs::read_to_string(root.join("fuzzy.py")).unwrap();
+    std::fs::write(
+        root.join("fuzzy.py"),
+        format!("{source}\n# upstream change\n"),
+    )
+    .unwrap();
+    refused("changed since it was recorded");
+    std::fs::write(root.join("fuzzy.py"), &source).unwrap();
+    enable::guard(&crate_dir, &manifest, false).unwrap();
+    // A port that starts the original instead of porting it.
+    std::fs::write(
+        crate_dir.join("src/port.rs"),
+        "pub fn dedupe() { let _ = std::process::Command::new(\"python3\").arg(\"fuzzy.py\").output(); }\n",
+    )
+    .unwrap();
+    refused("starts a program");
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn switching_a_unit_on_does_not_make_its_recording_look_stale() {
+    if common::python().is_none() {
+        return;
+    }
+    // `enable` writes a block into the original, and `gate` then failed on `recording` for every
+    // enabled unit (and `go` could not run twice).
+    let (root, crate_dir) = recorded_unit("enable-stale");
+    let manifest = bridge::Manifest::load(&crate_dir).unwrap();
+    enable::enable(&crate_dir).unwrap();
+    assert!(enable::is_enabled(&crate_dir).unwrap());
+    assert_eq!(rust_anything::recording::stale(&crate_dir, &manifest), None);
+    enable::guard(&crate_dir, &manifest, false).expect("still the recording of this original");
+    enable::disable(&crate_dir).unwrap();
+    assert_eq!(rust_anything::recording::stale(&crate_dir, &manifest), None);
+    std::fs::remove_dir_all(root).unwrap();
+}

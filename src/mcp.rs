@@ -142,6 +142,25 @@ fn spawn_call(
     (cancelled, worker)
 }
 
+/// The result of a tool that ran. A verdict that says no is a failed call, not a successful one
+/// with `passed: false` inside: clients that read `isError` see it, and `verdict` and `ok` say it
+/// in the structured result for the tools that have one.
+fn tool_result(name: &str, mut value: Value) -> Value {
+    let failed = verdict_failed(name, &value);
+    if let (Some(failed), Some(object)) = (failed, value.as_object_mut()) {
+        object.insert(
+            "verdict".into(),
+            json!(if failed { "fail" } else { "pass" }),
+        );
+        object.insert("ok".into(), json!(!failed));
+    }
+    json!({
+        "content": [{ "type": "text", "text": serde_json::to_string_pretty(&value).unwrap_or_default() }],
+        "structuredContent": value,
+        "isError": failed == Some(true),
+    })
+}
+
 /// Whether a tool that gives a verdict said no: `Some(true)` for a failed gate, a diff with
 /// failing cases or an untrustworthy recording, a replay with failures, a refused lift, drift, a
 /// `go` that stopped short of switching on; `None` for a tool with no verdict.
@@ -206,23 +225,7 @@ pub fn handle(request: &Value) -> Option<Value> {
             let name = request["params"]["name"].as_str().unwrap_or_default();
             let args = &request["params"]["arguments"];
             match call(name, args) {
-                Ok(mut value) => {
-                    // A verdict that says no is a failed call, not a successful one with a
-                    // `passed: false` inside: clients that read `isError` see it.
-                    let failed = verdict_failed(name, &value);
-                    if let (Some(failed), Some(object)) = (failed, value.as_object_mut()) {
-                        object.insert(
-                            "verdict".into(),
-                            json!(if failed { "fail" } else { "pass" }),
-                        );
-                        object.insert("ok".into(), json!(!failed));
-                    }
-                    json!({
-                        "content": [{ "type": "text", "text": serde_json::to_string_pretty(&value).unwrap_or_default() }],
-                        "structuredContent": value,
-                        "isError": failed == Some(true),
-                    })
-                }
+                Ok(value) => tool_result(name, value),
                 Err(e) => {
                     let text = format!("{e:#}");
                     json!({
@@ -1518,6 +1521,51 @@ fn call(name: &str, args: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_verdict_that_says_no_is_an_error_result() {
+        let gate_fail = tool_result(
+            "gate",
+            json!({ "passed": false, "checks": [{ "name": "behavior", "passed": false }] }),
+        );
+        assert_eq!(gate_fail["isError"], true);
+        assert_eq!(gate_fail["structuredContent"]["verdict"], "fail");
+        assert_eq!(gate_fail["structuredContent"]["ok"], false);
+        let gate_pass = tool_result("gate", json!({ "passed": true, "checks": [] }));
+        assert_eq!(gate_pass["isError"], false);
+        assert_eq!(gate_pass["structuredContent"]["verdict"], "pass");
+        // A diff with failing cases, or with a recording that cannot be trusted, fails.
+        let failing = json!({ "total": 3, "passed": 2, "failed": 1 });
+        assert_eq!(tool_result("diff", failing)["isError"], true);
+        let stale = tool_result(
+            "diff",
+            json!({ "total": 3, "passed": 3, "failed": 0,
+                    "recording": { "problems": ["lib.ts changed since it was recorded"] } }),
+        );
+        assert_eq!(
+            stale["isError"], true,
+            "a stale recording is not a green diff"
+        );
+        let clean = json!({ "total": 3, "passed": 3, "failed": 0, "recording": { "problems": [] } });
+        assert_eq!(tool_result("diff", clean)["isError"], false);
+        for (tool, value) in [
+            ("app_replay", json!({ "failures": [{ "case": "a" }] })),
+            ("app_lift", json!({ "lifted": false })),
+            ("app_drift", json!({ "drifted": true })),
+            ("go", json!({ "stage": "gate_failed" })),
+            ("go", json!({ "stage": "thin" })),
+        ] {
+            assert_eq!(tool_result(tool, value)["isError"], true, "{tool}");
+        }
+        assert_eq!(
+            tool_result("go", json!({ "stage": "on" }))["isError"],
+            false
+        );
+        // A tool with no verdict adds none.
+        let log = tool_result("log", json!({ "entries": [] }));
+        assert_eq!(log["isError"], false);
+        assert!(log["structuredContent"].get("verdict").is_none());
+    }
 
     #[test]
     fn initialize_instructions_name_every_language_not_only_ts_js() {
