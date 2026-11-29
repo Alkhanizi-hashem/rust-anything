@@ -21,7 +21,13 @@ module RustAnythingCodec
       return { "$num" => "-0" } if v.zero? && (1.0 / v).negative?
 
       v
-    when Integer, String, true, false, nil then v
+    when String
+      # Not valid text (a `byteslice` cut inside a character): by its bytes, as JSON cannot hold
+      # it and the case must not be left out of the recording.
+      return { "$bytes" => v.bytes } if !v.valid_encoding? || (v.encoding == Encoding::BINARY && !v.ascii_only?)
+
+      v
+    when Integer, true, false, nil then v
     when Symbol then { "$sym" => v.to_s }
     when Array then v.map { |x| enc(x) }
     when Hash
@@ -744,5 +750,32 @@ end)";
         assert!(!rs.contains("guard(ruby, || port::pong())"), "{rs}");
         assert!(rs.contains("guard(ruby, || Ok(port::pure_pong()))"), "{rs}");
         assert!(rs.contains("guard(ruby, || port::echo(s))"), "{rs}");
+    }
+
+    /// A string cut inside a character is not valid JSON text: it used to make the driver skip
+    /// the whole case, so a port that cut by characters was never compared.
+    #[test]
+    fn the_codec_records_a_string_cut_inside_a_character_by_its_bytes() {
+        if std::process::Command::new("ruby")
+            .arg("--version")
+            .output()
+            .is_err()
+        {
+            return;
+        }
+        let script = format!(
+            "require \"json\"\n{CODEC_RB}\nputs JSON.generate([\
+             RustAnythingCodec.enc(\"h\\u00e9llo\".byteslice(0, 2)), RustAnythingCodec.enc(\"h\\u00e9\")])"
+        );
+        let out = std::process::Command::new("ruby")
+            .arg("-e")
+            .arg(script)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout).trim(),
+            "[{\"$bytes\":[104,195]},\"h\u{e9}\"]"
+        );
     }
 }
