@@ -396,9 +396,28 @@ fn interpolation_end(lang: Lang, quote: u8, b: &[u8], open: usize, at: usize) ->
         _ => return None,
     };
     let open_bracket = if close == b'}' { b'{' } else { b'(' };
+    // Comments inside the expression (`${ /* } */ process.env.HOME }`): a bracket in one does not
+    // close it.
+    let slash_comments = matches!(
+        lang,
+        Lang::Kotlin | Lang::Ts | Lang::Csharp | Lang::Php | Lang::Swift
+    );
     let mut depth = 1;
     let mut k = code_from;
     while k < b.len() {
+        if slash_comments && b[k] == b'/' && b.get(k + 1) == Some(&b'*') {
+            // To the end of the comment; an unterminated one never closes the interpolation.
+            let end = b[k + 2..].windows(2).position(|w| w == b"*/")?;
+            k += end + 4;
+            continue;
+        }
+        if slash_comments && b[k] == b'/' && b.get(k + 1) == Some(&b'/') {
+            k += b[k..]
+                .iter()
+                .position(|&c| c == b'\n')
+                .unwrap_or(b.len() - k);
+            continue;
+        }
         match b[k] {
             q @ (b'"' | b'\'') if q != quote || depth > 0 => {
                 // A string inside the interpolation: skip it whole.
@@ -866,6 +885,29 @@ mod tests {
             "x = \"os.environ {os.environ}\"\nf = f\"os.environ {1}\"",
         );
         assert!(!plain.contains("os.environ"), "{plain:?}");
+        // A bracket inside a comment in the expression does not close it, and the code after the
+        // comment stays visible.
+        for (lang, code) in [
+            (
+                Lang::Ts,
+                "const f = (x) => `${ /* } */ process.env.HOME }/${x}`",
+            ),
+            (
+                Lang::Kotlin,
+                "fun f(x: Int) = \"${ /* } */ System.getenv(\"HOME\") }:$x\"",
+            ),
+            (
+                Lang::Ts,
+                "const f = (x) => `${ // }\n process.env.HOME }/${x}`",
+            ),
+        ] {
+            let blanked = blank(lang, code);
+            let env = environment(lang).iter().any(|e| blanked.contains(e));
+            assert!(
+                env,
+                "{lang:?}: a comment closed the interpolation: {blanked:?}"
+            );
+        }
         // An interpolation that never closes leaves the rest of the literal blanked.
         let open = blank(
             Lang::Kotlin,

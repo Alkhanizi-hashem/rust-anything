@@ -1562,28 +1562,33 @@ func hasOption(options, want string) bool {
 	return false
 }
 
-// quotedScalar is what the `,string` option makes of a bool, number or string field: the value
-// as JSON text, inside a string. Other kinds, and the markers for NaN and infinities, stay.
-func quotedScalar(v reflect.Value, encoded any) any {
-	for v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
+// quotedScalar is what the `,string` option makes of a field: the value as JSON text, inside a
+// string. encoding/json applies it by the field's declared type (a bool, number or string, or a
+// pointer to one), so a scalar held in an `any` field is left as it is. NaN, infinities and a string
+// already carried as {"$bytes": ...} stay.
+func quotedScalar(declared reflect.Type, v reflect.Value, encoded any) any {
+	for declared.Kind() == reflect.Pointer {
+		declared = declared.Elem()
+	}
+	switch declared.Kind() {
+	case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+	case reflect.String:
+		if _, plain := encoded.(string); !plain {
+			return encoded
+		}
+	case reflect.Float32, reflect.Float64:
+	default:
+		return encoded
+	}
+	for v.Kind() == reflect.Pointer {
 		if v.IsNil() {
 			return encoded
 		}
 		v = v.Elem()
 	}
-	switch v.Kind() {
-	case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
-	case reflect.String:
-		// A string that is not valid UTF-8 is already a {"$bytes": ...} marker: leave it.
-		if _, plain := encoded.(string); !plain {
-			return encoded
-		}
-	case reflect.Float32, reflect.Float64:
-		if math.IsNaN(v.Float()) || math.IsInf(v.Float(), 0) {
-			return encoded
-		}
-	default:
+	if (v.Kind() == reflect.Float32 || v.Kind() == reflect.Float64) &&
+		(math.IsNaN(v.Float()) || math.IsInf(v.Float(), 0)) {
 		return encoded
 	}
 	text, err := json.Marshal(encoded)
@@ -1619,7 +1624,7 @@ func encodeStruct(v reflect.Value, depth int, out orderedObject) orderedObject {
 		value := deepEncode(v.Field(i), depth+1)
 		// `json:",string"` writes a number, bool or string field as a JSON string.
 		if hasOption(options, "string") {
-			value = quotedScalar(v.Field(i), value)
+			value = quotedScalar(field.Type, v.Field(i), value)
 		}
 		out = append(out, orderedField{name, value})
 	}
@@ -2356,11 +2361,14 @@ type Mixed struct {
 	N    int               `json:"n,string"`
 	On   bool              `json:"on,string"`
 	Name string            `json:"name,string"`
+	Any  any               `json:"any,string"`
+	Ptr  *int              `json:"ptr,string"`
 	Bad  string
 }
 
 func Mix(n int) Mixed {
-	return Mixed{Tags: []string{}, Meta: map[string]string{}, N: 42, On: true, Name: "ab", Bad: "x\xff"}
+	seven := 7
+	return Mixed{Tags: []string{}, Meta: map[string]string{}, N: 42, On: true, Name: "ab", Any: 42, Ptr: &seven, Bad: "x\xff"}
 }
 
 func Total(xs []float64) float64 {
@@ -2454,6 +2462,10 @@ func Cut(s string, n int) string { return s[:n] }
                 "n": "42",
                 "on": "true",
                 "name": "\"ab\"",
+                // `,string` goes by the declared type: not for a scalar held in `any`, yes for a
+                // pointer to one.
+                "any": 42,
+                "ptr": "7",
                 "Bad": {"$bytes": [120, 255]},
             }),
             "{lines:?}"
