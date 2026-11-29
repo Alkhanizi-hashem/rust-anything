@@ -242,6 +242,15 @@ recorded error: return `Err` where the original throws. Gate also fails a port t
 recorded results into its code, has fewer tests or assertions than at its last passing gate, or
 runs on an edited `cases.jsonl`: compute every result, and never weaken a test or the recording.
 
+**Never loosen a verdict to turn it green.** These flags make a pass weaker, and only the user
+decides to use them, after reading what they cover: `--accept-known-diffs`,
+`--accept-smaller-recording`, `--accept-dropped` and `record --allow-dropped`, `--float-tolerance`
+(above `1e-6` also `--allow-large-tolerance`), `--ignore-key-order`, and `enable --force`. Do not
+add lines to `known-diffs.jsonl`, delete `recorded-from.json` or a recorded case, or lower
+`go --min-cases` to get a pass. Each loosening is printed on the first line of the verdict; quote
+it in your report. A pass whose `comparison` line lists a tolerance, accepted differences or
+dropped inputs is a weaker pass: say so.
+
 Then report to the user, and **wait for their go-ahead before the next unit**:
 
 - what changed (files, functions, bridge, batches),

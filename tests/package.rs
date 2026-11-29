@@ -236,10 +236,21 @@ fn napi_package_installs_from_tarballs_and_falls_back_to_the_original() {
         ],
     );
     assert_eq!(native, "false");
-    let (passed, total) = replay(&dir, &installed.join("index.cjs"));
-    assert_eq!(passed, total);
-    // The original answered those cases, and the package says so: a check that must exercise Rust
-    // (`RUST_ANYTHING_MODE=new`) cannot pass through it.
+    // `diff` through a package that cannot load its Rust build must fail: it used to pass N/N on
+    // the original's answers, with no Rust running.
+    let through_fallback = harness::diff(&DiffOptions {
+        crate_dir: &dir,
+        module: Some(&installed.join("index.cjs")),
+        ignore_key_order: false,
+        node_args: &[],
+        float_tolerance: None,
+    });
+    let error = format!("{:#}", through_fallback.unwrap_err());
+    assert!(
+        error.contains("does not fall back to the original"),
+        "{error}"
+    );
+    // In ordinary use the package still answers from the original, and says so.
     assert_eq!(run(&app, "node", &["-e", backend]), "original");
     let strict = Command::new("node")
         .args(["-e", backend])

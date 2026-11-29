@@ -777,10 +777,17 @@ fn the_python_shadow_reports_keyword_arguments_as_they_were_before_the_call() {
     // An original that changes the list it is given: the report must still show the input.
     std::fs::write(
         root.join("grow.py"),
-        "def grow(items):\n    items.append('x')\n    return len(items)\n",
+        // Bridged as a function that changes nothing (`bridge` keeps one that changes its argument in
+        // Python); the mutating original replaces it below, as the shadow reads it when it is called.
+        "def grow(items):\n    return len(items) + 1\n",
     )
     .unwrap();
     let crate_dir = bridged(&root, "grow.py", "grow-rs", &[]);
+    std::fs::write(
+        root.join("grow.py"),
+        "def grow(items):\n    items.append('x')\n    return len(items)\n",
+    )
+    .unwrap();
     let package = crate_dir.join("python/grow_rs");
     std::fs::create_dir_all(&package).unwrap();
     std::fs::write(
@@ -821,10 +828,17 @@ fn the_python_shadow_never_fails_a_call_because_a_keyword_cannot_be_encoded() {
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(
         root.join("grow.py"),
-        "def grow(items):\n    items.append('x')\n    return len(items)\n",
+        // Bridged as a function that changes nothing (`bridge` keeps one that changes its argument in
+        // Python); the mutating original replaces it below, as the shadow reads it when it is called.
+        "def grow(items):\n    return len(items) + 1\n",
     )
     .unwrap();
     let crate_dir = bridged(&root, "grow.py", "grow-rs", &[]);
+    std::fs::write(
+        root.join("grow.py"),
+        "def grow(items):\n    items.append('x')\n    return len(items)\n",
+    )
+    .unwrap();
     let package = crate_dir.join("python/grow_rs");
     std::fs::create_dir_all(&package).unwrap();
     std::fs::write(
