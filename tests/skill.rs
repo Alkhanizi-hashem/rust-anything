@@ -153,147 +153,6 @@ fn links_between_skill_files_resolve() {
     assert!(broken.is_empty(), "{broken:?}");
 }
 
-#[test]
-fn the_docs_name_every_language_bridge_refuses_batches_for() {
-    let dir = std::env::temp_dir().join(format!("ra-batch-refusals-{}", std::process::id()));
-    let skill = std::fs::read_to_string(skill_dir().join("SKILL.md")).unwrap();
-    let bullet = skill
-        .split("- Items and other arguments:")
-        .nth(1)
-        .and_then(|rest| rest.split("\n- ").next())
-        .expect("SKILL.md lists what a batch takes");
-    let words: Vec<&str> = bullet
-        .split_whitespace()
-        .map(|w| w.trim_matches(|c| ",.;:()`".contains(c)))
-        .collect();
-    let how_it_works = std::fs::read_to_string(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/how-it-works.md"),
-    )
-    .unwrap();
-    let claim = how_it_works
-        .lines()
-        .find_map(|l| {
-            l.split("gets batches")
-                .next()
-                .filter(|_| l.contains("gets batches"))
-        })
-        .expect("how-it-works.md says which languages get batches");
-    let claim_words: Vec<&str> = claim
-        .split_whitespace()
-        .map(|w| w.trim_matches(|c| ",.;:()`".contains(c)))
-        .collect();
-    for (language, name) in [
-        ("c", "C"),
-}
-
-#[test]
-fn the_skill_names_every_language_profile_refuses() {
-    use rust_anything::lang::Lang;
-    let dir = std::env::temp_dir().join(format!("ra-profile-refusals-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let skill = std::fs::read_to_string(skill_dir().join("SKILL.md")).unwrap();
-    let paragraph = skill
-        .split("It runs a real workload")
-        .nth(1)
-        .and_then(|rest| rest.split("\n\n").next())
-        .expect("SKILL.md describes what profile runs");
-    let words: Vec<&str> = paragraph
-        .split_whitespace()
-        .map(|w| w.trim_matches(|c| ",.;:()`".contains(c)))
-        .collect();
-    for lang in [
-        Lang::C,
-        Lang::Kotlin,
-        Lang::Php,
-        Lang::Csharp,
-        Lang::Powershell,
-        Lang::Swift,
-    ] {
-        // Refused before the workload runs, so `true` is never started.
-        let err = rust_anything::profile::profile(&dir, &["true".into()], Some(lang))
-            .expect_err(&format!("{} should be refused", lang.name()))
-            .to_string();
-        assert!(
-            err.contains("workloads"),
-            "{}: not the language refusal: {err}",
-            lang.name()
-        );
-        assert!(
-            words.contains(&lang.name()),
-            "the skill's profile paragraph does not name {}: {paragraph}",
-            lang.name()
-}
-
-#[test]
-fn the_languages_shadow_refuses_are_named_where_the_docs_tell_you_to_run_it() {
-    let dir = std::env::temp_dir().join(format!("ra-shadow-refusals-{}", std::process::id()));
-    let skill = std::fs::read_to_string(skill_dir().join("SKILL.md")).unwrap();
-    let step = skill
-        .split("## 4. Ship it safely")
-        .nth(1)
-        .and_then(|rest| rest.split("\n## ").next())
-        .expect("SKILL.md has a step 4");
-    let table = std::fs::read_to_string(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/how-it-works.md"),
-    )
-    .unwrap();
-    let row = table
-        .lines()
-        .find(|l| l.starts_with("| 4. Shadow |"))
-        .expect("how-it-works.md has a Shadow row");
-    for (language, name) in [
-        ("php", "PHP"),
-        ("csharp", "C#"),
-        ("powershell", "PowerShell"),
-        ("swift", "Swift"),
-    ] {
-        let crate_dir = dir.join(language);
-        std::fs::create_dir_all(&crate_dir).unwrap();
-        std::fs::write(
-            crate_dir.join(rust_anything::bridge::MANIFEST),
-            format!(
-                r#"{{"schema": "rust-anything/bridge@1", "root": ".", "unit": "a", "language": "{language}", "kind": "ffi", "crate_name": "a-rs", "exports": []}}"#
-            ),
-        )
-        .unwrap();
-        let err = rust_anything::bridge::add_batches(&crate_dir, &["f:a".to_string()])
-            .map(|_| ())
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("`--batch` is not available"), "{name}: {err}");
-        assert!(
-            words.contains(&name),
-            "the skill's batch bullet does not name {name}: {bullet}"
-        );
-        assert!(
-            claim_words.contains(&name),
-            "how-it-works.md does not name {name}: {claim}"
-        }
-
-        #[test]
-        let err = rust_anything::shadow::shadow(&crate_dir, None)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("no shadow module"), "{name}: {err}");
-        assert!(
-            step.contains(name),
-            "step 4 of SKILL.md does not name {name}"
-        );
-        assert!(
-            row.contains(name),
-            "the Shadow row does not name {name}: {row}"
-        );
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-}
-}
-
-#[test]
-}
-
-#[test]
-
-#[test]
 /// The names of the tools `rust-anything mcp` lists.
 fn mcp_tool_names() -> Vec<String> {
     use std::io::Write as _;
@@ -341,4 +200,155 @@ fn the_skill_names_every_tool_the_mcp_server_lists() {
         missing.is_empty(),
         "SKILL.md does not name these MCP tools: {missing:?}"
     );
+}
+
+#[test]
+fn the_languages_shadow_refuses_are_named_where_the_docs_tell_you_to_run_it() {
+    let dir = std::env::temp_dir().join(format!("ra-shadow-refusals-{}", std::process::id()));
+    let skill = std::fs::read_to_string(skill_dir().join("SKILL.md")).unwrap();
+    let step = skill
+        .split("## 4. Ship it safely")
+        .nth(1)
+        .and_then(|rest| rest.split("\n## ").next())
+        .expect("SKILL.md has a step 4");
+    let table = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/how-it-works.md"),
+    )
+    .unwrap();
+    let row = table
+        .lines()
+        .find(|l| l.starts_with("| 4. Shadow |"))
+        .expect("how-it-works.md has a Shadow row");
+    for (language, name) in [
+        ("php", "PHP"),
+        ("csharp", "C#"),
+        ("powershell", "PowerShell"),
+        ("swift", "Swift"),
+    ] {
+        let crate_dir = dir.join(language);
+        std::fs::create_dir_all(&crate_dir).unwrap();
+        std::fs::write(
+            crate_dir.join(rust_anything::bridge::MANIFEST),
+            format!(
+                r#"{{"schema": "rust-anything/bridge@1", "root": ".", "unit": "a", "language": "{language}", "kind": "ffi", "crate_name": "a-rs", "exports": []}}"#
+            ),
+        )
+        .unwrap();
+        let err = rust_anything::shadow::shadow(&crate_dir, None)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("no shadow module"), "{name}: {err}");
+        assert!(
+            step.contains(name),
+            "step 4 of SKILL.md does not name {name}"
+        );
+        assert!(
+            row.contains(name),
+            "the Shadow row does not name {name}: {row}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_skill_names_every_language_profile_refuses() {
+    use rust_anything::lang::Lang;
+    let dir = std::env::temp_dir().join(format!("ra-profile-refusals-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let skill = std::fs::read_to_string(skill_dir().join("SKILL.md")).unwrap();
+    let paragraph = skill
+        .split("It runs a real workload")
+        .nth(1)
+        .and_then(|rest| rest.split("\n\n").next())
+        .expect("SKILL.md describes what profile runs");
+    let words: Vec<&str> = paragraph
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c| ",.;:()`".contains(c)))
+        .collect();
+    for lang in [
+        Lang::C,
+        Lang::Kotlin,
+        Lang::Php,
+        Lang::Csharp,
+        Lang::Powershell,
+        Lang::Swift,
+    ] {
+        // Refused before the workload runs, so `true` is never started.
+        let err = rust_anything::profile::profile(&dir, &["true".into()], Some(lang))
+            .expect_err(&format!("{} should be refused", lang.name()))
+            .to_string();
+        assert!(
+            err.contains("workloads"),
+            "{}: not the language refusal: {err}",
+            lang.name()
+        );
+        assert!(
+            words.contains(&lang.name()),
+            "the skill's profile paragraph does not name {}: {paragraph}",
+            lang.name()
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_docs_name_every_language_bridge_refuses_batches_for() {
+    let dir = std::env::temp_dir().join(format!("ra-batch-refusals-{}", std::process::id()));
+    let skill = std::fs::read_to_string(skill_dir().join("SKILL.md")).unwrap();
+    let bullet = skill
+        .split("- Items and other arguments:")
+        .nth(1)
+        .and_then(|rest| rest.split("\n- ").next())
+        .expect("SKILL.md lists what a batch takes");
+    let words: Vec<&str> = bullet
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c| ",.;:()`".contains(c)))
+        .collect();
+    let how_it_works = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/how-it-works.md"),
+    )
+    .unwrap();
+    let claim = how_it_works
+        .lines()
+        .find_map(|l| {
+            l.split("gets batches")
+                .next()
+                .filter(|_| l.contains("gets batches"))
+        })
+        .expect("how-it-works.md says which languages get batches");
+    let claim_words: Vec<&str> = claim
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c| ",.;:()`".contains(c)))
+        .collect();
+    for (language, name) in [
+        ("c", "C"),
+        ("php", "PHP"),
+        ("csharp", "C#"),
+        ("powershell", "PowerShell"),
+        ("swift", "Swift"),
+    ] {
+        let crate_dir = dir.join(language);
+        std::fs::create_dir_all(&crate_dir).unwrap();
+        std::fs::write(
+            crate_dir.join(rust_anything::bridge::MANIFEST),
+            format!(
+                r#"{{"schema": "rust-anything/bridge@1", "root": ".", "unit": "a", "language": "{language}", "kind": "ffi", "crate_name": "a-rs", "exports": []}}"#
+            ),
+        )
+        .unwrap();
+        let err = rust_anything::bridge::add_batches(&crate_dir, &["f:a".to_string()])
+            .map(|_| ())
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("`--batch` is not available"), "{name}: {err}");
+        assert!(
+            words.contains(&name),
+            "the skill's batch bullet does not name {name}: {bullet}"
+        );
+        assert!(
+            claim_words.contains(&name),
+            "how-it-works.md does not name {name}: {claim}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

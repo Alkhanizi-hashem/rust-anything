@@ -692,7 +692,7 @@ mod tests {
             ignore_key_order: false,
             end_state: None,
         };
-        let rb = shadow(&m);
+        let rb = shadow(&m, &format!("{}_native", m.lib_name()));
         let start = rb.find("Tiny::Calc.singleton_class.prepend").unwrap();
         let block = &rb[start..rb[start..].find("\nend)\n").map(|i| start + i + 5).unwrap()];
         let expected = "\
