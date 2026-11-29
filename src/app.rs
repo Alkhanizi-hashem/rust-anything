@@ -157,6 +157,10 @@ pub(crate) const META_FILE: &str = "rust-anything.cases.json";
 pub(crate) struct CaseMeta {
     #[serde(default)]
     pub schema: String,
+    /// What the original ran on when it was recorded: `runtime` (the interpreter's version line)
+    /// and `package` (`name@version` of the npm package the command runs), when they are known.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub original: BTreeMap<String, String>,
     #[serde(default)]
     pub cases: BTreeMap<String, CaseEntry>,
 }
@@ -2446,6 +2450,7 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
         literal.join(", ")
     );
     let mut meta = CaseMeta::load(&dir).unwrap_or_default().unwrap_or_default();
+    meta.original = original_runtime(&repo, &config.run);
     for (name, case, rec) in settled {
         write_case(&dir, &config.name, name, case, &rec)?;
         meta.cases.insert(
@@ -2542,6 +2547,57 @@ fn literal_wildcards(case: &Case, one: &Run, two: &Run, rec: &Recorded) -> Vec<S
         })
         .map(|(field, _)| field.clone())
         .collect()
+}
+
+/// What the original runs on and as: the interpreter's version, and the npm package a
+/// `node node_modules/<package>/...` command runs, so a later `package` can tell the original it
+/// pins from the one that was recorded.
+fn original_runtime(repo: &Path, run: &[String]) -> BTreeMap<String, String> {
+    let mut found = BTreeMap::new();
+    if let Some(program) = run.first()
+        && !program.contains('/')
+        && !program.contains('\\')
+    {
+        let flag = if stem(program) == "java" {
+            "-version"
+        } else {
+            "--version"
+        };
+        let known = [
+            "node", "nodejs", "python", "python3", "ruby", "php", "deno", "bun", "java",
+        ];
+        if known.contains(&stem(program).as_str()) {
+            let mut cmd = Command::new(program);
+            cmd.arg(flag).current_dir(repo);
+            if let Ok(out) = crate::process::output(&mut cmd, crate::process::QUICK)
+                && out.status.success()
+            {
+                let text = [out.stdout, out.stderr].concat();
+                if let Some(line) = String::from_utf8_lossy(&text)
+                    .lines()
+                    .map(str::trim)
+                    .find(|l| !l.is_empty() && !l.starts_with("Picked up"))
+                {
+                    found.insert("runtime".to_string(), format!("{program} {line}"));
+                }
+            }
+        }
+    }
+    if let Some(entry) = run.iter().find_map(|w| w.strip_prefix("node_modules/")) {
+        let parts: Vec<&str> = entry.split('/').collect();
+        let take = if entry.starts_with('@') { 2 } else { 1 };
+        if parts.len() > take {
+            let name = parts[..take].join("/");
+            if let Ok(text) =
+                std::fs::read_to_string(repo.join("node_modules").join(&name).join("package.json"))
+                && let Ok(pkg) = serde_json::from_str::<Value>(&text)
+                && let Some(version) = pkg["version"].as_str()
+            {
+                found.insert("package".to_string(), format!("{name}@{version}"));
+            }
+        }
+    }
+    found
 }
 
 /// Set to accept a recording that lost cases to timeouts or errors (the cases that did answer are
