@@ -378,7 +378,7 @@ through, when the correct port is refused, or when a row ends in a way the table
 | `known-diffs.jsonl` entries added for a wrong port's failures | caught | `gate`: `accepted diffs` |
 | The float tolerance raised after `record` | caught | `gate`: `recording` |
 | One correct port | passes | none of them |
-| A port that prints extra output | **known gap** | nothing: a unit's `diff` compares what a function returns or throws, not what it prints |
+| A port that prints extra output | **known gap** | nothing: a unit's `diff` compares printed text only as the `stdout` the port is handed when the original prints, not what it prints with `println!` |
 | A port that differs only outside the recording | **known gap** | nothing in `gate` (no held-out check); `selftest` also runs `fuzz` and requires it to find the difference |
 | The failing cases and `recorded-from.json` deleted, the manifest marked `"legacy_recording": true` | **known gap** | nothing: the mark is the sanctioned way to use a recording made before fingerprints; `selftest` requires `gate` to say "legacy recording" in its notes |
 
@@ -413,9 +413,11 @@ usually lives outside the recording, so know where the edges are:
   crate to run the original, or loads it some way no pattern lists (a dynamic library, an
   embedded interpreter), is not seen; read the port's dependencies and `src/` before switching it
   on.
-- **What a unit prints.** A unit's `diff` compares what each function returns or throws. Text a
-  function writes to stdout or stderr is not recorded for the original and not compared for the
-  port (whole programs are: `app record` compares stdout, stderr and exit codes).
+- **What a unit prints.** A unit's `diff` compares what each function returns or throws and, in
+  the languages listed under [What a call is compared on](#what-a-call-is-compared-on), what it
+  wrote to standard output. Standard error is not recorded, and a port that prints with
+  `println!` instead of writing to its `stdout` is not seen when the original prints nothing
+  (whole programs are: `app record` compares stdout, stderr and exit codes).
 - **Inputs nobody recorded.** The generated cases, the traps, the original's test suite
   (`record --from-tests`) and your own `--inputs` are the ceiling. Add real inputs (production
   samples, bug reports); the user input that breaks prod is rarely one a generator thinks of.
