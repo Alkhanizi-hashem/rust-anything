@@ -34,6 +34,69 @@ pub struct Switched {
     pub skipped: Vec<String>,
     /// The variable that sends this unit back to the original for one run.
     pub switch: String,
+    /// What the switch leaned on besides a clean diff: a loosened comparison, cases accepted as
+    /// known differences, a recording without a fingerprint, and with `--force` every check it
+    /// went past. Also in the audit log.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
+}
+
+/// The checks of `gate` that read no build, before `enable` edits a source file: the recording is
+/// still the one `record` wrote from this original, every export has recorded cases, and the port
+/// does not start the original or read the recording. They fail the switch-on; `--force` goes
+/// past them, and the notes it returns say so, so the verdict and the audit log do too.
+pub fn guard(crate_dir: &Path, manifest: &Manifest, force: bool) -> Result<Vec<String>> {
+    let pre = crate::gate::enable_preflight(crate_dir, manifest);
+    let mut notes = pre.notes;
+    if !pre.problems.is_empty() {
+        if !force {
+            bail!(
+                "not switching {} on: `gate` fails these checks, and a unit that does not pass \
+                 them says nothing about the original:\n{}\nFix them and run `rust-anything gate {}`; \
+                 `--force` switches it on anyway and records that it did",
+                manifest.crate_name,
+                pre.problems.join("\n"),
+                crate_dir.display()
+            );
+        }
+        notes.extend(pre.problems.iter().map(|p| {
+            format!(
+                "FORCED past a failing check: {}",
+                p.lines().next().unwrap_or(p)
+            )
+        }));
+    }
+    let comparison = crate::recording::Loosening::read(crate_dir);
+    if !comparison.is_exact() {
+        notes.push(comparison.line());
+    }
+    Ok(notes)
+}
+
+/// After the diff: cases accepted through `known-diffs.jsonl` that nobody named at a gate, or
+/// more than a tenth of the recording, stop the switch-on (`--force` notes them instead).
+pub fn guard_cases(
+    crate_dir: &Path,
+    accepted: usize,
+    total: usize,
+    force: bool,
+    notes: &mut Vec<String>,
+) -> Result<()> {
+    if let Some(problem) = crate::gate::known_diffs_problem(crate_dir, accepted, total) {
+        if !force {
+            bail!("not switching on: {problem}");
+        }
+        notes.push(format!(
+            "FORCED past a failing check: {}",
+            problem.lines().next().unwrap_or(&problem)
+        ));
+    } else if accepted > 0 {
+        notes.push(format!(
+            "{accepted} of {total} cases accepted as known differences ({})",
+            crate::recording::KNOWN_DIFFS
+        ));
+    }
+    Ok(())
 }
 
 /// Whether `enable` left its block in any of the unit's files.
@@ -144,6 +207,7 @@ pub fn enable_only(
         functions: Vec::new(),
         skipped,
         switch: switch.clone(),
+        notes: Vec::new(),
     };
     let mut edits = Vec::new();
     for (file, names) in by_file {
@@ -324,6 +388,7 @@ pub fn disable(crate_dir: &Path) -> Result<Switched> {
         functions: Vec::new(),
         skipped: Vec::new(),
         switch: crate::front_door::kill_switch(&manifest.crate_name),
+        notes: Vec::new(),
     };
     for file in files(&manifest) {
         let path = manifest.root.join(file);
@@ -633,7 +698,7 @@ fn find_block(text: &str, crate_name: &str) -> Option<(usize, usize, bool)> {
     None
 }
 
-fn remove(text: &str, crate_name: &str) -> Option<String> {
+pub(crate) fn remove(text: &str, crate_name: &str) -> Option<String> {
     let (start, end, added) = find_block(text, crate_name)?;
     let start = if added && end == text.len() && start > 0 {
         start - 1
