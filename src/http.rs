@@ -1900,7 +1900,28 @@ pub(crate) fn record(
     norm: &Normalizers,
     opts: &RecordOptions,
 ) -> Result<RecordOutcome> {
-    let examples = app::scan_examples(repo, |line, doc_dir| parse_curl(line, repo, doc_dir));
+    let skipped_lines = std::cell::RefCell::new(Vec::new());
+    let examples = app::scan_examples(repo, |line, doc_dir| {
+        let req = parse_curl(line, repo, doc_dir);
+        if req.is_none() && line.trim_start().starts_with("curl ") {
+            skipped_lines.borrow_mut().push(line.trim().to_string());
+        }
+        req
+    });
+    let skipped_lines = skipped_lines.into_inner();
+    if !skipped_lines.is_empty() {
+        eprintln!(
+            "skipped {} curl example{} the recorder cannot read (an option it does not know, or a shell operator), so nothing checks what {} show: {}",
+            skipped_lines.len(),
+            if skipped_lines.len() == 1 { "" } else { "s" },
+            if skipped_lines.len() == 1 {
+                "it"
+            } else {
+                "they"
+            },
+            skipped_lines.join("  |  ")
+        );
+    }
     let inputs = match opts.inputs {
         Some(path) => read_inputs(path, repo)?,
         None => Vec::new(),
@@ -1992,6 +2013,7 @@ pub(crate) fn record(
         unstable: Vec::new(),
         timed_out: Vec::new(),
         recorded: Vec::new(),
+        skipped_examples: skipped_lines,
         stale: Vec::new(),
         kept: Vec::new(),
     };
@@ -3464,6 +3486,7 @@ mod tests {
             &inputs[0].1,
             200,
             &BTreeMap::new(),
+            &[],
             b"ok",
             false,
         )
