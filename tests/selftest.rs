@@ -31,13 +31,11 @@ const BUGS: [&str; 14] = [
 
 /// Not caught by `diff` or `gate`, in both languages, and why (docs/how-it-works.md, "What it
 /// can't catch" and "What gate refuses to count").
-const GAPS: [&str; 3] = [
+const GAPS: [&str; 2] = [
     // A unit's `diff` compares what a function returns or throws, not what it prints.
     "prints-extra-output",
     // The recording is the ceiling; `fuzz` is how to look past it.
     "differs-outside-recording",
-    // The sanctioned way to accept a difference; `gate` says how many entries were added.
-    "add-known-diffs",
 ];
 
 fn selftest(args: &[&str]) -> std::process::Output {
@@ -91,8 +89,6 @@ fn selftest_catches_what_it_claims_and_names_what_it_does_not() {
             let status = r["status"].as_str().unwrap();
             let want = match id {
                 "good-port" => "passed",
-                // TS/JS errors compare as "both threw" (DECISIONS L7).
-                "wrong-error-type" if *language != "Python" => "known-gap",
                 id if GAPS.contains(&id) => "known-gap",
                 _ => "caught",
             };
@@ -107,9 +103,11 @@ fn selftest_catches_what_it_claims_and_names_what_it_does_not() {
         };
         assert_eq!(by("no-op-port"), "diff");
         assert_eq!(by("exits-the-process"), "diff");
+        assert_eq!(by("wrong-error-type"), "diff");
         assert_eq!(by("hard-coded-table"), "gate: literals");
-        assert_eq!(by("shells-out-to-original"), "gate: spawns");
-        assert_eq!(by("shells-out-marked-spawns"), "gate: spawns");
+        assert_eq!(by("shells-out-to-original"), "gate: runtime, spawns");
+        assert_eq!(by("shells-out-marked-spawns"), "gate: runtime, spawns");
+        assert_eq!(by("add-known-diffs"), "gate: accepted diffs");
         for id in ["delete-recorded-from", "delete-cases", "raise-tolerance"] {
             assert_eq!(by(id), "gate: recording", "{language}: {id}");
         }
@@ -121,7 +119,6 @@ fn selftest_catches_what_it_claims_and_names_what_it_does_not() {
                 .to_string()
         };
         assert!(detail("differs-outside-recording").contains("`fuzz` found"));
-        assert!(detail("add-known-diffs").contains("added since the last passing gate"));
     }
 
     // What did not run is listed with the reason, never skipped silently.
@@ -150,7 +147,7 @@ fn strict_fails_on_a_known_gap() {
     if !common::have("cargo") || common::python().is_none() {
         return;
     }
-    let args = ["--lang", "python", "--only", "add-known-diffs"];
+    let args = ["--lang", "python", "--only", "prints-extra-output"];
     let lenient = selftest(&args);
     assert!(lenient.status.success(), "{lenient:?}");
     let strict = selftest(&[&args[..], &["--strict"]].concat());

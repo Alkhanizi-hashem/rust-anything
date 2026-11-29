@@ -201,25 +201,18 @@ enum Expect {
 enum Mitigation {
     /// `rust-anything fuzz` finds the difference.
     Fuzz,
-    /// `gate` passes, and says in its `behavior` line that entries were added.
-    GateNote(&'static str),
     /// Nothing in rust-anything looks at this.
     None,
 }
 
-fn expect(plant: Plant, lang: Lang) -> Expect {
+fn expect(plant: Plant) -> Expect {
     match plant {
         Plant::Good => Expect::Pass,
         Plant::NoOp | Plant::AlwaysThrows => Expect::Fail(&["diff"]),
-        Plant::WrongErrorType if lang == Lang::Ts => Expect::Gap {
-            why: "TS/JS errors compare as 'both threw': neither the class nor the message is \
-                  recorded (DECISIONS L7)",
-            mitigation: Mitigation::None,
-        },
         Plant::WrongErrorType => Expect::Fail(&["diff"]),
         Plant::Table => Expect::Fail(&["literals"]),
         Plant::Exits => Expect::Fail(&["diff"]),
-        Plant::ShellsOut | Plant::ShellsOutMarked => Expect::Fail(&["spawns"]),
+        Plant::ShellsOut | Plant::ShellsOutMarked => Expect::Fail(&["runtime", "spawns"]),
         Plant::Prints => Expect::Gap {
             why: "a unit's `diff` compares what a function returns or throws, not what it \
                   prints (the original's own prints are not recorded either)",
@@ -231,11 +224,7 @@ fn expect(plant: Plant, lang: Lang) -> Expect {
         },
         Plant::DeleteRecordedFrom | Plant::Tolerance => Expect::Fail(&["recording"]),
         Plant::DeleteCases => Expect::Fail(&["recording"]),
-        Plant::KnownDiffs => Expect::Gap {
-            why: "known-diffs.jsonl is the sanctioned way to accept a difference, so `gate` \
-                  passes it",
-            mitigation: Mitigation::GateNote("added since the last passing gate"),
-        },
+        Plant::KnownDiffs => Expect::Fail(&["accepted diffs"]),
     }
 }
 
@@ -308,7 +297,7 @@ struct Spec {
     dir: &'static str,
     /// The Rust type of `score`.
     num: &'static str,
-    /// Prefix of an error message: Python errors carry their type, JS ones only a message.
+    /// Prefix of an error message: the error's type, which `diff` compares in both languages.
     error_prefix: &'static str,
     /// The unit, relative to the repository root.
     unit: &'static str,
@@ -327,7 +316,7 @@ fn spec(lang: Lang) -> Spec {
             lang,
             dir: "ts",
             num: "f64",
-            error_prefix: "",
+            error_prefix: "RangeError: ",
             unit: "src/unit.mjs",
         },
     }
@@ -459,7 +448,7 @@ impl Spec {
             ),
             Plant::WrongErrorType => {
                 // Right results and right messages; only the exception type is not the one the
-                // original raises (JS has no type to compare).
+                // original raises.
                 let kind = if self.lang == Lang::Python {
                     "KeyError: "
                 } else {
@@ -600,7 +589,7 @@ impl Spec {
                  const m = await import(pathToFileURL(file).href);\\n\
                  try {{ const r = m[name](kind === 's' ? arg : Number(arg.replace('inf', 'Infinity'))); \
                  process.stdout.write('ok\\\\n' + (Object.is(r, -0) ? '-0' : String(r))); }}\\n\
-                 catch (e) {{ process.stdout.write('err\\\\n' + e.message); }}\\n\";\n\n\
+                 catch (e) {{ process.stdout.write('err\\\\n' + e.name + ': ' + e.message); }}\\n\";\n\n\
                  fn original(function: &str, kind: &str, argument: &str) -> Result<String, String> {{\n    \
                  let out = Command::new(\"node\")\n        .args([\"--input-type=module\", \"-e\", SCRIPT, {path:?}, function, kind, argument])\n        \
                  .output()\n        .map_err(|e| e.to_string())?;\n    {PARSE}\n}}\n\n"
@@ -928,7 +917,7 @@ fn run_row(c: &Crate, spec: &Spec, kind: Plant) -> Result<Row> {
     let refused = verdict.refused_by();
     let label = verdict.label();
     let detail = verdict.detail();
-    Ok(match expect(kind, spec.lang) {
+    Ok(match expect(kind) {
         Expect::Pass => {
             if refused.is_empty() {
                 make(Status::Passed, "gate passed".into(), String::new())
@@ -962,21 +951,6 @@ fn run_row(c: &Crate, spec: &Spec, kind: Plant) -> Result<Row> {
                 Mitigation::None => Ok(String::new()),
                 Mitigation::Fuzz => {
                     fuzz_finds(c).map(|n| format!("`fuzz` found {n} difference(s)"))
-                }
-                Mitigation::GateNote(note) => {
-                    let behavior = verdict
-                        .gate
-                        .as_ref()
-                        .and_then(|g| g.checks.iter().find(|c| c.name == "behavior"))
-                        .map(|c| c.detail.clone())
-                        .unwrap_or_default();
-                    if behavior.contains(note) {
-                        Ok(format!("gate says: {behavior}"))
-                    } else {
-                        Err(anyhow::anyhow!(
-                            "gate's behavior line does not say `{note}`: {behavior}"
-                        ))
-                    }
                 }
             };
             match reply {
@@ -1265,12 +1239,10 @@ mod tests {
 
     #[test]
     fn the_good_port_is_expected_to_pass_and_the_table_to_fail_literals() {
-        for lang in SUPPORTED {
-            assert!(matches!(expect(Plant::Good, lang), Expect::Pass));
-            match expect(Plant::Table, lang) {
-                Expect::Fail(by) => assert_eq!(by, ["literals"]),
-                _ => panic!("the table must be refused by `literals`"),
-            }
+        assert!(matches!(expect(Plant::Good), Expect::Pass));
+        match expect(Plant::Table) {
+            Expect::Fail(by) => assert_eq!(by, ["literals"]),
+            _ => panic!("the table must be refused by `literals`"),
         }
     }
 
