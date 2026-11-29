@@ -583,10 +583,8 @@ fn match_to_array(m: &crate::js_regex::Match, input: &[u16]) -> Ev {
     if let Ev::Array(a) = &array {
         let index = m.caps[0].map_or(0.0, |(s, _)| s as f64);
         MATCH_PROPERTIES.with(|p| {
-            p.borrow_mut().insert(
-                Rc::as_ptr(a) as usize,
-                (a.clone(), index, str_of(input)),
-            )
+            p.borrow_mut()
+                .insert(Rc::as_ptr(a) as usize, (a.clone(), index, str_of(input)))
         });
     }
     array
