@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Fixed: a port could load another crate's library from the shared build cache. Cargo gives two
+  standalone crates with the same package name the same build fingerprint, so when one was deleted
+  and the other took over the name in the shared target folder, cargo called the old build fresh
+  and the second crate ran the first one's code. Taking over a name now drops that name's old
+  build there. This was the intermittent `fuzz_finds_a_mismatch...` CI failure: two tests bridge a
+  `calc.ts` into a `calc_rs` crate at once.
 - New apps in Rust, spec first (CLIs). `rust-anything new <dir>` starts a binary crate with
   `spec/`: SPEC.md (what the app does, what it does not, open questions), RULES.md and
   `spec/cases/`, trycmd cases in the format `app record` writes. The user approves the cases with
