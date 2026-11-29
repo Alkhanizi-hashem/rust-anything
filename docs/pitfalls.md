@@ -435,6 +435,12 @@ on every path the port is reached by.
 recorded, so an empty port of `sort_in_place(xs) -> None` passed every case. Keep such exports in the
 original with the reason, in one rule shared by `bridge`, `analyze` and `profile`.
 
+**A stricter error check broke a decision that was written down.** Making a Swift trap refuse a
+Rust panic failed `tests/swift.rs` on CI, because a port reproduces Swift's overflow trap by
+panicking (DECISIONS M14). The test ran only where `swiftc` exists, so it did not run in the
+sandbox. Before tightening a comparison, read the decision and the doc row for that language, and
+look for tests that only run with a toolchain the machine lacks.
+
 **A scan that read only exact text said "ready".** `from re import sub`, `import re as regex`,
 `java.util.*`, `.sort()` and `\d` in a regex were not seen, and a unit with many traps scored 99.
 Test a risk with the same code written the other common ways, and keep the table in the docs

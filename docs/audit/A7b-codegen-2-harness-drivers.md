@@ -180,6 +180,10 @@ dir `.../scratchpad/a7b/`). Nothing was built inside the repository and no repo 
   (same arms in both drivers), but it is a silent-pass shape.
 - Fix: keep panics distinct (`error_type: "panic"`) and require the Fatal-error text class (overflow / nil / range) to
   match the recorded one; make `Skipped` in diff a plain mismatch.
+- Status: not changed. A first fix made a Rust panic fail against a recorded trap, and the Swift CI test
+  (`tests/swift.rs`, a correct port whose `+` panics where Swift traps on overflow) failed: M14 says the port
+  reproduces a trap by panicking, so the match is the intended behaviour. A real fix has to compare the kind of trap
+  (overflow, nil, range), not reject panics.
 
 ### A7b-09 [H1] [LOW] [CONFIRMED] C record: a missing symbol is recorded as the original's behavior (`KeyError`)
 
