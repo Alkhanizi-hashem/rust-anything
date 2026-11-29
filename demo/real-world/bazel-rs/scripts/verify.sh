@@ -56,3 +56,24 @@ for mode in original rust; do
   java -Drust-anything.lib.stringutilities_rs="$crate/target/release/libstringutilities_rs.so" \
     -cp "$work/su-$mode:$cp" org.junit.runner.JUnitCore com.google.devtools.build.lib.util.StringUtilitiesTest
 done
+
+# StringUtil (lib/util): the same, with its own test.
+crate="$dest/rust/stringutil-rs"
+rust-anything record "$crate" --inputs "$crate/inputs.jsonl"
+rust-anything build "$crate"
+rust-anything diff "$crate"
+rust-anything gate "$crate"
+for seed in 11 22 33; do rust-anything fuzz "$crate" --seed "$seed"; done
+test_src="$dest/src/test/java/com/google/devtools/build/lib/util/StringUtilTest.java"
+for mode in original rust; do
+  mkdir -p "$work/s-$mode"
+  if [ "$mode" = original ]; then
+    src=("$dest/src/main/java/com/google/devtools/build/lib/util/StringUtil.java")
+  else
+    src=("$crate/java/com/google/devtools/build/lib/util/StringUtil.java" "$crate"/java/rustanything/*.java)
+  fi
+  javac -nowarn -encoding UTF-8 -cp "$cp" -d "$work/s-$mode" "$here/shim/com/google/common/truth/Truth.java" "${src[@]}" "$test_src"
+  echo "== StringUtilTest on the $mode implementation"
+  java -Drust-anything.lib.stringutil_rs="$crate/target/release/libstringutil_rs.so" \
+    -cp "$work/s-$mode:$cp" org.junit.runner.JUnitCore com.google.devtools.build.lib.util.StringUtilTest
+done

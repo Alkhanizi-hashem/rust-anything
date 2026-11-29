@@ -1,9 +1,9 @@
 # bazel-rs
 
 A first slice of [Bazel](https://github.com/bazelbuild/bazel) (Apache-2.0) in Rust, through
-rust-anything, two units: `net.starlark.java.spelling.SpellChecker`, the "did you mean 'x'?" suggester of
+rust-anything, three units: `net.starlark.java.spelling.SpellChecker`, the "did you mean 'x'?" suggester of
 Starlark's error messages (56 lines, three static functions), and `lib/util/StringUtilities` (five of
-its six functions; `joinLines` is overloaded and stays in Java). This is two units, not a port of
+its six functions; `joinLines` is overloaded and stays in Java). This is three units, not a port of
 Bazel (546k lines of Java and tests).
 
 ## What was run
@@ -44,6 +44,24 @@ recorded `null` cases match.
 
 The `capitalize("")` message is JDK 21's (`Range [0, 1) out of bounds for length 0`); JDK 17 words it
 differently. No speed number: the bridge crosses JNI on every call, and nothing was timed.
+
+### `StringUtil` (`stringutil-rs`)
+
+2026-11-29, same setup: `formatNested`, `formatCount` and `ordinal` bridged; `joinEnglishList` (overloaded),
+`joinEnglishListSingleQuoted` (takes `Iterable<?>`/`Object`) and `listItemsWithLimit` (a `StringBuilder`) stay in Java.
+
+| Step | Result |
+| --- | --- |
+| `record` | 8,889 cases: 6,322 `formatNested` (every Unicode white-space character against `Character.isWhitespace`, `\r`, `\r\n`, `null` and blank messages, prefixes with and without a colon), 1,634 `formatCount` (around 10,000, 2^31, 2^53, `Long.MAX_VALUE`, negatives), 933 `ordinal` |
+| `diff` | 8,889/8,889 match |
+| `fuzz` seeds 11, 22, 33 | 185/185, 189/189, 190/190 fresh cases match |
+| `gate` | passes (clippy found `% 3 == 0`; fixed) |
+| Break the port once | `char::is_whitespace` for `Character.isWhitespace` fails 1,016 of 8,889 (U+00A0, U+0085, U+001C...) |
+| Bazel's own `StringUtilTest` (9 tests) | passes on the original and on the Rust-backed class; Truth shimmed, Guava real |
+
+Java's `@Nullable String childMessage` is `Option<String>` in the port (the port's signature decides;
+the generated Java passes `null` through the JSON wire). `strip`, `isBlank` and `indent` use
+`Character.isWhitespace`, which differs from Rust's `char::is_whitespace`.
 
 ## Not done
 

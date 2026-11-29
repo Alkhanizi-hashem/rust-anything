@@ -1,0 +1,101 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "<the original sources; see demo/real-world/README.md>",
+  "unit": "src/main/java/com/google/devtools/build/lib/util/StringUtil.java",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "stringutil-rs",
+  "exports": [
+    {
+      "name": "formatNested",
+      "file": "src/main/java/com/google/devtools/build/lib/util/StringUtil.java",
+      "line": 37,
+      "params": [
+        {
+          "name": "prefix",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "childMessage",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "com.google.devtools.build.lib.util.StringUtil.formatNested(String prefix, String childMessage)"
+    },
+    {
+      "name": "formatCount",
+      "file": "src/main/java/com/google/devtools/build/lib/util/StringUtil.java",
+      "line": 67,
+      "params": [
+        {
+          "name": "count",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "long"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "com.google.devtools.build.lib.util.StringUtil.formatCount(long count)"
+    },
+    {
+      "name": "ordinal",
+      "file": "src/main/java/com/google/devtools/build/lib/util/StringUtil.java",
+      "line": 158,
+      "params": [
+        {
+          "name": "number",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "com.google.devtools.build.lib.util.StringUtil.ordinal(int number)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "joinEnglishList",
+      "file": "src/main/java/com/google/devtools/build/lib/util/StringUtil.java",
+      "line": 85,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "joinEnglishListSingleQuoted",
+      "file": "src/main/java/com/google/devtools/build/lib/util/StringUtil.java",
+      "line": 136,
+      "reason": "takes or returns `Object`: values of any type"
+    },
+    {
+      "name": "listItemsWithLimit",
+      "file": "src/main/java/com/google/devtools/build/lib/util/StringUtil.java",
+      "line": 143,
+      "reason": "uses the class `StringBuilder`"
+    }
+  ]
+}
