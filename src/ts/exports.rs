@@ -571,10 +571,16 @@ pub fn observed_effects(
     let names: Vec<&str> = params
         .iter()
         .filter(|p| {
-            !matches!(
-                p.ts_type.as_str(),
-                "string" | "number" | "boolean" | "bigint"
-            )
+            // A Ruby string changes in place (`s << "!"`); in the others it is a value.
+            let value = if lang == crate::lang::Lang::Ruby {
+                matches!(p.ts_type.as_str(), "number" | "boolean")
+            } else {
+                matches!(
+                    p.ts_type.as_str(),
+                    "string" | "number" | "boolean" | "bigint"
+                )
+            };
+            !value
         })
         .map(|p| p.name.as_str())
         .collect();

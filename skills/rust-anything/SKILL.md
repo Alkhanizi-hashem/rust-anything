@@ -95,7 +95,7 @@ rust-anything analyze <repo> --json            # you: schema rust-anything/analy
   - `bindings`: callers keep importing the unit through the bindings for good, so the binding
     surface is public API.
   - `scaffold`: the bindings are temporary and are deleted at cut-over.
-- `record` compares what a function **returns or throws**; for TS/JS and Python functions it also
+- `record` compares what a function **returns or throws**; for TS/JS, Python and Ruby functions it also
   keeps the arguments after the call and what it printed to standard output, and `diff` compares
   both (the port takes a changed argument as `&mut` and writes its output to `stdout: &mut String`).
   In the other languages, `bridge` keeps an export in the original (and says why) when it returns

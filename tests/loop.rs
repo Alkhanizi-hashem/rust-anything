@@ -1464,7 +1464,10 @@ fn ruby_modules_bridge_record_and_diff() {
     assert!(recorded.cases > 100, "{recorded:?}");
     // `page_count` raises ArgumentError; `digit` raises Textkit::ParseError.
     assert!(recorded.errors > 0);
-    let cases = std::fs::read_to_string(dir.join("cases.jsonl")).unwrap();
+    // `post` marks a line that also holds what the call changed and printed: nothing, here.
+    let cases = std::fs::read_to_string(dir.join("cases.jsonl"))
+        .unwrap()
+        .replace(r#","post":true"#, "");
     assert!(
         cases.contains(r#"{"fn":"digit","args":["7"],"ok":7}"#),
         "{cases}"

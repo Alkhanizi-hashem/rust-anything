@@ -13,7 +13,7 @@
   is found as unordered.
 - `record` warns (CLI and MCP `warning`) when more than half of the recorded cases threw: the
   generated inputs probably do not fit the function, so the recording mostly checks error paths.
-- TS/JS and Python functions that change an argument in place or print can be bridged again.
+- TS/JS, Python and Ruby functions that change an argument in place or print can be bridged again.
   `record` keeps each call's arguments after it (`args_after`, only when they changed; Python also
   `kwargs_after`) and what it wrote to standard output (`stdout`), marked `"post": true`, whether
   the call returned or threw; `diff` compares both with the port's and locates a difference at
@@ -23,7 +23,8 @@
   text. `shadow` runs Rust on copies taken before the original and compares result, arguments and
   output. A recording without `post` (made before, or captured by `--from-tests`) is compared by
   return value only and `diff` says "legacy recording: N of M cases hold no post-call state".
-  Standard error, `print(..., file=...)`, methods, and every other language keep the block
+  Standard error, `print(..., file=...)`, `STDOUT`, methods, and Go, Java, PHP, Kotlin, C#, PowerShell
+  and Swift keep the block
   (`lang::effects::observes`); a function that returns nothing and neither changes an argument
   nor prints is still kept. Such functions are not sent over the binary wire or batched.
 - A recording can no longer be weakened without a word. A missing or unreadable
@@ -63,7 +64,7 @@
 - MCP results set `isError` for a failed verdict, and `diff` reports a stale or altered recording
   as the CLI does. The `record` tool takes `allow_dropped`.
 - `bridge`, `analyze` and `profile` keep in the original every export whose effects `record`
-  cannot see (above: TS/JS and Python now see an argument's state after the call and standard
+  cannot see (above: TS/JS, Python and Ruby now see an argument's state after the call and standard
   output), with the reason: it returns nothing, prints, changes an argument in place, reads the
   environment or module state, or (with no arguments) reads the clock. The rule is one function
   for every language (`lang::effects` and `bridge::js_only_reason`), `--force` does not bypass it,

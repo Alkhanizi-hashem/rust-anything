@@ -675,7 +675,7 @@ fn mutated_param(lang: Lang, params: &[&str], code: &str) -> Option<String> {
 /// the source language ([`reason`]). A language is added here only with a test that plants a no-op
 /// port of a mutator and of a printer and expects `diff` to fail (`tests/post_call_state.rs`).
 pub fn observes(lang: Lang) -> bool {
-    matches!(lang, Lang::Ts | Lang::Python)
+    matches!(lang, Lang::Ts | Lang::Python | Lang::Ruby)
 }
 
 /// What a function does that the recording sees: the parameters it changes in place, and whether
@@ -699,6 +699,10 @@ fn stdout_printers(lang: Lang) -> &'static [&'static str] {
             "process.stdout.write(",
         ],
         Lang::Python => &["print(", "sys.stdout.write("],
+        // `STDOUT` is the constant, which swapping `$stdout` does not reach: it stays unseen.
+        Lang::Ruby => &[
+            "puts ", "puts(", "print ", "print(", "pp ", "pp(", "$stdout",
+        ],
         _ => &[],
     }
 }
@@ -1036,14 +1040,13 @@ mod tests {
 
     #[test]
     fn only_languages_with_a_post_call_test_are_observed() {
-        for lang in [Lang::Ts, Lang::Python] {
+        for lang in [Lang::Ts, Lang::Python, Lang::Ruby] {
             assert!(observes(lang));
         }
         for lang in [
             Lang::Go,
             Lang::Java,
             Lang::Kotlin,
-            Lang::Ruby,
             Lang::Php,
             Lang::Csharp,
             Lang::Powershell,
