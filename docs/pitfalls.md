@@ -198,6 +198,13 @@ passes may mean the input never reaches the code; read one expected output befor
 adding the identifier `uid` for the resolver changed all three. Rebuild, `diff` and `gate` every crate that includes a file
 you edit, and re-record the one whose adapter changed.
 
+**A dump of the type system hid what a mutation changed.** `TypesDump` printed `typeRepr` and the outer Java class, and
+`list[list[int]]` reads the same whether the inner list is an lvalue or an rvalue, so breaking `toRvalue` to convert the element
+passed 334,019 cases. A dump of a value that has types inside it prints the class of every part. Also: a private helper overload
+taking the more specific interface (`show(Term)` next to `show(Object)`) won the overload resolution for every `StarlarkType`,
+so the first re-record with the new dump looked unchanged; and `record` replays a cached original build, so delete
+`.rust-anything/java-original` after editing an adapter.
+
 ## Recording
 
 **Capture code tripped the project's coverage threshold.** Code `record --from-tests` appends to

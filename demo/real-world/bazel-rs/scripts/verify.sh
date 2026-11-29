@@ -188,3 +188,20 @@ rust-anything record "$crate" --count 50 --inputs "$work/program-inputs/inputs-c
 rust-anything diff "$crate"
 rust-anything record "$crate" --inputs "$crate/inputs.jsonl"   # back to the committed set
 unset JDK_JAVAC_OPTIONS JDK_JAVA_OPTIONS
+
+# Types (net.starlark.java.syntax): the type system (Types, StarlarkType, TypeConstructor) on types written as
+# s-expressions: representation, assignability, lvalue/rvalue, binary operators, comparison, fields, callables and
+# the type constructors (scripts/gen_types_inputs.py: every operation on every pair of a pool of types, and random
+# nested types). The classes come from the AutoValue processor: CLASSPATH needs auto-value and guava.
+crate="$dest/rust/types-rs"
+export JDK_JAVAC_OPTIONS="--release 21 --enable-preview" JDK_JAVA_OPTIONS="--enable-preview"
+python3 "$here/gen_types_inputs.py" "$work/types-inputs"
+rust-anything record "$crate" --inputs "$crate/inputs.jsonl"
+rust-anything build "$crate"
+rust-anything diff "$crate"
+rust-anything gate "$crate"
+for seed in 11 22 33; do rust-anything fuzz "$crate" --seed "$seed"; done
+rust-anything record "$crate" --count 50 --inputs "$work/types-inputs/inputs-corpus.jsonl"
+rust-anything diff "$crate"
+rust-anything record "$crate" --inputs "$crate/inputs.jsonl"   # back to the committed set
+unset JDK_JAVAC_OPTIONS JDK_JAVA_OPTIONS

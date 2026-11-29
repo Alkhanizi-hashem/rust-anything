@@ -1,0 +1,38 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "<the original sources; see demo/real-world/README.md>",
+  "unit": "src/main/java/net/starlark/java/syntax/TypesDump.java",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "types-rs",
+  "exports": [
+    {
+      "name": "run",
+      "file": "src/main/java/net/starlark/java/syntax/TypesDump.java",
+      "line": 291,
+      "params": [
+        {
+          "name": "line",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "net.starlark.java.syntax.TypesDump.run(String line)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "counts_also": [
+    "src/main/java/net/starlark/java/syntax/Types.java",
+    "src/main/java/net/starlark/java/syntax/StarlarkType.java",
+    "src/main/java/net/starlark/java/syntax/TypeConstructor.java"
+  ]
+}

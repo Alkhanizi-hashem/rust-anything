@@ -207,7 +207,7 @@ the names in scope, so ties depend on `String.hashCode`, the table size (16, dou
 and the suggestions of 33 different names match. It only matters for names of at least three characters (the speller's distance limit is `(length + 1) / 2`,
 exclusive), which is why the first tie cases, written with two-letter names, showed nothing.
 
-Not done for the resolver: it is not behind Bazel's `Resolver.resolveFile`, so Bazel's `ResolverTest` does not run on it (as for the parser); the type tagger, the type checker and `Types` are not ported.
+Not done for the resolver: it is not behind Bazel's `Resolver.resolveFile`, so Bazel's `ResolverTest` does not run on it (as for the parser); the type tagger and the type checker are not ported (`Types` is, see below).
 
 ### Program (`program-rs`, `net.starlark.java.syntax.Program`)
 
@@ -224,6 +224,34 @@ a function named `<expr>`), which `ResolverDump` does not reach.
 | `fuzz` seeds 11, 22, 33 | 175, 191, 183 fresh cases match |
 | `gate` | passes (140 lines of Rust for 186 of Java) |
 | Break the port once | nine one-line breaks (unused-doc-line rule, the `pure` flag in both modes, load column, expression parse mode, the `#:` prefix test, the expression function's location, body size, mutation flag, `mode` guard): each fails 8 to 560 cases |
+
+### Types (`types-rs`, `net.starlark.java.syntax.Types`, `StarlarkType`, `TypeConstructor`)
+
+2026-11-29. The static type system of Starlark's typed syntax: the interned `AutoValue` types (`list[int]` and the list rvalue are different classes), unions
+sorted by `UNION_ELEMENT_COMPARATOR` (`None` last, then the Java class name, then `typeRepr`), assignability and its per-class hooks (collections, mappings,
+tuples, structs, callables), lvalue and rvalue conversion, the binary-operator tables, comparability, fields through a `TypeContext`, `toSignatureString`
+and the type constructors (`list[...]`, `tuple[...]`, `struct[...]`, `Callable[...]`). `TypesDump.run` takes one line, an operation and types written as s-expressions
+(`assign (list int) (listr Any)`, `bin (set int) PIPE (set str)`, `ctor tuple int ...`), and prints the result with the Java class and the whole structure
+(`AutoValue_Types_ListRvalueType list[list[int]] ~ LR(L(int))`), or `EXC` with the Java exception where Guava or `checkArgument` throws. The port
+(`types-rs/src/port/types.rs`) is a module the tagger and the checker will include by path.
+
+What it needed beyond the straightforward port: Java's `IndexOutOfBoundsException` messages depend on the `ImmutableList` class (a one-element list checks the
+index with Guava, the empty and the longer lists index their array: `ArrayIndexOutOfBoundsException`), and `assignableFrom` can throw (a callable with a
+mandatory keyword-only parameter that the other lacks calls `isMandatory(-1)`), so the port returns `Result` through `assignable_from`.
+
+| Step | Result |
+| --- | --- |
+| `record` (committed set) | 9,023 cases: operations on a pool of 78 types (atoms, collections, mappings, tuples, unions, structs, simple and general callables), `assign` between general callables (the ones that throw `isMandatory(-1)`), the constructors' errors and the reader's errors |
+| `diff` | 9,023/9,023 match |
+| Corpus | 334,019/334,019 match (every operation on every pair of the pool, and 20,000 random nested types) |
+| `fuzz` seeds 11, 22, 33 | 163, 166, 165 fresh cases match |
+| `gate` | passes (2,138 lines of Rust for 2,577 of Java; `counts_also` lists `Types`, `StarlarkType` and `TypeConstructor`) |
+| Break the port once | 47 one-line breaks, 46 built: 41 fail between 1 and 1,744 cases of the committed set or the corpus; 5 are equivalent (a shortcut `assignableFrom` reaches through supertypes anyway, `STAR` returning `None` in a table that returns `None`, an early return of an equal value, two redundant checks in the tuple constructor and the callable hook) |
+
+The first mutation run showed a gap: the dump printed `typeRepr` and the outer class, and a list whose element was an rvalue read the same as one whose element
+was not (`rv (list (list int))`). The dump now prints the structure with every class, and that mutation fails.
+
+Not done: the type tagger (`TypeTagger`, `TypeTable`) and the checker (`TypeChecker`), which need the resolver's bindings and a module with types; they are next.
 
 ## Not done
 
