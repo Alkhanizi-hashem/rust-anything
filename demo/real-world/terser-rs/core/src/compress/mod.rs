@@ -215,40 +215,10 @@ pub(crate) fn loose_eq_one(v: &Val) -> bool {
     }
 }
 
-/// `Number.prototype.toString()` of a finite or infinite number.
+/// `Number.prototype.toString()` of a finite or infinite number. The digits are `jsnum`'s, which
+/// break ties as V8 does (`{:e}` rounds `987515062553582.25` up to `...582.3`, V8 gives `...582.2`).
 pub fn number_to_string(x: f64) -> String {
-    if x.is_nan() {
-        return "NaN".to_string();
-    }
-    if x == 0.0 {
-        return "0".to_string();
-    }
-    if x.is_infinite() {
-        return if x > 0.0 { "Infinity" } else { "-Infinity" }.to_string();
-    }
-    let sign = if x < 0.0 { "-" } else { "" };
-    let sci = format!("{:e}", x.abs());
-    let (mant, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
-    let digits: String = mant.chars().filter(|c| *c != '.').collect();
-    let e: i32 = exp.parse().unwrap_or(0);
-    let k = digits.len() as i32;
-    let n = e + 1;
-    let body = if k <= n && n <= 21 {
-        format!("{digits}{}", "0".repeat((n - k) as usize))
-    } else if 0 < n && n <= 21 {
-        format!("{}.{}", &digits[..n as usize], &digits[n as usize..])
-    } else if -6 < n && n <= 0 {
-        format!("0.{}{digits}", "0".repeat((-n) as usize))
-    } else {
-        let e = n - 1;
-        let esign = if e < 0 { '-' } else { '+' };
-        if k == 1 {
-            format!("{digits}e{esign}{}", e.abs())
-        } else {
-            format!("{}.{}e{esign}{}", &digits[..1], &digits[1..], e.abs())
-        }
-    };
-    format!("{sign}{body}")
+    crate::jsnum::number_to_string(x)
 }
 
 /// `String(value)` for the values a `Val` can hold.

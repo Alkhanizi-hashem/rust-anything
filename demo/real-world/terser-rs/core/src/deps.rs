@@ -589,12 +589,9 @@ pub fn mangle_properties(
                 JsValue::Regex(r) => (r.0.clone(), r.1.clone()),
                 other => (other.to_js_string(), String::new()),
             };
-            let re = crate::jsregex::JsRegex::new(&src, &flags).map_err(|m| {
-                DepsError::Thrown(Thrown::new(
-                    "SyntaxError",
-                    format!("Invalid regular expression: /{src}/: {m}"),
-                ))
-            })?;
+            // The engine's message is V8's whole text (`Invalid regular expression: /(/: ...`).
+            let re = crate::jsregex::JsRegex::new(&src, &flags)
+                .map_err(|m| DepsError::Thrown(Thrown::new("SyntaxError", m.to_string())))?;
             Some(Rc::new(move |s: &str| re.test(s)) as crate::propmangle::StrTest)
         }
     };

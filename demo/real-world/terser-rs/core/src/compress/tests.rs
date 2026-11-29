@@ -343,6 +343,23 @@ fn js_number_conversions() {
 }
 
 #[test]
+fn number_to_string_breaks_ties_as_v8_does() {
+    // Exact ties of the shortest digits, written as bits (clippy rounds a literal): V8 keeps the even last digit, `{:e}` rounds up.
+    assert_eq!(
+        number_to_string(f64::from_bits(0x430c111e241c5f72)),
+        "987515062553582.2"
+    );
+    assert_eq!(
+        number_to_string(f64::from_bits(0x43072a867fd03412)),
+        "815085202835074.2"
+    );
+    assert_eq!(
+        number_to_string(f64::from_bits(0x42a05ee9a7473ca0)),
+        "8999916512158.312"
+    );
+}
+
+#[test]
 fn number_to_string_follows_ecmascript() {
     for (n, s) in [
         (0.0, "0"),

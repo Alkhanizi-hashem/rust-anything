@@ -804,7 +804,8 @@ fn string_method(this: &str, key: &str, args: &[Ev]) -> R {
                 let (s, e) = m.caps[0].unwrap_or((0, 0));
                 out.push(str_of(&u[s..e]));
                 if s == e {
-                    r.last_index.set(advance(&u, e, r.has_flag('u')) as f64);
+                    r.last_index
+                        .set(advance(&u, e, r.has_flag('u') || r.has_flag('v')) as f64);
                 }
             }
             Ok(if out.is_empty() {
@@ -892,7 +893,8 @@ fn string_method(this: &str, key: &str, args: &[Ev]) -> R {
                         break;
                     }
                     if s == e {
-                        r.last_index.set(advance(&u, e, r.has_flag('u')) as f64);
+                        r.last_index
+                            .set(advance(&u, e, r.has_flag('u') || r.has_flag('v')) as f64);
                     }
                 }
                 let mut out: Vec<u16> = Vec::new();
@@ -998,11 +1000,11 @@ fn string_method(this: &str, key: &str, args: &[Ev]) -> R {
                         return Err(Thrown);
                     }
                     match found {
-                        None => q = advance(&u, q, r.has_flag('u')),
+                        None => q = advance(&u, q, r.has_flag('u') || r.has_flag('v')),
                         Some(m) => {
                             let e = m.caps[0].map_or(q, |c| c.1).min(len);
                             if e == p {
-                                q = advance(&u, q, r.has_flag('u'));
+                                q = advance(&u, q, r.has_flag('u') || r.has_flag('v'));
                             } else {
                                 out.push(str_of(&u[p..q]));
                                 if out.len() as u32 == lim {
