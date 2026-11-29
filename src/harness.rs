@@ -2772,14 +2772,14 @@ pub(crate) fn record_cases(
             std::thread::sleep(std::time::Duration::from_millis(20));
         };
         let written = std::fs::read_to_string(&part).unwrap_or_default();
-        if let Some(d) = &run_dir {
-            let _ = std::fs::remove_dir_all(d);
-        }
         let complete = written.rfind('\n').map_or("", |end| &written[..=end]);
         recorded.push_str(complete);
         // A driver writes `N` as it starts input N, and `N invalid` when the arguments do not fit
         // the parameter types the original declares: it cannot be called with them.
         let progress_text = std::fs::read_to_string(&progress).unwrap_or_default();
+        if let Some(d) = &run_dir {
+            let _ = std::fs::remove_dir_all(d);
+        }
         let reached = progress_text
             .lines()
             .filter_map(|l| l.split_whitespace().next()?.parse::<usize>().ok())
