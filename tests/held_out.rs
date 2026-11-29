@@ -168,6 +168,7 @@ fn a_port_that_loops_on_an_unseen_input_fails_the_check_instead_of_hanging_gate(
         .args(["gate", "--json"])
         .arg(&dir)
         .env("RUST_ANYTHING_CASE_TIMEOUT", "1")
+        .env_remove("RUST_ANYTHING_COMMAND_TIMEOUT")
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(1));
