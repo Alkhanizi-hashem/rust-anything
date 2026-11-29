@@ -398,7 +398,15 @@ fn expected(case: &Value) -> Map<String, Value> {
 
 fn same(expected: &Map<String, Value>, actual: &Map<String, Value>) -> bool {
     match expected.get("error_type").and_then(Value::as_str) {
-        Some(TRAP) => actual.get("error_type").and_then(Value::as_str) == Some(TRAP),
+        // A trap agrees with a trap, but a Rust panic (the wrapper's `fatalError("Rust panic: ...")`)
+        // is the port failing, never the original's trap reproduced.
+        Some(TRAP) => {
+            actual.get("error_type").and_then(Value::as_str) == Some(TRAP)
+                && !actual
+                    .get("error")
+                    .and_then(Value::as_str)
+                    .is_some_and(|e| e.contains("Rust panic:"))
+        }
         Some(_) => {
             actual.get("error_type") == expected.get("error_type")
                 && actual.get("error") == expected.get("error")
@@ -492,7 +500,9 @@ mod tests {
         let trap = fields(json!({"error": "stopped by signal 5", "error_type": "trap"}));
         let panic =
             fields(json!({"error": "Fatal error: Rust panic: overflow", "error_type": "trap"}));
-        assert!(same(&trap, &panic));
+        // A Rust panic is the port failing, not a trap that agrees with the original's.
+        assert!(!same(&trap, &panic));
+        assert!(same(&trap, &trap.clone()));
         let thrown = fields(json!({"error": "empty", "error_type": "ParseError"}));
         assert!(same(&thrown, &thrown.clone()));
         let other = fields(json!({"error": "tooLong", "error_type": "ParseError"}));

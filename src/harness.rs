@@ -3543,6 +3543,61 @@ writeFileSync(outPath, JSON.stringify(summary, null, 2))
 #[cfg(test)]
 mod tests {
     #[test]
+    fn inputs_a_driver_did_not_record_are_named_by_function_and_hash_only() {
+        let case = |n: i64| serde_json::json!({ "fn": "f", "args": [n, "secret-value"] });
+        let cases: Vec<_> = (1..=5).map(case).collect();
+        let line = |n: i64| {
+            format!(
+                "{}\n",
+                serde_json::json!({ "fn": "f", "args": [n, "secret-value"], "ok": n })
+            )
+        };
+        // Inputs 2 and 4 got no line, input 3 was marked as not fitting the parameter types, and
+        // the driver stopped after starting 5 of the 6 it was given (the sixth was never run).
+        let mut cases = cases;
+        cases.push(case(6));
+        let written = format!("{}{}", line(1), line(5));
+        let mut dropped = Vec::new();
+        let invalid = std::collections::BTreeSet::from([2]);
+        super::account_for(&cases, &written, 5, &invalid, &mut dropped);
+        let by_kind = |kind: &str| -> Vec<&super::DroppedCase> {
+            dropped.iter().filter(|d| d.kind == kind).collect()
+        };
+        assert_eq!(by_kind(super::NOT_RUN).len(), 1, "{dropped:?}");
+        assert_eq!(by_kind(super::INAPPLICABLE).len(), 1, "{dropped:?}");
+        let lost = by_kind(super::NOT_ENCODED);
+        assert_eq!(lost.len(), 2, "{dropped:?}");
+        assert!(
+            lost.iter()
+                .all(|d| d.function == "f" && d.input.len() == 16)
+        );
+        // The listing carries no argument value.
+        assert!(!format!("{dropped:?}").contains("secret-value"));
+        // Which inputs they were: 2 and 4 (the hash is of the case's JSON).
+        let hashes: Vec<&str> = lost.iter().map(|d| d.input.as_str()).collect();
+        assert_eq!(hashes[0], super::dropped_case("", &case(2)).input);
+        assert_eq!(hashes[1], super::dropped_case("", &case(4)).input);
+    }
+
+    #[test]
+    fn a_driver_that_recorded_every_input_drops_nothing() {
+        let cases: Vec<_> = (1..=3)
+            .map(|n| serde_json::json!({ "fn": "f", "args": [n] }))
+            .collect();
+        let written: String = (1..=3)
+            .map(|n| {
+                format!(
+                    "{}\n",
+                    serde_json::json!({ "fn": "f", "args": [n], "ok": n })
+                )
+            })
+            .collect();
+        let mut dropped = Vec::new();
+        super::account_for(&cases, &written, 3, &Default::default(), &mut dropped);
+        assert!(dropped.is_empty(), "{dropped:?}");
+    }
+
+    #[test]
     fn a_recorded_secret_is_found_by_the_variable_that_holds_it() {
         let canary = ["EXAMPLE", "0000", "fake"].join("-");
         let cases = format!(
