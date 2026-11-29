@@ -38,9 +38,18 @@ pub fn repo_of(path: &Path) -> PathBuf {
     path.to_path_buf()
 }
 
+pub fn file(root: &Path) -> PathBuf {
+    let repo = repo_of(root);
+    if crate::spec::is_new_app(&repo) {
+        repo.join(crate::spec::RULES)
+    } else {
+        repo.join(FILE)
+    }
+}
+
 /// The rules in the repository's rules file, in order; none when it does not exist.
 pub fn load(root: &Path) -> Vec<String> {
-    let text = std::fs::read_to_string(repo_of(root).join(FILE)).unwrap_or_default();
+    let text = std::fs::read_to_string(file(root)).unwrap_or_default();
     text.lines()
         .filter_map(|l| l.trim_start().strip_prefix("- "))
         .map(|r| r.trim().to_string())
@@ -52,7 +61,7 @@ pub fn load(root: &Path) -> Vec<String> {
 /// to add it only reads.
 pub fn add(root: &Path, rules: &[String]) -> Result<RulesOutcome> {
     anyhow::ensure!(root.is_dir(), "no folder {}", root.display());
-    let file = repo_of(root).join(FILE);
+    let file = self::file(root);
     let mut have = load(root);
     let mut added = Vec::new();
     let mut skipped = Vec::new();

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod c;
 pub mod csharp;
+pub mod effects;
 pub mod go;
 pub mod java;
 pub mod kotlin;
@@ -37,6 +38,46 @@ pub fn uses_class(class: &str) -> String {
 /// owns with it.
 pub fn is_uses_class(reason: &str) -> bool {
     reason.starts_with("uses the class `")
+}
+
+/// Why an export that reads state the running app owns stays in the original, `what` naming that
+/// state: a singleton's accessor, a static field.
+pub fn reads_app_state(what: &str) -> String {
+    format!("reads app state ({what})")
+}
+
+/// Whether `reason` says the export depends on state the original owns: an object of a class,
+/// app state, the clock or the default locale.
+pub fn holds_state(reason: &str) -> bool {
+    is_uses_class(reason)
+        || [
+            "reads app state (",
+            "reads the clock (",
+            "reads the default locale (",
+        ]
+        .iter()
+        .any(|p| reason.starts_with(p))
+}
+
+/// Whether `call`, as a plugin names it in `ExportedFn::calls`, reaches a singleton through a
+/// static accessor: `LocaleManager.instance`, `AppService.getInstance`, a bare `getInstance`.
+pub fn is_singleton_call(call: &str) -> bool {
+    let (owner, name) = call.rsplit_once('.').unwrap_or(("", call));
+    let accessor = matches!(name, "instance" | "getInstance");
+    let class = owner
+        .rsplit('.')
+        .next()
+        .and_then(|o| o.chars().next())
+        .is_some_and(char::is_uppercase);
+    accessor && (class || (owner.is_empty() && name == "getInstance"))
+}
+
+/// Why a function that calls a singleton's static accessor stays in the original.
+pub fn reads_singleton(calls: &[String]) -> Option<String> {
+    calls
+        .iter()
+        .find(|call| is_singleton_call(call))
+        .map(|call| reads_app_state(&format!("`{call}`")))
 }
 
 #[derive(
@@ -281,6 +322,12 @@ pub fn discover(lang: Lang, root: &Path) -> anyhow::Result<crate::ts::discover::
 }
 
 pub fn scan(lang: Lang, _path: &str, text: &str) -> crate::ts::scan::FileFacts {
+    let mut facts = scan_syntax(lang, text);
+    effects::scan_risks(lang, text, &mut facts);
+    facts
+}
+
+fn scan_syntax(lang: Lang, text: &str) -> crate::ts::scan::FileFacts {
     match lang {
         Lang::Python => python::scan(text),
         Lang::C => c::scan(text),
