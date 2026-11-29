@@ -184,7 +184,7 @@ pub fn build(crate_dir: &Path, m: &Manifest) -> Result<PathBuf> {
     let name = lib.file_name().context("library has no file name")?;
     std::fs::create_dir_all(crate_dir.join("ps"))?;
     let target = crate_dir.join("ps").join(name);
-    std::fs::copy(&lib, &target)?;
+    crate::harness::install(&lib, &target)?;
     Ok(target)
 }
 

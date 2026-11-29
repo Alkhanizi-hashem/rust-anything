@@ -891,9 +891,16 @@ fn transform_flag() -> Option<&'static str> {
 
 /// Copies a freshly built library into place by renaming, so a process that has the old one
 /// loaded keeps a valid file.
+///
+/// The installed file is dated now, whatever the file it came from was: a copy that keeps its
+/// source's time (a clone on macOS) would look older than a port written after the library it
+/// came from was built, and `stale_build` would refuse a build that is current.
 pub(crate) fn install(built: &Path, dest: &Path) -> Result<()> {
     let tmp = dest.with_extension(format!("tmp-{}", std::process::id()));
     std::fs::copy(built, &tmp).with_context(|| format!("copying {}", built.display()))?;
+    if let Ok(copy) = std::fs::File::options().write(true).open(&tmp) {
+        let _ = copy.set_modified(std::time::SystemTime::now());
+    }
     std::fs::rename(&tmp, dest).with_context(|| format!("installing {}", dest.display()))
 }
 
@@ -3595,6 +3602,29 @@ writeFileSync(outPath, JSON.stringify(summary, null, 2))
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_installed_library_is_dated_now_not_like_the_file_it_was_copied_from() {
+        let dir = crate::app::temp_dir("install-dated").unwrap();
+        let built = dir.join("built.node");
+        std::fs::write(&built, b"library").unwrap();
+        // A library from an earlier build, as a shared cache hands it out.
+        let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(86_400);
+        std::fs::File::options()
+            .write(true)
+            .open(&built)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        let dest = dir.join("out.node");
+        install(&built, &dest).unwrap();
+        let installed = std::fs::metadata(&dest).unwrap().modified().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            installed > old + std::time::Duration::from_secs(86_400 * 365),
+            "installed library carries its source's old date: {installed:?}"
+        );
+    }
+
     #[test]
     fn a_recording_that_mostly_threw_says_so() {
         let warning = super::mostly_threw(12, 11).expect("11 of 12 threw");

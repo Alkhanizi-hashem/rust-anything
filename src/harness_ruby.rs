@@ -181,7 +181,7 @@ pub fn build(crate_dir: &Path, m: &Manifest) -> Result<PathBuf> {
     };
     let target = crate_dir.join(format!("ruby/{}_native.{ext}", m.lib_name()));
     std::fs::create_dir_all(crate_dir.join("ruby"))?;
-    std::fs::copy(&lib, &target)?;
+    crate::harness::install(&lib, &target)?;
     Ok(target)
 }
 
