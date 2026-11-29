@@ -1334,7 +1334,8 @@ fn call(name: &str, args: &Value) -> Result<Value> {
             let manifest = bridge::Manifest::load(&crate_dir)?;
             crate::enable::supported(&manifest)?;
             // The recording and the cheat guard first, as `gate` reads them.
-            let mut notes = crate::enable::guard(&crate_dir, &manifest, force)?;
+            let mut notes =
+                crate::enable::guard(&crate_dir, &manifest, force, !partial && only.is_empty())?;
             let diff_opts = harness::DiffOptions {
                 crate_dir: &crate_dir,
                 module: None,

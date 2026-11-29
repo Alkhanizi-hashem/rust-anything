@@ -1441,14 +1441,16 @@ pub struct Preflight {
     pub notes: Vec<String>,
 }
 
-pub fn enable_preflight(crate_dir: &Path, manifest: &Manifest) -> Preflight {
+/// `whole`: every export is going on, so every export needs a recorded case; with `--partial` or
+/// `--only` the functions without one stay in the original (`select_matching` says which).
+pub fn enable_preflight(crate_dir: &Path, manifest: &Manifest, whole: bool) -> Preflight {
     let mut pre = Preflight::default();
     if crate_dir.join(CASES).exists() {
         let verified = crate::recording::verify(
             crate_dir,
             manifest,
             crate::recording::VerifyOptions {
-                per_export: true,
+                per_export: whole,
                 accept_dropped: None,
             },
         );
@@ -2047,11 +2049,7 @@ pub fn runtime_check(crate_dir: &Path) -> Check {
         };
     }
     Check {
-        fix: Some(
-            "compute the results in Rust; a port that runs `node`, `python3` or the original's code, or reads `cases.jsonl`, only repeats what it was shown"
-                .into(),
-        )
-        .filter(|_| !passed),
+        fix: None,
         name: "runtime",
         passed,
         detail,
