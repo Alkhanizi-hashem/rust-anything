@@ -39,6 +39,8 @@ pub fn fingerprint(m: &Manifest) -> Option<(String, usize)> {
     } else {
         return None;
     };
+    // What the unit imports from the rest of the repository is part of what the recording shows.
+    files = crate::harness::imported_closure(m, files);
     files.sort();
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     let mut eat = |bytes: &[u8]| {

@@ -1128,3 +1128,77 @@ fn record_fails_and_keeps_the_old_recording_when_the_original_ends_the_run_early
     assert_eq!(saved["generated"], 3, "{saved}");
     assert_eq!(saved["dropped"], 2, "{saved}");
 }
+
+/// The fingerprint covers what the unit imports: a changed helper outside the unit file makes
+/// the recording stale too.
+#[test]
+fn a_changed_helper_makes_the_recording_stale() {
+    for (name, language) in [("py", "python"), ("ts", "node")] {
+        if !common::have(if language == "python" {
+            "python3"
+        } else {
+            "node"
+        }) {
+            continue;
+        }
+        let (unit, unit_text, helper, helper_text, helper_changed) = if name == "py" {
+            (
+                "calc.py",
+                "from helper import double\n\n\ndef calc(n: int) -> int:\n    return double(n) + 1\n",
+                "helper.py",
+                "def double(n: int) -> int:\n    return n * 2\n",
+                "def double(n: int) -> int:\n    return n * 3\n",
+            )
+        } else {
+            (
+                "calc.ts",
+                "import { double } from './helper.ts'\n\nexport function calc(n: number): number {\n  return double(n) + 1\n}\n",
+                "helper.ts",
+                "export function double(n: number): number {\n  return n * 2\n}\n",
+                "export function double(n: number): number {\n  return n * 3\n}\n",
+            )
+        };
+        let root = project(
+            &format!("helper-{name}"),
+            &[
+                if name == "py" {
+                    (
+                        "pyproject.toml",
+                        "[project]\nname = \"calc\"\nversion = \"0.1.0\"\n",
+                    )
+                } else {
+                    (
+                        "package.json",
+                        "{\"name\": \"calc\", \"version\": \"0.1.0\", \"type\": \"module\"}\n",
+                    )
+                },
+                (unit, unit_text),
+                (helper, helper_text),
+            ],
+        );
+        let cli = env!("CARGO_BIN_EXE_rust-anything");
+        let crate_dir = root.join("port");
+        let run = |args: &[&std::ffi::OsStr]| {
+            let out = Command::new(cli).args(args).output().unwrap();
+            assert!(out.status.success(), "{name}: {out:?}");
+        };
+        run(&[
+            "bridge".as_ref(),
+            root.as_os_str(),
+            unit.as_ref(),
+            "--out".as_ref(),
+            crate_dir.as_os_str(),
+        ]);
+        run(&["record".as_ref(), crate_dir.as_os_str()]);
+        let manifest = Manifest::load(&crate_dir).unwrap();
+        let fresh = recording::stale(&crate_dir, &manifest);
+        std::fs::write(root.join(helper), helper_changed).unwrap();
+        let changed = recording::stale(&crate_dir, &manifest);
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(fresh, None, "{name}");
+        assert!(
+            changed.is_some(),
+            "{name}: a changed helper left the recording fresh"
+        );
+    }
+}
