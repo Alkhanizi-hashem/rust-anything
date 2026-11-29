@@ -587,7 +587,7 @@ const RB_FAITHFUL: &str = "\
 
 #[test]
 fn ruby_record_keeps_the_arguments_after_the_call_and_what_it_printed() {
-    if !common::have("ruby") {
+    if !common::have_ruby_3() {
         return;
     }
     let p = project("rb-record", "m.rb", RB_SOURCE, None, Lang::Ruby);
@@ -609,7 +609,7 @@ fn ruby_record_keeps_the_arguments_after_the_call_and_what_it_printed() {
 
 #[test]
 fn ruby_a_no_op_port_of_a_mutator_and_a_printer_fails_diff() {
-    if !common::have("ruby") {
+    if !common::have_ruby_3() {
         return;
     }
     let p = project("rb-noop", "m.rb", RB_SOURCE, None, Lang::Ruby);
