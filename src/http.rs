@@ -34,6 +34,18 @@ const SKIP_HEADERS: [&str; 12] = [
     "age",
     "via",
 ];
+/// Headers whose value is never compared and whose presence is not either: the clock, the
+/// connection, the framing and what names the server. Every other header the original sent is
+/// compared by name, and one the build sends and the original did not is a difference.
+const VOLATILE_HEADERS: [&str; 1] = ["server-timing"];
+/// Headers that must be there when the original had them, with whatever value (a tag, a date).
+const PRESENCE_HEADERS: [&str; 2] = ["etag", "last-modified"];
+
+/// A header neither its value nor its presence is compared.
+fn never_compared(name: &str) -> bool {
+    VOLATILE_HEADERS.contains(&name)
+        || (SKIP_HEADERS.contains(&name) && !PRESENCE_HEADERS.contains(&name))
+}
 const LOCAL_HOSTS: [&str; 4] = ["localhost", "127.0.0.1", "0.0.0.0", "[::1]"];
 
 /// `http` in `rust/app-cases/rust-anything.json`: the app is a server.
@@ -1790,21 +1802,29 @@ fn case_slug(req: &Req) -> String {
     app::slug(&format!("{} {first}", req.method))
 }
 
+/// The headers a case expects, whether the original's runs disagreed on any, and the headers one
+/// run had and the other did not (`optional`: a build may send them or not).
 fn settle_headers(
     norm: &Normalizers,
     a: &BTreeMap<String, String>,
     b: &BTreeMap<String, String>,
-) -> (BTreeMap<String, String>, bool) {
+) -> (BTreeMap<String, String>, bool, Vec<String>) {
     let mut out = BTreeMap::new();
     let mut noisy = false;
+    let mut optional = Vec::new();
     for (k, va) in a {
-        if SKIP_HEADERS.contains(&k.as_str()) {
+        if never_compared(k) {
             continue;
         }
         let Some(vb) = b.get(k) else {
             noisy = true;
+            optional.push(k.clone());
             continue;
         };
+        if PRESENCE_HEADERS.contains(&k.as_str()) {
+            out.insert(k.clone(), "[..]".to_string());
+            continue;
+        }
         let (va, vb) = (norm.apply(va), norm.apply(vb));
         if va == vb {
             out.insert(k.clone(), va);
@@ -1813,10 +1833,13 @@ fn settle_headers(
             out.insert(k.clone(), app::merge_line(&va, &vb));
         }
     }
-    noisy |= b
-        .keys()
-        .any(|k| !a.contains_key(k) && !SKIP_HEADERS.contains(&k.as_str()));
-    (out, noisy)
+    for k in b.keys() {
+        if !a.contains_key(k) && !never_compared(k) {
+            noisy = true;
+            optional.push(k.clone());
+        }
+    }
+    (out, noisy, optional)
 }
 
 fn table(entries: &BTreeMap<String, String>) -> Table {
@@ -1833,6 +1856,7 @@ fn write_case(
     req: &Req,
     status: u16,
     headers: &BTreeMap<String, String>,
+    optional: &[String],
     body: &[u8],
     binary: bool,
 ) -> Result<()> {
@@ -1857,6 +1881,13 @@ fn write_case(
     if !headers.is_empty() {
         response.insert("headers", Item::Table(table(headers)));
     }
+    // Written even when empty: a recording that lists its optional headers lists them all, so a
+    // header outside both lists is one the original did not send.
+    let mut list = toml_edit::Array::new();
+    for name in optional {
+        list.push(name.as_str());
+    }
+    response["optional_headers"] = value(list);
     doc.insert("response", Item::Table(response));
     std::fs::write(dir.join(format!("{name}.toml")), doc.to_string())?;
     std::fs::write(dir.join(format!("{name}.body")), body)?;
@@ -1970,8 +2001,8 @@ pub(crate) fn record(
             continue;
         };
         let (body, body_noise, binary) = app::settle_text(norm, &a.body, &b.body);
-        let (headers, header_noisy) = settle_headers(norm, &a.headers, &b.headers);
-        write_case(&dir, name, req, a.status, &headers, &body, binary)?;
+        let (headers, header_noisy, optional) = settle_headers(norm, &a.headers, &b.headers);
+        write_case(&dir, name, req, a.status, &headers, &optional, &body, binary)?;
         let effects_file = dir.join(format!("{name}.{}", crate::effects::EXT));
         let _ = std::fs::remove_file(&effects_file);
         let mut fx_noise = None;
@@ -2010,6 +2041,9 @@ struct Spec {
     req: Req,
     status: u16,
     headers: BTreeMap<String, String>,
+    /// Headers the original sent in some runs and not in others; `None` for a case recorded
+    /// before the list was kept.
+    optional: Option<Vec<String>>,
     body: Option<Vec<u8>>,
     binary: bool,
     effects: Option<Vec<u8>>,
@@ -2140,6 +2174,14 @@ fn load_spec(dir: &Path, path: &Path) -> Result<Spec> {
             .and_then(|s| u16::try_from(s).ok())
             .with_context(|| format!("{}: no response.status", path.display()))?,
         headers: strings(response.get("headers")),
+        optional: response
+            .get("optional_headers")
+            .and_then(Item::as_array)
+            .map(|list| {
+                list.iter()
+                    .filter_map(|v| v.as_str().map(str::to_ascii_lowercase))
+                    .collect()
+            }),
         body: if body_file.exists() {
             Some(std::fs::read(&body_file)?)
         } else {
@@ -2299,6 +2341,34 @@ pub(crate) fn replay(
                                     .push(Problem::new(field, format!("- {e}\n+ {a}\n")).at(at));
                             }
                         }
+                    }
+                }
+                // A header the original did not send: only for cases `app record` wrote (a case
+                // written by hand lists the headers it cares about), and, for one recorded before
+                // the optional list was kept, not the ones the old recording skipped.
+                if config.recorded.contains(&spec.name) {
+                    let listed = |k: &str| {
+                        spec.headers.keys().any(|r| r.eq_ignore_ascii_case(k))
+                            || spec
+                                .optional
+                                .as_ref()
+                                .is_some_and(|o| o.iter().any(|r| r == k))
+                    };
+                    for k in resp.headers.keys() {
+                        let legacy_skipped = spec.optional.is_none() && SKIP_HEADERS.contains(&k.as_str());
+                        if never_compared(k) || legacy_skipped || listed(k) {
+                            continue;
+                        }
+                        problems.push(
+                            Problem::new(
+                                format!("header {k}"),
+                                format!(
+                                    "the original did not send it, the build sent `{}`\n",
+                                    resp.headers.get(k).map_or("", String::as_str)
+                                ),
+                            )
+                            .at(crate::mismatch::At::new("extra key")),
+                        );
                     }
                 }
                 let unordered = norm.unordered(&spec.name, "body");
