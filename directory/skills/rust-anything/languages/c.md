@@ -9,8 +9,9 @@ returns `T` as the C one does. `profile` does not cover C (use `perf`), and `--b
 
 - **Errors and undefined behavior**: inputs recorded as `crash:` (a signal in the original) are
   undefined behavior, and any result passes. Undefined behavior that does not crash
-  (`ispunct(1000)` reads past glibc's table and returns 1) is recorded like a real result: remove
-  that case from `cases.jsonl` by hand and tell the user.
+  (`ispunct(1000)` reads past glibc's table and returns 1) is recorded like a real result. Never
+  edit `cases.jsonl` to drop it (`gate` fails an edited recording): tell the user and ask whether to
+  keep that function in C (`bridge --keep`) or, with their yes, list the case in `known-diffs.jsonl`.
 - **Pointers**: a byte pointer with a length parameter is `&[u8]` (or `&mut [u8]` when the
   function writes it), a pointer to one scalar is `Option<&mut T>`, and a returned pointer into a
   parameter is its offset (`Option<usize>`). A `char **` / `const char **` the function points into
