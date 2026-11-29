@@ -405,6 +405,12 @@ impl Sandbox<'_> {
                 std::io::Error::from(std::io::ErrorKind::NotFound),
             )
         })?;
+        if program.as_os_str().to_string_lossy().contains('=') {
+            bail!(
+                "cannot run {} in the sandbox: `env` would read a program path with `=` as a variable",
+                program.display()
+            );
+        }
         let real = |p: &Path| {
             use crate::walk::Canonical as _;
             p.canonical()
@@ -494,9 +500,7 @@ impl Sandbox<'_> {
         for set in sets {
             out.arg(set);
         }
-        out.args(["/bin/sh", "-c", "exec \"$@\"", "sh"])
-            .arg(program)
-            .args(cmd.get_args());
+        out.arg(&program).args(cmd.get_args());
         if !inherit_env {
             out.env_clear();
         }

@@ -1101,10 +1101,15 @@ pub fn called_implementations(root: &Path, unit: &str, ported: &[&str]) -> Vec<s
             .into_iter()
             .filter_map(|c| c.canonicalize().ok())
             .find(|c| c.starts_with(&root_canon) && c.is_file())
+            .and_then(|c| c.strip_prefix(&root_canon).ok().map(|rel| root.join(rel)))
         else {
             continue;
         };
-        if unit_canon.as_ref().is_some_and(|u| u == &file) || out.contains(&file) {
+        if unit_canon
+            .as_ref()
+            .is_some_and(|u| file.canonicalize().is_ok_and(|f| &f == u))
+            || out.contains(&file)
+        {
             continue;
         }
         let text = std::fs::read_to_string(&file).unwrap_or_default();
