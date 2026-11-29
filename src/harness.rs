@@ -2879,7 +2879,7 @@ fn line_is(case: &Value, line: &Value) -> bool {
     if case.get("class").is_some() {
         return case["ctor"] == line["ctor"] && case["calls"] == line["calls"];
     }
-    case["args"] == line["args"]
+    case["args"] == line["args"] && case["kwargs"] == line["kwargs"]
 }
 
 /// Compares what a driver was given (`cases`, of which it started the first `reached`) with the
@@ -2980,7 +2980,15 @@ pub(crate) fn fresh_result(crate_dir: &Path, stem: &str) -> Result<PathBuf> {
     if let Ok(entries) = std::fs::read_dir(&work) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            if name == own || (name.starts_with(&prefix) && name.ends_with(".json")) {
+            // Only results from earlier runs go: another diff may be running in this crate now,
+            // and its file is not ours to delete.
+            let old = entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.elapsed().ok())
+                .is_some_and(|age| age > std::time::Duration::from_secs(600));
+            if name == own || (old && name.starts_with(&prefix) && name.ends_with(".json")) {
                 let _ = std::fs::remove_file(entry.path());
             }
         }

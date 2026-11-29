@@ -407,8 +407,23 @@ fn interpolation_end(lang: Lang, quote: u8, b: &[u8], open: usize, at: usize) ->
     while k < b.len() {
         if slash_comments && b[k] == b'/' && b.get(k + 1) == Some(&b'*') {
             // To the end of the comment; an unterminated one never closes the interpolation.
-            let end = b[k + 2..].windows(2).position(|w| w == b"*/")?;
-            k += end + 4;
+            // Kotlin and Swift nest block comments (`/* a /* b */ c */`).
+            let nests = matches!(lang, Lang::Kotlin | Lang::Swift);
+            let mut level = 1;
+            k += 2;
+            while level > 0 {
+                match b.get(k..k + 2)? {
+                    b"*/" => {
+                        level -= 1;
+                        k += 2;
+                    }
+                    b"/*" if nests => {
+                        level += 1;
+                        k += 2;
+                    }
+                    _ => k += 1,
+                }
+            }
             continue;
         }
         if slash_comments && b[k] == b'/' && b.get(k + 1) == Some(&b'/') {
@@ -899,6 +914,15 @@ mod tests {
             (
                 Lang::Ts,
                 "const f = (x) => `${ // }\n process.env.HOME }/${x}`",
+            ),
+            // Kotlin and Swift nest block comments: the first `*/` does not end this one.
+            (
+                Lang::Kotlin,
+                "fun f(x: Int) = \"${ /* a /* b */ } */ System.getenv(\"HOME\") }:$x\"",
+            ),
+            (
+                Lang::Swift,
+                "func f(_ x: Int) -> String { \"\\( /* a /* b */ ) */ ProcessInfo.processInfo.environment[\"HOME\"]! )/\\(x)\" }",
             ),
         ] {
             let blanked = blank(lang, code);

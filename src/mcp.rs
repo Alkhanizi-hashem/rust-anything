@@ -150,7 +150,16 @@ fn tool_result(name: &str, mut value: Value) -> Value {
     if let (Some(failed), Some(object)) = (failed, value.as_object_mut()) {
         object.insert(
             "verdict".into(),
-            json!(if failed { "fail" } else { "pass" }),
+            json!(if failed {
+                "fail"
+            } else if name == "go"
+                && object.get("stage").and_then(Value::as_str) == Some("waiting_for_port")
+            {
+                // Nothing was checked yet: the port is still to be written.
+                "pending"
+            } else {
+                "pass"
+            }),
         );
         object.insert("ok".into(), json!(!failed));
     }
@@ -1604,6 +1613,10 @@ mod tests {
             tool_result("go", json!({ "stage": "on" }))["isError"],
             false
         );
+        // Nothing was checked while the port is still to be written: not a pass.
+        let waiting = tool_result("go", json!({ "stage": "waiting_for_port" }));
+        assert_eq!(waiting["isError"], false);
+        assert_eq!(waiting["structuredContent"]["verdict"], "pending");
         // A tool with no verdict adds none.
         let log = tool_result("log", json!({ "entries": [] }));
         assert_eq!(log["isError"], false);

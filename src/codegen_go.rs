@@ -391,6 +391,29 @@ func rustAnythingDecode(raw json.RawMessage, target any) error {
 		*fs = out
 		return nil
 	}
+	// The same for float32, which Go keeps apart from float64.
+	if f32, ok := target.(*float32); ok && len(raw) > 0 && raw[0] == '{' {
+		var f float64
+		if err := rustAnythingDecode(raw, &f); err != nil {
+			return err
+		}
+		*f32 = float32(f)
+		return nil
+	}
+	if fs, ok := target.(*[]float32); ok && len(raw) > 0 && raw[0] == '[' {
+		var items []json.RawMessage
+		if err := json.Unmarshal(raw, &items); err != nil {
+			return err
+		}
+		out := make([]float32, len(items))
+		for i, item := range items {
+			if err := rustAnythingDecode(item, &out[i]); err != nil {
+				return err
+			}
+		}
+		*fs = out
+		return nil
+	}
 	if len(raw) == 0 {
 		raw = json.RawMessage("null")
 	}
@@ -2383,6 +2406,15 @@ func Ratios(n int) []float64 { return []float64{1, math.NaN(), math.Inf(1)} }
 func Pairing(n int) Pair     { return Pair{A: math.NaN(), B: "x"} }
 func Fine(n int) Pair        { return Pair{A: 2, B: "y"} }
 func Cut(s string, n int) string { return s[:n] }
+
+func Halve(x float32) float64 { return float64(x) / 2 }
+func Sum32(xs []float32) float64 {
+	t := 0.0
+	for _, x := range xs {
+		t += float64(x)
+	}
+	return t
+}
 "#;
         std::fs::write(dir.join("go.mod"), "module example.com/app\n\ngo 1.22\n").unwrap();
         std::fs::write(dir.join("calc/calc.go"), src).unwrap();
@@ -2411,7 +2443,7 @@ func Cut(s string, n int) string { return s[:n] }
         let inputs = dir.join("inputs.json");
         std::fs::write(
             &inputs,
-            r#"[{"fn":"Ratios","args":[1]},{"fn":"Pairing","args":[1]},{"fn":"Fine","args":[1]},{"fn":"Cut","args":["h\u00e9llo",2]},{"fn":"Mix","args":[1]},{"fn":"Total","args":[[1,{"$num":"NaN"},2]]}]"#,
+            r#"[{"fn":"Ratios","args":[1]},{"fn":"Pairing","args":[1]},{"fn":"Fine","args":[1]},{"fn":"Cut","args":["h\u00e9llo",2]},{"fn":"Mix","args":[1]},{"fn":"Total","args":[[1,{"$num":"NaN"},2]]},{"fn":"Halve","args":[{"$num":"Infinity"}]},{"fn":"Sum32","args":[[1,{"$num":"-Infinity"}]]}]"#,
         )
         .unwrap();
         let out = dir.join("out.jsonl");
@@ -2429,7 +2461,7 @@ func Cut(s string, n int) string { return s[:n] }
             .map(|l| serde_json::from_str(l).unwrap())
             .collect();
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(lines.len(), 6, "every case is recorded: {lines:?}");
+        assert_eq!(lines.len(), 8, "every case is recorded: {lines:?}");
         let nan = serde_json::json!({"$num": "NaN"});
         let inf = serde_json::json!({"$num": "Infinity"});
         assert_eq!(
@@ -2472,5 +2504,12 @@ func Cut(s string, n int) string { return s[:n] }
         );
         // A NaN marker inside a list argument decodes, and the sum is NaN.
         assert_eq!(lines[5]["ok"], nan, "{lines:?}");
+        // The same markers for float32 and lists of float32.
+        assert_eq!(lines[6]["ok"], inf, "{lines:?}");
+        assert_eq!(
+            lines[7]["ok"],
+            serde_json::json!({"$num": "-Infinity"}),
+            "{lines:?}"
+        );
     }
 }

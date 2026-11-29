@@ -409,8 +409,21 @@ fn legacy_marked(crate_dir: &Path) -> bool {
 /// `cases.jsonl` at all; the caller reports "no recorded cases" itself.
 pub fn verify(crate_dir: &Path, m: &Manifest, opts: VerifyOptions) -> Verification {
     let mut v = Verification::default();
-    let Ok(text) = std::fs::read_to_string(crate_dir.join(crate::harness::CASES)) else {
-        return v;
+    let text = match std::fs::read_to_string(crate_dir.join(crate::harness::CASES)) {
+        Ok(text) => text,
+        // A recording that was made and whose cases are gone is not "nothing recorded": deleting
+        // `cases.jsonl` must not switch the checks off. With neither file, the caller reports
+        // "no recorded cases" itself.
+        Err(_) if crate_dir.join(RECORDED_FROM).exists() => {
+            v.problems.push(format!(
+                "{} is missing although {RECORDED_FROM} says a recording was made: run \
+                 `rust-anything record {}` again",
+                crate::harness::CASES,
+                crate_dir.display()
+            ));
+            return v;
+        }
+        Err(_) => return v,
     };
     let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
     v.cases = lines.len();
@@ -454,6 +467,11 @@ pub fn verify(crate_dir: &Path, m: &Manifest, opts: VerifyOptions) -> Verificati
                 }
             } else {
                 match fingerprint(m) {
+                    None if m.root.join(&m.unit).exists() => v.problems.push(format!(
+                        "the original unit {} exists but could not be read, so the stale-recording \
+                         check could not run",
+                        m.unit
+                    )),
                     None => v.notes.push(format!(
                         "the original unit {} was not found, so the stale-recording check did not run",
                         m.unit
@@ -987,6 +1005,42 @@ mod verify_tests {
             v.problems[0].contains("rust-anything record"),
             "{:?}",
             v.problems
+        );
+    }
+
+    #[test]
+    fn deleting_cases_jsonl_fails_when_a_recording_was_made() {
+        let (dir, m) = recorded("verify-no-cases");
+        std::fs::remove_file(dir.join(crate::harness::CASES)).unwrap();
+        let v = verify(&dir, &m, per_export());
+        assert!(!v.ok(), "a deleted recording must not pass");
+        assert!(
+            v.problems[0].contains("rust-anything record"),
+            "{:?}",
+            v.problems
+        );
+        // With neither file there is simply no recording: the caller says so itself.
+        std::fs::remove_file(dir.join(RECORDED_FROM)).unwrap();
+        assert!(verify(&dir, &m, per_export()).ok());
+    }
+
+    #[test]
+    fn an_original_replaced_by_something_else_fails() {
+        let (dir, m) = recorded("verify-unreadable");
+        // A directory with the name of the unit file: it exists, and reading it fails.
+        let unit = m.root.join(&m.unit);
+        std::fs::remove_file(&unit).unwrap();
+        std::fs::create_dir_all(unit.join("sub")).unwrap();
+        std::fs::write(unit.join("sub").join("a.bin"), [0xff, 0xfe]).unwrap();
+        let v = verify(&dir, &m, per_export());
+        assert!(
+            !v.ok()
+                && v.problems
+                    .iter()
+                    .any(|p| p.contains("changed") || p.contains("could not be read")),
+            "{:?} {:?}",
+            v.problems,
+            v.notes
         );
     }
 

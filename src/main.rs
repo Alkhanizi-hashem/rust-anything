@@ -1446,16 +1446,23 @@ fn run() -> Result<ExitCode> {
             }
             // The same recording checks as `gate`: a recording whose fingerprint file is gone,
             // whose original changed, or whose lines were edited says nothing about the port.
-            let verified = rust_anything::bridge::Manifest::load(&crate_dir)
-                .ok()
-                .map(|m| {
-                    rust_anything::recording::verify(
-                        &crate_dir,
-                        &m,
-                        rust_anything::recording::VerifyOptions::default(),
-                    )
-                })
-                .unwrap_or_default();
+            let verified = match rust_anything::bridge::Manifest::load(&crate_dir) {
+                Ok(m) => rust_anything::recording::verify(
+                    &crate_dir,
+                    &m,
+                    rust_anything::recording::VerifyOptions::default(),
+                ),
+                // A manifest that cannot be read leaves nothing to check the recording against:
+                // that is a failure, not a pass.
+                Err(e) => {
+                    let mut v = rust_anything::recording::Verification::default();
+                    v.problems.push(format!(
+                        "{} could not be read, so the recording cannot be verified: {e:#}",
+                        rust_anything::bridge::MANIFEST
+                    ));
+                    v
+                }
+            };
             let mut loosening = rust_anything::recording::Loosening::read(&crate_dir);
             if let Some(t) = float_tolerance {
                 loosening.float_tolerance = (t > 0.0).then_some(t);
@@ -1468,6 +1475,9 @@ fn run() -> Result<ExitCode> {
                 say!("{}", serde_json::to_string_pretty(&report)?);
             } else {
                 say!("{}", loosening.line());
+                for note in &d.notes {
+                    say!("Note: {note}");
+                }
                 for why in &verified.problems {
                     say!("Recording problem: {why}");
                 }
@@ -1476,7 +1486,7 @@ fn run() -> Result<ExitCode> {
                 }
                 if d.accepted > 0 {
                     say!(
-                        "{}/{} cases match exactly, {} accepted as known differences ({})",
+                        "{}/{} cases match exactly, {} more accepted as known differences ({})",
                         d.passed - d.accepted.min(d.passed),
                         d.total,
                         d.accepted,
