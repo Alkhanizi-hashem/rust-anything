@@ -1,8 +1,18 @@
 diff --git a/src/main/java/net/starlark/java/syntax/Parser.java b/src/main/java/net/starlark/java/syntax/Parser.java
-index 7c7f5f4..f8d206b 100644
+index 7c7f5f4..52d5ea7 100644
 --- a/src/main/java/net/starlark/java/syntax/Parser.java
 +++ b/src/main/java/net/starlark/java/syntax/Parser.java
-@@ -180,7 +180,24 @@ final class Parser {
+@@ -47,6 +47,9 @@ final class Parser {
+     // These lists are ultimately owned by StarlarkFile.
+     final List<SyntaxError> errors;
+ 
++    // rust-anything: the source text, when the Rust port parsed it (RustResolver resolves from it).
++    String rustSource;
++
+     private ParseResult(
+         FileLocations locs,
+         ImmutableList<Statement> statements,
+@@ -180,7 +183,24 @@ final class Parser {
    }
  
    // Main entry point for parsing a file.
@@ -27,7 +37,7 @@ index 7c7f5f4..f8d206b 100644
      List<SyntaxError> errors = new ArrayList<>();
      Lexer lexer = new Lexer(input, errors, options);
      Parser parser = new Parser(lexer, errors, options);
-@@ -246,6 +263,15 @@ final class Parser {
+@@ -246,6 +266,15 @@ final class Parser {
  
    private static Expression parseValueOrTypeExpr(
        ParserInput input, FileOptions options, boolean isTypeExpr) throws SyntaxError.Exception {

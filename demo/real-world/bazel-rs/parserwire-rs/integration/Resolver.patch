@@ -1,0 +1,42 @@
+diff --git a/src/main/java/net/starlark/java/syntax/Resolver.java b/src/main/java/net/starlark/java/syntax/Resolver.java
+index ac6ea65..8eb60f2 100644
+--- a/src/main/java/net/starlark/java/syntax/Resolver.java
++++ b/src/main/java/net/starlark/java/syntax/Resolver.java
+@@ -107,7 +107,7 @@ public final class Resolver extends NodeVisitor {
+     // Otherwise, the first occurrence of this symbol (which must be non-binding).
+     private final Identifier first;
+ 
+-    private Binding(
++    Binding(
+         Scope scope,
+         int index,
+         int bindingId,
+@@ -201,7 +201,7 @@ public final class Resolver extends NodeVisitor {
+     // non-AST-based evaluation model.
+     private final Comprehension node;
+ 
+-    private ComprehensionBinding(int index, int bindingId, Identifier first, Comprehension node) {
++    ComprehensionBinding(int index, int bindingId, Identifier first, Comprehension node) {
+       super(
+           Scope.LOCAL,
+           index,
+@@ -259,7 +259,7 @@ public final class Resolver extends NodeVisitor {
+     private final ImmutableList<String> globals; // TODO(adonovan): move to Program.
+     private final boolean mutationFreeAtTopLevel;
+ 
+-    private Function(
++    Function(
+         String name,
+         Location loc,
+         int functionId,
+@@ -1385,6 +1385,10 @@ public final class Resolver extends NodeVisitor {
+    *     to have consistent behavior for {@link Module#resolve}.
+    */
+   public static void resolveFile(StarlarkFile file, Module module) {
++    // rust-anything: with -Drust-anything.resolver=rust, a file the Rust port parsed is resolved by it.
++    if (RustResolver.ENABLED && RustResolver.resolveFile(file, module)) {
++      return;
++    }
+     Resolver r = new Resolver(file.errors, module, file.getOptions(), file.docCommentsMap);
+     ImmutableList<Statement> stmts = file.getStatements();
+ 

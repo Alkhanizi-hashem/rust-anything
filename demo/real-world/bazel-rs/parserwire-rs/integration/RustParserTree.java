@@ -17,7 +17,7 @@ final class RustParserTree {
   static final boolean ENABLED = "rust".equals(System.getProperty("rust-anything.parser"));
 
   /** A quoted string in the text, as opposed to a bare word. */
-  private record Str(String value) {}
+  record Str(String value) {}
 
   /**
    * Sources nested deeper than this are parsed in Java: its stack overflow, and the error it reports
@@ -49,7 +49,10 @@ final class RustParserTree {
             options.stringLiteralsAreAsciiOnly(),
             options.allowTypeSyntax(),
             options.tolerateInvalidTypeExpressions());
-    return fromText(text, FileLocations.create(input.getContent(), input.getFile()));
+    Parser.ParseResult result =
+        fromText(text, FileLocations.create(input.getContent(), input.getFile()));
+    result.rustSource = new String(input.getContent());
+    return result;
   }
 
   /** {@code Parser.parseExpression} (or {@code parseTypeExpression}) through ParserWire. */
@@ -128,7 +131,7 @@ final class RustParserTree {
   // ---- the text -----------------------------------------------------------------------------
 
   /** Reads one value at {@code at[0]}: a list, a quoted string or a word. */
-  private static Object parse(String s, int from, int[] at) {
+  static Object parse(String s, int from, int[] at) {
     int i = from;
     while (s.charAt(i) == ' ') {
       i++;

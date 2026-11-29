@@ -1,0 +1,27 @@
+diff --git a/src/main/java/net/starlark/java/syntax/StarlarkFile.java b/src/main/java/net/starlark/java/syntax/StarlarkFile.java
+index a70a950..1467abd 100644
+--- a/src/main/java/net/starlark/java/syntax/StarlarkFile.java
++++ b/src/main/java/net/starlark/java/syntax/StarlarkFile.java
+@@ -32,6 +32,9 @@ public final class StarlarkFile extends Node {
+   private final FileOptions options;
+   private final ImmutableList<Comment> comments;
+   final List<SyntaxError> errors; // appended to by Resolver
++
++  // rust-anything: the source text, when the Rust port parsed this file (RustResolver resolves from it).
++  String rustSource;
+   // Map from global variable name to doc comments. Added to by Resolver.
+   final Map<String, DocComments> docCommentsMap = new LinkedHashMap<>();
+ 
+@@ -123,8 +126,10 @@ public final class StarlarkFile extends Node {
+    */
+   public static StarlarkFile parse(ParserInput input, FileOptions options) {
+     Parser.ParseResult result = Parser.parseFile(input, options);
+-    return new StarlarkFile(
+-        result.locs, result.statements, options, result.comments, result.errors);
++    StarlarkFile file =
++        new StarlarkFile(result.locs, result.statements, options, result.comments, result.errors);
++    file.rustSource = result.rustSource;
++    return file;
+   }
+ 
+   /** Parse a Starlark file with default options. */

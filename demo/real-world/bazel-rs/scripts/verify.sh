@@ -225,7 +225,7 @@ unset JDK_JAVAC_OPTIONS JDK_JAVA_OPTIONS
 # RustParserTree (the parser behind StarlarkFile.parse). The inputs are the file-mode sources of the parser's.
 crate="$dest/rust/parserwire-rs"
 export JDK_JAVAC_OPTIONS="--release 21 --enable-preview" JDK_JAVA_OPTIONS="--enable-preview"
-python3 "$here/gen_wire_inputs.py" "$work/parser-inputs" "$work/wire-inputs"
+python3 "$here/gen_wire_inputs.py" "$work/parser-inputs" "$work/resolver-inputs" "$work/wire-inputs"
 rust-anything record "$crate" --inputs "$crate/inputs.jsonl"
 rust-anything build "$crate"
 rust-anything diff "$crate"

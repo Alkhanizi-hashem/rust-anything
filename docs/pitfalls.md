@@ -217,6 +217,12 @@ from the last tier (the whole tree), while the real error was one wrong accessor
 reported and the last one hid among errors of its own. Compile the adapter and its folder by hand
 (`javac -d /tmp/x -sourcepath src/main/java src/main/java/.../syntax/*.java`, with `--enable-preview` and the jars on `CLASSPATH`) and read the first error.
 
+**A module a port cannot call became a table of answers.** `Resolver.Module.resolve` is Java code (Bazel's own module, or a test's), and the Rust resolver
+cannot call back into Java, so the wire asks the module for every identifier name of the file first and sends the scope or the `Undefined` message and the candidates in the order
+the module offers them (that order decides spelling-suggestion ties). Asking for names the resolver would not ask about is only safe while `resolve` has no side effects. Also: a
+recording's own arguments are replaced by the harness's trap strings, so an argument the Java side ignores (here the answers) must still be accepted when it is not what the port
+expects, or the case "throws" in Rust only.
+
 ## Recording
 
 **Capture code tripped the project's coverage threshold.** Code `record --from-tests` appends to

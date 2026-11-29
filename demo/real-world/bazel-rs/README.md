@@ -304,7 +304,35 @@ threshold is a heuristic count of brackets (strings and comments included), not 
 | Bazel's `SyntaxTests` | 492/492 with the Rust parser behind `StarlarkFile.parse`, `Parser.parseExpression` and `parseTypeExpression` (`ParserTest`, `ResolverTest`, `TypeTaggerTest`, `TypeCheckerTest` and the rest parse through it); 325 of them fail if the library path is wrong, which shows it is Rust that runs |
 | Speed | slower: 707 Starlark files (3,466,241 characters) parsed in 274-419 ms (rounds 2 to 5) against 40-61 ms for the Java parser, one run of five rounds each on 4 cores, JDK 21, not repeated on a quiet machine. The Rust parser is fast; the text, JNI and the Java node construction are not |
 
-Not done: the resolver, type tagger and checker are still checked through dumps and run on Bazel's Java tree, and the speed above says this is not a speedup (it was measured for files; expressions were not timed).
+Not done: the type tagger and checker are still checked through dumps and run in Java; the resolver is wired in the next section. The speed above says the parser wiring is not a speedup (it was measured for files; expressions were not timed).
+
+#### The resolver behind `Resolver.resolveFile`
+
+2026-11-29. The same crate (`parserwire-rs`) has a third export, `resolveTree`: it parses and resolves the source again in Rust and writes only the resolution, keyed by the
+offsets the tree already has: `IB offset binding` for each identifier, `B` for each binding (scope, index, id, whether it is syntactic or a file-level local, its first identifier,
+the comprehension it belongs to), `F` for each function (kind and offset of its def or lambda, name, location, id, bindings in file, `*args`, `**kwargs`, keyword-only count, locals, free
+variables, globals, mutation freedom), `D` for each doc comment of a global, `R` (the number of errors of the parse) and the errors the resolution added. `RustResolver` (Java, in
+`integration/`) reads it and gives the nodes `RustParserTree` built their bindings and `Resolver.Function`s (three small patches make the constructors of `Binding`, `ComprehensionBinding`
+and `Function` package-private and remember the source on `StarlarkFile`), and `Resolver.resolveFile` asks it first when `-Drust-anything.resolver=rust` is set and the file came from the Rust parser.
+
+What it needed: the Rust resolver cannot call Bazel's `Resolver.Module`, so Java asks the module for every identifier name of the file beforehand (its scope, or the `Undefined` message and the
+candidates it offers, in the order it offers them) and sends the answers as JSON; the shared resolver port now takes the module as a closure and `Undefined` carries its message and candidates
+(`resolver-rs`, `program-rs` and `typecheck-rs` were rebuilt and diffed, 2,375, 2,507 and 4,521 still match). A function's parameters and body are not in the dump: `RustResolver` rebuilds the
+reordered parameter list (ordinary, then `*args`, then `**kwargs`) and the body (a lambda's `return`, the toplevel's synthesized final `return`) from the tree.
+
+| Step | Result |
+| --- | --- |
+| `record` (committed set) | 9,021 cases in all: 2,402 of `resolveTree` (2,153 of the resolver's committed inputs, 15 of repeated doc comments, and the harness's own) |
+| `diff` | 9,021/9,021 match |
+| Corpus | 7,302/7,302 match of the resolver's corpus (7,169 `resolveTree`) |
+| `fuzz` seeds 11, 22, 33 | 560, 550, 562 fresh cases match |
+| `gate` | passes (773 lines of Rust for 608 of Java by the gate's count) |
+| Break the port once | 10 one-line breaks of the writer: 9 fail 31 to 1,778 cases; one does not, and cannot (a later doc comment for a global the resolver already put: Java puts it only when the binding is created, so a second put never happens) |
+| Bazel's `SyntaxTests` | 492/492 with the Rust parser and the Rust resolver (803 files resolved by Rust, none by Java; `ResolverTest`, `TypeTaggerTest`, `TypeCheckerTest` and `ProgramTest` among them) |
+| Speed | slower: parse and resolve of the 707 files in 810-972 ms (rounds 2 to 5) against 139-190 ms in Java, one run of five rounds, 4 cores, JDK 21 (both report the same 5,000 errors against the test module). The source is parsed twice, once for the tree and once for the resolution |
+
+Not done: `Resolver.resolveExpr` (used by `Program.compileExpr`) is still Java; `TypeTagger` and `TypeChecker` run in Java on the resolved tree (their tests pass on it); the answers are asked for every identifier name, not only the
+ones the resolver looks up, so a module that behaves differently for a name it would not be asked about would be asked anyway; the parse is done twice.
 
 ## Not done
 

@@ -33,12 +33,16 @@ cp "$here/typecheck-rs/adapter/TypeCheckDump.java" "$dest/src/main/java/net/star
 # The parser can take its tree from the Rust port (off unless -Drust-anything.parser=rust): ParserWire writes the tree as
 # text, RustParserTree builds Bazel's nodes from it, and a small patch makes Parser.parseFile ask it first.
 cp "$here/parserwire-rs/adapter/ParserWire.java" "$dest/src/main/java/net/starlark/java/syntax/ParserWire.java"
-for f in RustParserTree RustParserRoundTrip RustParserBench; do
+# RustResolver does the same for Resolver.resolveFile (off unless -Drust-anything.resolver=rust, and only for a file the
+# Rust parser parsed): the bindings, functions, doc comments and errors come from ParserWire.resolveTree.
+for f in RustParserTree RustResolver RustParserRoundTrip RustParserBench; do
   cp "$here/parserwire-rs/integration/$f.java" "$dest/src/main/java/net/starlark/java/syntax/$f.java"
 done
-if git -C "$dest" apply --check "$here/parserwire-rs/integration/Parser.patch" 2>/dev/null; then
-  git -C "$dest" apply "$here/parserwire-rs/integration/Parser.patch"
-fi
+for patch in Parser StarlarkFile Resolver; do
+  if git -C "$dest" apply --check "$here/parserwire-rs/integration/$patch.patch" 2>/dev/null; then
+    git -C "$dest" apply "$here/parserwire-rs/integration/$patch.patch"
+  fi
+done
 # Lexer can take its tokens from the Rust port (off unless -Drust-anything.lexer=rust): a 30-line patch and
 # the class that reads the dump.
 cp "$here/lexer-rs/integration/RustLexerTokens.java" "$dest/src/main/java/net/starlark/java/syntax/RustLexerTokens.java"

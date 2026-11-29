@@ -17,8 +17,17 @@ mod labels;
 mod lexer;
 #[path = "../../parser-rs/src/port/parser.rs"]
 mod parser;
+#[path = "../../nodeprinter-rs/src/port/printer.rs"]
+mod printer;
+#[path = "../../resolver-rs/src/port/resolver.rs"]
+mod resolver;
+#[path = "../../spelling-rs/src/port.rs"]
+mod spelling;
 
 use ast::*;
+#[path = "../../typecheck-rs/src/port/walk.rs"]
+mod walk;
+use std::collections::HashMap;
 use std::fmt::Write;
 
 /// Port of `tree` (`ParserWire.java`).
@@ -87,6 +96,238 @@ fn run_expr(
         Some(failure) => Err(failure),
         None => Ok(out),
     }
+}
+
+/// What the module answers for the names of a file, as the JSON `{"names": {name: "GLOBAL" |
+/// "PREDECLARED" | "UNIVERSAL" | ["message", [candidate...] | null]}, "default": [message, candidates,
+/// prefix]}`: the answers of `Resolver.Module.resolve` for each name, which Java asked for beforehand.
+/// A name that is not in `names` gets `default`, whose message has `{}` for the name, whose candidates
+/// are offered unless the name starts with `prefix` (the test module of `ResolverDump`).
+struct Answers {
+    names: serde_json::Value,
+    default: serde_json::Value,
+}
+
+impl Answers {
+    fn lookup(&self, name: &str) -> resolver::Lookup {
+        use resolver::{Lookup, Scope};
+        if let Some(v) = self.names.get(name) {
+            if let Some(s) = v.as_str() {
+                return Lookup::Scope(match s {
+                    "GLOBAL" => Scope::Global,
+                    "PREDECLARED" => Scope::Predeclared,
+                    _ => Scope::Universal,
+                });
+            }
+            return Lookup::Undefined {
+                message: v[0].as_str().unwrap_or_default().to_string(),
+                candidates: v[1].as_array().map(|a| {
+                    a.iter()
+                        .filter_map(|c| c.as_str().map(str::to_string))
+                        .collect()
+                }),
+            };
+        }
+        let message = self.default[0]
+            .as_str()
+            .unwrap_or_default()
+            .replace("{}", name);
+        let prefix = self.default[2].as_str().unwrap_or_default();
+        let candidates = if !prefix.is_empty() && name.starts_with(prefix) {
+            None
+        } else {
+            self.default[1].as_array().map(|a| {
+                a.iter()
+                    .filter_map(|c| c.as_str().map(str::to_string))
+                    .collect()
+            })
+        };
+        Lookup::Undefined {
+            message,
+            candidates,
+        }
+    }
+}
+
+/// Port of `resolveTree` (`ParserWire.java`): the parse of a file resolved against the module `answers`
+/// describes, as `IB offset binding` for each identifier with a binding, `B` for each binding, `F` for
+/// each function (the toplevel one last), `D` for each doc comment of a global, `R n` (the number of
+/// errors of the parse) and `E line:column "message"` for the errors the resolution added.
+#[allow(clippy::too_many_arguments)]
+pub fn resolve_tree(
+    source: String,
+    ascii_only: bool,
+    type_syntax: bool,
+    tolerate: bool,
+    resolve_type_syntax: bool,
+    load_binds_globally: bool,
+    allow_toplevel_rebinding: bool,
+    require_load_first: bool,
+    answers: String,
+) -> Result<String, String> {
+    std::thread::Builder::new()
+        .stack_size(1 << 30)
+        .spawn(move || {
+            let options = resolver::FileOptions {
+                resolve_type_syntax,
+                load_binds_globally,
+                allow_toplevel_rebinding,
+                require_load_statements_first: require_load_first,
+            };
+            run_resolve(
+                &source,
+                ascii_only,
+                type_syntax,
+                tolerate,
+                options,
+                &answers,
+            )
+        })
+        .map_err(|e| e.to_string())?
+        .join()
+        .map_err(|_| "resolver panicked".to_string())?
+}
+
+fn run_resolve(
+    source: &str,
+    ascii_only: bool,
+    type_syntax: bool,
+    tolerate: bool,
+    options: resolver::FileOptions,
+    answers: &str,
+) -> Result<String, String> {
+    // Text that is not an answer table stands for the test module of `ResolverDump`, which the Java
+    // `resolveTree` always uses (the recording's own arguments can be any string).
+    let parsed: Option<serde_json::Value> = serde_json::from_str(answers).ok();
+    let lx = lexer::Lexer::new(source, ascii_only, type_syntax);
+    let mut p = parser::Parser::new(
+        lx,
+        parser::Options {
+            allow_type_syntax: type_syntax,
+            tolerate_invalid_type_exprs: tolerate,
+        },
+    );
+    let statements = p.parse_file_input();
+    let parse_errors = p.lx.errors.len();
+    let uid_count = p.next_uid;
+    let mut r = resolver::Resolver::new(&mut p.lx, options, uid_count);
+    if let Some(parsed) = parsed {
+        let answers = Answers {
+            names: parsed["names"].clone(),
+            default: parsed["default"].clone(),
+        };
+        r.module = Box::new(move |name| answers.lookup(name));
+    }
+    r.resolve_file(&statements);
+    if let Some(f) = r.failure.take() {
+        return Err(f);
+    }
+    let functions = std::mem::take(&mut r.functions);
+    let bindings = std::mem::take(&mut r.bindings);
+    let ident_binding = std::mem::take(&mut r.ident_binding);
+    let function_of = std::mem::take(&mut r.function_of);
+    let doc_comments = std::mem::take(&mut r.doc_comments);
+    drop(r);
+    // The offset of each identifier node, to say which binding it has.
+    let mut offsets: Vec<(usize, usize)> = Vec::new();
+    collect_idents(&statements, &ident_binding, &mut offsets);
+    offsets.sort_unstable();
+    offsets.dedup();
+    let mut out = String::new();
+    let _ = writeln!(out, "R {parse_errors}");
+    for (off, b) in &offsets {
+        let _ = writeln!(out, "IB {off} {b}");
+    }
+    for b in &bindings {
+        let _ = writeln!(
+            out,
+            "B {} {} {} {} {} {} {} {}",
+            b.id,
+            b.scope.name(),
+            b.index,
+            u8::from(b.syntactic),
+            u8::from(b.toplevel_local),
+            b.first_off,
+            u8::from(b.comprehension),
+            b.comp_off
+        );
+    }
+    let owner: HashMap<usize, (char, usize)> = function_of
+        .iter()
+        .map(|(&(kind, off), &f)| (f, (kind, off)))
+        .collect();
+    for (i, f) in functions.iter().enumerate() {
+        let (kind, off) = owner.get(&i).copied().unwrap_or(('T', 0));
+        let ids = |list: &[usize]| {
+            list.iter()
+                .map(|&b| format!(" {}", bindings[b].id))
+                .collect::<String>()
+        };
+        let globals = f
+            .globals
+            .iter()
+            .map(|g| format!(" {}", dump::quote(g)))
+            .collect::<String>();
+        let _ = writeln!(
+            out,
+            "F {kind} {off} {} {}:{} {} {} {} {} {} (_{}) (_{}) (_{}) {}",
+            dump::quote(&f.name),
+            f.line,
+            f.column,
+            f.function_id,
+            f.num_bindings_in_file,
+            u8::from(f.has_varargs),
+            u8::from(f.has_kwargs),
+            f.num_keyword_only,
+            ids(&f.locals),
+            ids(&f.freevars),
+            globals,
+            u8::from(f.mutation_free)
+        );
+    }
+    // `docCommentsMap` is a `LinkedHashMap`: a later put of a name replaces the value and keeps the place.
+    let mut docs_by_name: Vec<(&Vec<u16>, &ast::Docs)> = Vec::new();
+    for (name, docs) in &doc_comments {
+        match docs_by_name.iter_mut().find(|(n, _)| *n == name) {
+            Some(entry) => entry.1 = docs,
+            None => docs_by_name.push((name, docs)),
+        }
+    }
+    for (name, docs) in docs_by_name {
+        let _ = write!(out, "D {}", dump::quote(name));
+        for (off, _) in &docs.lines {
+            let _ = write!(out, " {off}");
+        }
+        out.push('\n');
+    }
+    for (_, line, column, message) in p.lx.errors.iter().skip(parse_errors) {
+        let _ = writeln!(out, "E {line}:{column} {}", dump::quote(message));
+    }
+    match p.lx.failure {
+        Some(failure) => Err(failure),
+        None => Ok(out),
+    }
+}
+
+/// The offset and binding of every identifier of the statements that has one.
+fn collect_idents(
+    statements: &[Stmt],
+    ident_binding: &[Option<usize>],
+    out: &mut Vec<(usize, usize)>,
+) {
+    struct V<'a> {
+        ident_binding: &'a [Option<usize>],
+        out: &'a mut Vec<(usize, usize)>,
+    }
+    impl walk::Visit for V<'_> {
+        fn ident(&mut self, id: &Ident) {
+            if let Some(b) = self.ident_binding[id.uid] {
+                self.out.push((id.off, b));
+            }
+        }
+    }
+    let mut v = V { ident_binding, out };
+    walk::walk_block(&mut v, statements);
 }
 
 fn run(

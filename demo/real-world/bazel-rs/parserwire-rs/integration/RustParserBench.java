@@ -1,4 +1,5 @@
-// Added by rust-anything: times StarlarkFile.parse over the files of a list. Not part of Bazel.
+// Added by rust-anything: times StarlarkFile.parse (and, with a second argument, Resolver.resolveFile) over the
+// files of a list. Not part of Bazel.
 package net.starlark.java.syntax;
 
 import java.nio.charset.StandardCharsets;
@@ -22,7 +23,11 @@ public final class RustParserBench {
       long start = System.nanoTime();
       int errors = 0;
       for (String s : sources) {
-        errors += StarlarkFile.parse(ParserInput.fromString(s, "f"), FileOptions.DEFAULT).errors().size();
+        StarlarkFile file = StarlarkFile.parse(ParserInput.fromString(s, "f"), FileOptions.DEFAULT);
+        if (args.length > 1) {
+          Resolver.resolveFile(file, ResolverDump.module());
+        }
+        errors += file.errors().size();
       }
       System.out.printf(
           "round %d: %d files, %d chars, %d errors, %d ms%n",

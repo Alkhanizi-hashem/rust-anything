@@ -37,7 +37,9 @@ pub struct Binding {
     pub syntactic: bool,
     pub toplevel_local: bool,
     pub first_off: usize,
-    comprehension: bool,
+    pub comprehension: bool,
+    /// The start offset of the comprehension a comprehension variable belongs to.
+    pub comp_off: usize,
 }
 
 #[derive(Default, Clone)]
@@ -51,7 +53,11 @@ pub struct FileOptions {
 /// What the module answers for a name (the test module of `ResolverDump`).
 pub enum Lookup {
     Scope(Scope),
-    Undefined { candidates: bool },
+    /// `Resolver.Module.Undefined`: its message and the symbols it offers for spelling suggestions.
+    Undefined {
+        message: String,
+        candidates: Option<Vec<String>>,
+    },
 }
 
 pub fn module_resolve(name: &str) -> Lookup {
@@ -69,7 +75,12 @@ pub fn module_resolve(name: &str) -> Lookup {
         Lookup::Scope(Scope::Global)
     } else {
         Lookup::Undefined {
-            candidates: !name.starts_with("nocand"),
+            message: format!("name '{name}' is not defined"),
+            candidates: if name.starts_with("nocand") {
+                None
+            } else {
+                Some(CANDIDATES.iter().map(|c| c.to_string()).collect())
+            },
         }
     }
 }
@@ -171,8 +182,8 @@ pub struct Resolver<'a> {
     pub failure: Option<String>,
     /// What the module answers for a name, and the names it offers for spelling suggestions
     /// (the test module of `ResolverDump` unless the caller sets others).
-    pub module: fn(&str) -> Lookup,
-    pub candidates: &'static [&'static str],
+    pub module: Box<dyn Fn(&str) -> Lookup>,
+    comp_stack: Vec<usize>,
 }
 
 fn comp_for_vars(clause: &Clause) -> Option<&Expr> {
@@ -204,8 +215,8 @@ impl<'a> Resolver<'a> {
             functions: Vec::new(),
             function_of: HashMap::new(),
             failure: None,
-            module: module_resolve,
-            candidates: CANDIDATES,
+            module: Box::new(module_resolve),
+            comp_stack: Vec::new(),
         }
     }
 
@@ -242,6 +253,7 @@ impl<'a> Resolver<'a> {
             toplevel_local: false,
             first_off,
             comprehension: false,
+            comp_off: 0,
         });
         self.bindings.len() - 1
     }
@@ -394,6 +406,7 @@ impl<'a> Resolver<'a> {
             bind = if kind == BlockKind::Comprehension {
                 let b = self.new_binding(Scope::Local, index, true, id.start());
                 self.bindings[b].comprehension = true;
+                self.bindings[b].comp_off = self.comp_stack.last().copied().unwrap_or(0);
                 b
             } else if kind == BlockKind::File {
                 let b = self.new_binding(Scope::Local, index, true, id.start());
@@ -476,16 +489,18 @@ impl<'a> Resolver<'a> {
         let text = String::from_utf16_lossy(&name);
         let scope = match (self.module)(&text) {
             Lookup::Scope(s) => s,
-            Lookup::Undefined { candidates } => {
-                let mut message = u("name '");
-                message.extend(&name);
-                message.extend(u("' is not defined"));
+            Lookup::Undefined {
+                message,
+                candidates,
+            } => {
+                let mut message = u(&message);
                 if !is_valid(&name) {
                     // misparsed text of an error-recovery identifier
                     self.err(id.start(), "contains syntax errors");
-                } else if candidates {
+                } else if let Some(candidates) = candidates {
                     let suggestion =
-                        super::spelling::did_you_mean(text, self.all_symbols()).unwrap_or_default();
+                        super::spelling::did_you_mean(text, self.all_symbols(&candidates))
+                            .unwrap_or_default();
                     message.extend(u(&suggestion));
                     self.errorf(id.start(), message);
                 } else {
@@ -545,7 +560,7 @@ impl<'a> Resolver<'a> {
     }
 
     /// The union of accessible local and top-level symbols, in the order of the `HashSet` Java builds.
-    fn all_symbols(&self) -> Vec<String> {
+    fn all_symbols(&self, candidates: &[String]) -> Vec<String> {
         let mut all: Vec<Units> = Vec::new();
         let add = |all: &mut Vec<Units>, k: Units| {
             if !all.contains(&k) {
@@ -557,7 +572,7 @@ impl<'a> Resolver<'a> {
                 add(&mut all, k);
             }
         }
-        for c in self.candidates {
+        for c in candidates {
             add(&mut all, u(c));
         }
         for k in hash_iteration_order(&self.toplevel_order) {
@@ -910,7 +925,7 @@ impl<'a> Resolver<'a> {
         }
     }
 
-    fn visit_comprehension(&mut self, _node: &Expr, body: &CompBody, clauses: &[Clause]) {
+    fn visit_comprehension(&mut self, node: &Expr, body: &CompBody, clauses: &[Clause]) {
         // Following Python3, the first for clause is resolved outside the comprehension block. All
         // the other loops are resolved in the scope of their own bindings, permitting forward
         // references.
@@ -925,6 +940,7 @@ impl<'a> Resolver<'a> {
             (t.frame, t.freevars)
         };
         self.push_local_block(BlockKind::Comprehension, frame, freevars);
+        self.comp_stack.push(node.start());
         for clause in clauses {
             if let Some(vars) = comp_for_vars(clause) {
                 self.create_bindings_for_lhs(vars, None);
@@ -949,6 +965,7 @@ impl<'a> Resolver<'a> {
             }
         }
         self.pop_local_block();
+        self.comp_stack.pop();
     }
 
     // ---- functions ---------------------------------------------------------------------------

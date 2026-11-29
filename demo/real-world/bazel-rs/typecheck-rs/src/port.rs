@@ -283,8 +283,7 @@ fn run(
     }
     let uid_count = p.next_uid;
     let mut r = resolver::Resolver::new(&mut p.lx, options.clone(), uid_count);
-    r.module = tmodule::resolve;
-    r.candidates = tmodule::CANDIDATES;
+    r.module = Box::new(tmodule::resolve);
     match &expr {
         None => r.resolve_file(&statements),
         Some(e) => r.resolve_expr(e),

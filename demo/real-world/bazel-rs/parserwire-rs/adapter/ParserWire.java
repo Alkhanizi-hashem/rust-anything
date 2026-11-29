@@ -63,6 +63,188 @@ public final class ParserWire {
     return out.toString();
   }
 
+  /**
+   * The parse of a file resolved by {@code Resolver.resolveFile} against the test module of {@link
+   * ResolverDump} ({@code answers} is for the Rust port, which cannot ask the module): {@code R n} (the
+   * errors of the parse), {@code IB offset binding} for each identifier with a binding, {@code B} for each
+   * binding, {@code F} for each function, {@code D} for each doc comment of a global and {@code E} for each
+   * error the resolution added; the identifiers and bindings sorted, the functions by id, the doc comments in the order put.
+   */
+  public static String resolveTree(
+      String source,
+      boolean asciiOnly,
+      boolean typeSyntax,
+      boolean tolerate,
+      boolean resolveTypeSyntax,
+      boolean loadBindsGlobally,
+      boolean allowToplevelRebinding,
+      boolean requireLoadFirst,
+      String answers) {
+    FileOptions options =
+        FileOptions.builder()
+            .stringLiteralsAreAsciiOnly(asciiOnly)
+            .allowTypeSyntax(typeSyntax)
+            .tolerateInvalidTypeExpressions(tolerate)
+            .resolveTypeSyntax(resolveTypeSyntax)
+            .loadBindsGlobally(loadBindsGlobally)
+            .allowToplevelRebinding(allowToplevelRebinding)
+            .requireLoadStatementsFirst(requireLoadFirst)
+            .build();
+    StarlarkFile file = StarlarkFile.parse(ParserInput.fromString(source, "f"), options);
+    int parseErrors = file.errors().size();
+    Resolver.resolveFile(file, ResolverDump.module());
+    java.util.TreeSet<String> ib = new java.util.TreeSet<>();
+    java.util.TreeMap<Integer, Resolver.Binding> bindings = new java.util.TreeMap<>();
+    java.util.TreeMap<Integer, String> functions = new java.util.TreeMap<>();
+    java.util.List<Object[]> idents = new java.util.ArrayList<>();
+    new NodeVisitor() {
+      {
+        skipNonSymbolIdentifiers = true;
+      }
+
+      @Override
+      public void visit(Identifier id) {
+        if (id.getBinding() != null) {
+          idents.add(new Object[] {id.getStartOffset(), id.getBinding()});
+        }
+      }
+
+      @Override
+      public void visit(DefStatement node) {
+        function('d', node.getStartOffset(), node.getResolvedFunction());
+        super.visit(node);
+      }
+
+      @Override
+      public void visit(LambdaExpression node) {
+        function('l', node.getStartOffset(), node.getResolvedFunction());
+        super.visit(node);
+      }
+
+      void function(char kind, int off, Resolver.Function f) {
+        if (f != null) {
+          functions.put(f.getFunctionId(), functionLine(kind, off, f, bindings));
+        }
+      }
+    }.visit(file);
+    if (file.getResolvedFunction() != null) {
+      Resolver.Function f = file.getResolvedFunction();
+      functions.put(f.getFunctionId(), functionLine('T', 0, f, bindings));
+    }
+    // sorted numerically by offset, then binding
+    idents.sort(
+        (a, b) -> {
+          int c = Integer.compare((Integer) a[0], (Integer) b[0]);
+          return c != 0
+              ? c
+              : Integer.compare(((Resolver.Binding) a[1]).getBindingId(), ((Resolver.Binding) b[1]).getBindingId());
+        });
+    StringBuilder out = new StringBuilder();
+    out.append("R ").append(parseErrors).append('\n');
+    String last = null;
+    for (Object[] id : idents) {
+      Resolver.Binding b = (Resolver.Binding) id[1];
+      bindings.put(b.getBindingId(), b);
+      String line = "IB " + id[0] + " " + b.getBindingId();
+      if (!line.equals(last)) {
+        out.append(line).append('\n');
+      }
+      last = line;
+    }
+    for (Resolver.Binding b : bindings.values()) {
+      boolean comp = b instanceof Resolver.ComprehensionBinding;
+      out.append("B ")
+          .append(b.getBindingId())
+          .append(' ')
+          .append(b.getScope())
+          .append(' ')
+          .append(b.getIndex())
+          .append(' ')
+          .append(b.isSyntactic() ? 1 : 0)
+          .append(' ')
+          .append(b.isToplevelLocal() ? 1 : 0)
+          .append(' ')
+          .append(b.getFirst().getStartOffset())
+          .append(' ')
+          .append(comp ? 1 : 0)
+          .append(' ')
+          .append(comp ? compStart(b) : 0)
+          .append('\n');
+    }
+    for (String f : functions.values()) {
+      out.append(f).append('\n');
+    }
+    for (var e : file.docCommentsMap.entrySet()) { // in the order the resolver put them
+      out.append("D ").append(ParserDump.quote(e.getKey()));
+      for (Comment c : e.getValue().getLines()) {
+        out.append(' ').append(c.getStartOffset());
+      }
+      out.append('\n');
+    }
+    for (int i = parseErrors; i < file.errors().size(); i++) {
+      SyntaxError e = file.errors().get(i);
+      out.append("E ")
+          .append(e.location().line())
+          .append(':')
+          .append(e.location().column())
+          .append(' ')
+          .append(ParserDump.quote(e.message()))
+          .append('\n');
+    }
+    return out.toString();
+  }
+
+  /** The start offset of the comprehension a comprehension binding belongs to. */
+  private static int compStart(Resolver.Binding b) {
+    try {
+      Field f = Resolver.ComprehensionBinding.class.getDeclaredField("node");
+      f.setAccessible(true);
+      return ((Comprehension) f.get(b)).getStartOffset();
+    } catch (ReflectiveOperationException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private static String functionLine(
+      char kind, int off, Resolver.Function f, java.util.Map<Integer, Resolver.Binding> bindings) {
+    StringBuilder sb = new StringBuilder("F ");
+    sb.append(kind)
+        .append(' ')
+        .append(off)
+        .append(' ')
+        .append(ParserDump.quote(f.getName()))
+        .append(' ')
+        .append(f.getLocation().line())
+        .append(':')
+        .append(f.getLocation().column())
+        .append(' ')
+        .append(f.getFunctionId())
+        .append(' ')
+        .append(f.getNumBindingsInFile())
+        .append(' ')
+        .append(f.hasVarargs() ? 1 : 0)
+        .append(' ')
+        .append(f.hasKwargs() ? 1 : 0)
+        .append(' ')
+        .append(f.numKeywordOnlyParams())
+        .append(" (_");
+    for (Resolver.Binding b : f.getLocals()) {
+      bindings.put(b.getBindingId(), b);
+      sb.append(' ').append(b.getBindingId());
+    }
+    sb.append(") (_");
+    for (Resolver.Binding b : f.getFreeVars()) {
+      bindings.put(b.getBindingId(), b);
+      sb.append(' ').append(b.getBindingId());
+    }
+    sb.append(") (_");
+    for (String g : f.getGlobals()) {
+      sb.append(' ').append(ParserDump.quote(g));
+    }
+    sb.append(") ").append(f.isMutationFreeAtTopLevel() ? 1 : 0);
+    return sb.toString();
+  }
+
   /** The text of a parse result. */
   static String write(Parser.ParseResult result) {
     StringBuilder out = new StringBuilder();

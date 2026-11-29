@@ -80,7 +80,12 @@ pub fn resolve(name: &str) -> Lookup {
         Lookup::Scope(Scope::Global)
     } else {
         Lookup::Undefined {
-            candidates: !name.starts_with("nocand"),
+            message: format!("name '{name}' is not defined"),
+            candidates: if name.starts_with("nocand") {
+                None
+            } else {
+                Some(CANDIDATES.iter().map(|c| c.to_string()).collect())
+            },
         }
     }
 }

@@ -15,4 +15,10 @@ public final class ParserWire {
     public static String exprTree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate, int mode) {
         return rustanything.ParserwireRsNative.call_exprTree(source, asciiOnly, typeSyntax, tolerate, mode);
     }
+
+    /** The Rust port of `net.starlark.java.syntax.ParserWire.resolveTree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate, boolean resolveTypeSyntax, boolean loadBindsGlobally, boolean allowToplevelRebinding, boolean requireLoadFirst, String answers)` (`src/main/java/net/starlark/java/syntax/ParserWire.java:19`). */
+    @SuppressWarnings("unchecked")
+    public static String resolveTree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate, boolean resolveTypeSyntax, boolean loadBindsGlobally, boolean allowToplevelRebinding, boolean requireLoadFirst, String answers) {
+        return rustanything.ParserwireRsNative.call_resolveTree(source, asciiOnly, typeSyntax, tolerate, resolveTypeSyntax, loadBindsGlobally, allowToplevelRebinding, requireLoadFirst, answers);
+    }
 }

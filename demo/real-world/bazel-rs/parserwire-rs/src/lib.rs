@@ -80,6 +80,20 @@ fn dispatch(name: &str, args: &[Value]) -> Result<Value, String> {
             )?;
             Ok(serde_json::to_value(out).map_err(|e| e.to_string())?)
         }
+        "resolveTree" => {
+            let out = port::resolve_tree(
+                arg(args, 0)?,
+                arg(args, 1)?,
+                arg(args, 2)?,
+                arg(args, 3)?,
+                arg(args, 4)?,
+                arg(args, 5)?,
+                arg(args, 6)?,
+                arg(args, 7)?,
+                arg(args, 8)?,
+            )?;
+            Ok(serde_json::to_value(out).map_err(|e| e.to_string())?)
+        }
         _ => Err(format!("no function `{name}`")),
     }
 }
@@ -301,6 +315,50 @@ pub extern "system" fn Java_rustanything_ParserwireRsNative_n_1exprTree<'local>(
             type_syntax != 0,
             tolerate != 0,
             i64::from(mode),
+        )
+    }) {
+        Ok(out) => java_string(&mut env, &out),
+        Err(message) => {
+            report(&mut env, &slot, &message);
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// `net.starlark.java.syntax.ParserWire.resolveTree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate, boolean resolveTypeSyntax, boolean loadBindsGlobally, boolean allowToplevelRebinding, boolean requireLoadFirst, String answers)`: typed, no JSON.
+// SAFETY: the JNI symbol of `rustanything.ParserwireRsNative.n_resolveTree`; nothing else defines it.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rustanything_ParserwireRsNative_n_1resolveTree<'local>(
+    mut env: jni::JNIEnv<'local>,
+    _class: jni::objects::JClass<'local>,
+    source: jni::objects::JString<'local>,
+    ascii_only: jni::sys::jboolean,
+    type_syntax: jni::sys::jboolean,
+    tolerate: jni::sys::jboolean,
+    resolve_type_syntax: jni::sys::jboolean,
+    load_binds_globally: jni::sys::jboolean,
+    allow_toplevel_rebinding: jni::sys::jboolean,
+    require_load_first: jni::sys::jboolean,
+    answers: jni::objects::JString<'local>,
+    slot: jni::objects::JObjectArray<'local>,
+) -> jni::sys::jstring {
+    let Some(source) = string_arg(&mut env, &source) else {
+        return std::ptr::null_mut();
+    };
+    let Some(answers) = string_arg(&mut env, &answers) else {
+        return std::ptr::null_mut();
+    };
+    match run(|| {
+        port::resolve_tree(
+            source,
+            ascii_only != 0,
+            type_syntax != 0,
+            tolerate != 0,
+            resolve_type_syntax != 0,
+            load_binds_globally != 0,
+            allow_toplevel_rebinding != 0,
+            require_load_first != 0,
+            answers,
         )
     }) {
         Ok(out) => java_string(&mut env, &out),

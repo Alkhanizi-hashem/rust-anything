@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Bazel's own tests of the Starlark syntax package (SyntaxTests: lexer, parser, resolver, type checker,
 # 492 tests) with the Java lexer, with the Rust lexer (and the Rust SpellChecker) behind it, and with the Rust parser
-# (ParserWire) behind StarlarkFile.parse.
+# (ParserWire) behind StarlarkFile.parse, and with the Rust resolver (ParserWire.resolveTree) behind Resolver.resolveFile.
 # Usage: scripts/syntax_tests.sh <bazel clone after setup.sh and verify.sh>   (needs JARS, see below)
 #
 # JARS is a folder with: guava, jsr305, error_prone_annotations, auto-value and auto-value-annotations,
@@ -36,15 +36,15 @@ java -Drust-anything.lexer=rust \
   -Drust-anything.lib.spelling_rs="$spell/target/release/libspelling_rs.so" \
   -cp "$work/rust:$CP" org.junit.runner.JUnitCore net.starlark.java.syntax.SyntaxTests
 
-# The Rust parser: StarlarkFile.parse takes its tree from ParserWire (the Rust-backed class replaces the original), which
+# The Rust parser and resolver: StarlarkFile.parse takes its tree from ParserWire (the Rust-backed class replaces the original), which
 # RustParserTree turns into Bazel's nodes. The round-trip checker, which needs the original ParserWire, is left out.
 parser="$dest/rust/parserwire-rs"
 mkdir "$work/parser"
 syntax_p=$(ls src/main/java/net/starlark/java/syntax/*.java | grep -v '/ParserWire.java\|/RustParserRoundTrip.java')
 javac -nowarn -encoding UTF-8 -cp "$CP" -sourcepath src/main/java -d "$work/parser" \
   $syntax_p "$parser/java/net/starlark/java/syntax/ParserWire.java" "$parser"/java/rustanything/*.java $tests
-echo "== SyntaxTests, Rust parser"
-java -Drust-anything.parser=rust \
+echo "== SyntaxTests, Rust parser and Rust resolver"
+java -Drust-anything.verbose=1 -Drust-anything.parser=rust -Drust-anything.resolver=rust \
   -Drust-anything.lib.parserwire_rs="$parser/target/release/libparserwire_rs.so" \
   -cp "$work/parser:$CP" org.junit.runner.JUnitCore net.starlark.java.syntax.SyntaxTests
 
