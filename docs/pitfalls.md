@@ -125,6 +125,12 @@ files with `-sourcepath` and falls back to the whole tree only when that fails.
 for every list type, and an `Iterable` has none. The wrapper copies it with
 `RustAnythingWire.listOf` first.
 
+**A CLI option added to `bridge` was missing from the MCP tool.** `bridge --lang` shipped without a `lang`
+parameter in `mcp.rs`, and `tests/tools.rs` (`every_tool_parameter_has_a_cli_option_and_back`) failed only in a
+full `cargo test`. After adding a CLI option, add the tool parameter, run `UPDATE_TOOLS_DOC=1 cargo test --test tools`,
+and run the whole suite, not the tests of the file you touched. The Java app tests need
+`env -u JAVA_TOOL_OPTIONS LC_ALL=C.UTF-8` in a container that sets a proxy banner and no locale.
+
 ## Recording
 
 **Capture code tripped the project's coverage threshold.** Code `record --from-tests` appends to

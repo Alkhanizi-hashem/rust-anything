@@ -516,6 +516,7 @@ fn tool_schemas() -> Value {
             "inputSchema": { "type": "object", "properties": {
                 "root": { "type": "string", "description": "Repository root." },
                 "unit": { "type": "string", "description": "Unit id from analyze." },
+                "lang": { "type": "string", "enum": ["ts", "python", "c", "go", "ruby", "java", "kotlin", "php", "csharp", "powershell", "swift"], "description": "Source language; detected from the repository when omitted (a Java repository with a pyproject.toml needs `java`)." },
                 "kind": { "type": "string", "enum": ["napi", "wasm"], "description": "TS/JS units only; defaults to the plan's bridge. Other languages have their own bridge." },
                 "out": { "type": "string", "description": "Crate folder; defaults to <root>/rust/<name>." },
                 "name": { "type": "string", "description": "Crate name; defaults to `<unit>-rs`." },
@@ -984,6 +985,12 @@ fn call(name: &str, args: &Value) -> Result<Value> {
             let allocator = allocator_arg(args)?;
             let end_state = end_state_arg(args)?;
             let force = opt_bool(args, "force")?.unwrap_or(false);
+            let lang = match args.get("lang") {
+                Some(v) if !v.is_null() => {
+                    Some(serde_json::from_value(v.clone()).context("`lang`")?)
+                }
+                _ => None,
+            };
             let outcome = bridge::bridge(&bridge::Options {
                 root: &root,
                 unit: &req_string(args, "unit")?,
@@ -992,7 +999,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 name: opt_string(args, "name")?,
                 force,
                 keep: strings("keep"),
-                lang: None,
+                lang,
                 batch: strings("batch"),
                 as_json: strings("as_json"),
                 allocator,

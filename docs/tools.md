@@ -26,6 +26,7 @@ Scaffold a Rust crate for one unit: napi-rs or wasm-bindgen bindings in src/lib.
 | --- | --- | --- | --- |
 | `root` | string | yes | Repository root. |
 | `unit` | string | yes | Unit id from analyze. |
+| `lang` | string |  | Source language; detected from the repository when omitted (a Java repository with a pyproject.toml needs `java`). |
 | `kind` | string |  | TS/JS units only; defaults to the plan's bridge. Other languages have their own bridge. |
 | `out` | string |  | Crate folder; defaults to <root>/rust/<name>. |
 | `name` | string |  | Crate name; defaults to `<unit>-rs`. |
