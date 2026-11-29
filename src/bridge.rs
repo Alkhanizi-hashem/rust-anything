@@ -3155,8 +3155,11 @@ mod tests {
             .collect();
         let started = std::time::Instant::now();
         assert!(!TypesByName::new(&types).has_functions("T0"));
+        // About 1 s in a debug build on a quiet machine (about 5 s on a macOS runner while the
+        // other tests run beside it). The slow version this guards against needs minutes, so the
+        // limit leaves a loaded machine room without letting a quadratic scan through.
         assert!(
-            started.elapsed() < std::time::Duration::from_secs(5),
+            started.elapsed() < std::time::Duration::from_secs(30),
             "took {:?}",
             started.elapsed()
         );
