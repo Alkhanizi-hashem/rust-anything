@@ -1143,6 +1143,136 @@ fn one_off(name: &str, files: &[(&str, &str)]) -> PathBuf {
     repo
 }
 
+/// Plants one difference at a time in a build of a small original and checks that `app replay`
+/// fails on each: the newline and wildcard leniencies, an extra file, and a case edited,
+/// skipped or removed after it was recorded.
+#[test]
+fn replay_fails_on_every_planted_difference() {
+    if !common::have("python3") {
+        return;
+    }
+    let body = |stdout: &str, stderr: &str, extra: &str| {
+        format!(
+            "import sys\nsys.stdout.buffer.write({stdout:?}.encode())\nsys.stderr.buffer.write({stderr:?}.encode())\n{extra}\n"
+        )
+    };
+    // The original prints a lone `...` and a `[..]` as text, and a blank line on stderr.
+    let text = "Loading\n...\nDone\npattern: src/[..]/x\n";
+    let repo = one_off(
+        "planted",
+        &[
+            ("orig.py", &body(text, "\n", "")),
+            ("same.py", &body(text, "\n", "")),
+            ("no_newline.py", &body(text.trim_end(), "\n", "")),
+            ("crlf.py", &body(&text.replace('\n', "\r\n"), "\n", "")),
+            ("no_blank.py", &body(text, "", "")),
+            (
+                "garbage.py",
+                &body(
+                    "Loading\nGARBAGE\nMORE GARBAGE\nDone\npattern: src/WHATEVER/x\n",
+                    "\n",
+                    "",
+                ),
+            ),
+            (
+                "extra_file.py",
+                &body(text, "\n", "open('evil.txt', 'w').write('x')"),
+            ),
+        ],
+    );
+    let bin = env!("CARGO_BIN_EXE_rust-anything");
+    let record = Command::new(bin)
+        .args([
+            "app",
+            "record",
+            ".",
+            "--no-traps",
+            "--",
+            "python3",
+            "orig.py",
+        ])
+        .current_dir(&repo)
+        .output()
+        .unwrap();
+    assert!(record.status.success(), "{record:?}");
+    let replay = |build: &str| -> String {
+        let out = Command::new(bin)
+            .args(["app", "replay", ".", "--build", build])
+            .current_dir(&repo)
+            .output()
+            .unwrap();
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
+    };
+    let passes = |build: &str| {
+        let printed = replay(build);
+        assert!(
+            printed.starts_with("1/1 cases passed"),
+            "{build}: {printed}"
+        );
+    };
+    let fails = |build: &str| {
+        let printed = replay(build);
+        assert!(
+            printed.starts_with("0/1 cases passed"),
+            "{build} should fail: {printed}"
+        );
+        printed
+    };
+    passes("python3 same.py");
+    fails("python3 no_newline.py");
+    fails("python3 crlf.py");
+    fails("python3 no_blank.py");
+    fails("python3 garbage.py");
+    let extra = fails("python3 extra_file.py");
+    assert!(extra.contains("evil.txt"), "{extra}");
+
+    // The cases are what `app record` wrote: an edit, a skip or a removal is a failure.
+    let case = repo.join("rust/app-cases/no-args");
+    let toml = std::fs::read_to_string(case.with_extension("toml")).unwrap();
+    std::fs::write(
+        case.with_extension("toml"),
+        toml.replace("status.code = 0", "status = \"skipped\""),
+    )
+    .unwrap();
+    let skipped = fails("python3 garbage.py");
+    assert!(skipped.contains("recording (skipped)"), "{skipped}");
+    let skipped_same = replay("python3 same.py");
+    assert!(
+        skipped_same.starts_with("0/1 cases passed"),
+        "a skipped case is not a pass: {skipped_same}"
+    );
+    std::fs::write(case.with_extension("toml"), &toml).unwrap();
+    passes("python3 same.py");
+    let stdout = std::fs::read_to_string(case.with_extension("stdout")).unwrap();
+    std::fs::write(
+        case.with_extension("stdout"),
+        stdout.replace("Done", "Gone"),
+    )
+    .unwrap();
+    let edited = fails("python3 same.py");
+    assert!(edited.contains("recording (edited)"), "{edited}");
+    std::fs::write(case.with_extension("stdout"), &stdout).unwrap();
+    std::fs::remove_file(case.with_extension("stdout")).unwrap();
+    let missing = replay("python3 same.py");
+    assert!(missing.contains("recording (edited)"), "{missing}");
+    std::fs::write(case.with_extension("stdout"), &stdout).unwrap();
+    passes("python3 same.py");
+
+    // A recording from before the case list is read as it always was, with a note.
+    std::fs::remove_file(repo.join("rust/app-cases/rust-anything.cases.json")).unwrap();
+    let legacy = replay("python3 garbage.py");
+    assert!(legacy.starts_with("1/1 cases passed"), "{legacy}");
+    assert!(legacy.contains("legacy recording"), "{legacy}");
+    // Exact newlines are checked either way.
+    let printed = replay("python3 no_newline.py");
+    assert!(printed.starts_with("0/1 cases passed"), "{printed}");
+    std::fs::remove_dir_all(&repo).unwrap();
+}
+
 #[test]
 fn app_record_prints_one_case_in_the_singular() {
     if !common::have("node") {
@@ -1212,7 +1342,7 @@ fn app_record_without_examples_names_the_no_arguments_run() {
 }
 
 #[test]
-fn app_record_without_examples_and_a_timeout_counts_no_no_arguments_run() {
+fn app_record_without_examples_and_a_timeout_fails_and_writes_no_case() {
     if !common::have("python3") {
         return;
     }
@@ -1238,38 +1368,14 @@ fn app_record_without_examples_and_a_timeout_counts_no_no_arguments_run() {
         "python3",
         "cli.py",
     ]);
-    let printed = String::from_utf8_lossy(&out.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
     let wrote_no_args = repo.join("rust/app-cases/no-args.toml").is_file();
-    let json = record(&[
-        "app",
-        "record",
-        ".",
-        "--timeout",
-        "1",
-        "--json",
-        "--",
-        "python3",
-        "cli.py",
-    ]);
-    let printed_json = String::from_utf8_lossy(&json.stdout).into_owned();
     std::fs::remove_dir_all(&repo).unwrap();
-    assert!(out.status.success(), "{out:?} {stderr}");
-    assert!(printed.starts_with("Recorded 0 cases in "), "{printed}");
-    assert!(
-        printed.contains("(0 from examples, 0 from inputs, 0 traps)"),
-        "{printed}"
-    );
-    assert!(!printed.contains("with no arguments"), "{printed}");
+    // Nothing answered, so there is no recording: the command fails and says which case.
+    assert!(!out.status.success(), "{out:?} {stderr}");
+    assert!(stderr.contains("recorded 0 cases"), "{stderr}");
+    assert!(stderr.contains("no-args"), "{stderr}");
     assert!(!wrote_no_args);
-    assert!(json.status.success(), "{json:?}");
-    let parsed: serde_json::Value = serde_json::from_str(&printed_json).unwrap();
-    assert_eq!(parsed["cases"], 0, "{printed_json}");
-    assert!(
-        parsed.get("no_args").is_none(),
-        "no fallback case was written, so the count stays absent (zero): {printed_json}"
-    );
-    assert_eq!(parsed["timed_out"][0], "no-args", "{printed_json}");
 }
 
 #[cfg(unix)]
