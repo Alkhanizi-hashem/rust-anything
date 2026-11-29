@@ -97,7 +97,7 @@ The Rust port (`lexer-rs/src/port.rs`, 931 lines for Bazel's 810-line `Lexer.jav
 | --- | --- |
 | `record` (committed set) | 3,273 cases: 3,061 from `inputs.jsonl` (about 330 hand-written edge cases in both option sets: indentation, tabs, CRLF, every escape, raw and triple-quoted strings, octal/hex/binary/float literals, doc comments, unclosed everything, token soup) and 212 generated |
 | `diff` | 3,273/3,273 match |
-| Bazel's whole Starlark corpus | 3,265/3,265 match: all 706 `.bzl`, `.star`, `BUILD` and `WORKSPACE` files of the clone in two option sets, and 2,100 mutated copies (cut off, a character changed, tabs, CRLF, deleted). The set is 10 MB of input and 37 MB of recording, so `verify.sh` regenerates it (`scripts/gen_lexer_inputs.py`) and does not commit it |
+| Bazel's whole Starlark corpus | 3,265/3,265 match (the 3,200 inputs and 65 generated cases): all 706 `.bzl`, `.star`, `BUILD` and `WORKSPACE` files of the clone in two option sets, and 1,788 mutated copies (cut off, a character changed, tabs, CRLF, deleted). The set is 10 MB of input and 37 MB of recording, so `verify.sh` regenerates it (`scripts/gen_lexer_inputs.py`) and does not commit it |
 | `fuzz` seeds 101, 202, 303 | 84/84, 80/80, 84/84 fresh cases match |
 | `gate` | passes; the size check counts `Lexer.java` too (`counts_also` in `rust-anything.json`), since the adapter is 79 lines |
 | Break the port once | `>` for `>=` in the two-character-operator check fails 150 of 3,273; a doc-comment line number off by one fails 16; a shifted octal escape fails 3. None of the three is reached by the corpus alone: the committed set carries them |
