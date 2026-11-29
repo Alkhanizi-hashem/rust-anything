@@ -37,6 +37,7 @@ pub mod native_objects;
 pub mod node;
 pub mod output;
 pub mod size;
+pub mod sourcemap;
 pub mod utils;
 pub mod val;
 

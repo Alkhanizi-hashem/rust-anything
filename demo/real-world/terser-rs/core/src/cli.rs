@@ -1131,7 +1131,12 @@ fn run_cli_inner(io: &Rc<Io>, args: &[String]) -> CResult<()> {
             )));
         };
         write_file(&out, &js::encode(code))?;
-        // `result.map` is never set (source maps are refused in `minify`), so no `.map` file.
+        if pv("sourceMap").truthy()
+            && pv("sourceMap").get_prop("url")?.as_str() != Some("inline")
+            && let Some(map) = &result.map
+        {
+            write_file(&format!("{out}.map"), &js::encode(map))?;
+        }
     } else {
         io.log(result.code.as_deref().unwrap_or("undefined"));
     }

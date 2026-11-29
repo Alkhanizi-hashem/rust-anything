@@ -114,7 +114,7 @@ pub fn run_case(case: &serde_json::Value) -> Result<String, String> {
             out = deps::mangle_properties(&out, &props, &JsValue::Undef).map_err(err)?;
         }
     }
-    deps::print_program(&out, &format).map_err(err)
+    deps::print_program(&out, &format, None).map_err(err)
 }
 
 fn real_main() {

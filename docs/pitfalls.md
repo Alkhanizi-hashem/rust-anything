@@ -328,6 +328,17 @@ between `test` calls, and one RegExp object serves the whole run (`compute_char_
 alive in the map, and test it with `scripts/check-compress/keep_regexp_cases.jsonl` (`diffbatch.py`) and
 `terser -m keep_fnames=/foo/g`.
 
+**`sources` held the text `undefined`, and a `root` was written as a string.** Terser puts an undefined
+source (a token with no file, an index outside the input map's `sources`) into the generator as `undefined`:
+`sources` gets `null`, and only the lookup in `sourcesContent` uses the key `"undefined"`. A `root=/r/` on the
+command line is a RegExp in Terser's option parser, so `sourceRoot` is written `{}`, and `file`/`sourceRoot`
+are any truthy value as given (`filename=5`). Keep these as JavaScript values, not strings, and compare a
+map made with an input map and with odd option values, not only the plain case.
+
+**A comparison script rewrote the strings it compared.** To make two map names equal, a script ran `sed` over
+both outputs, and it also changed a corpus file that contains `.min.js.map` in its own code (two false
+`CODE` differences). Give both sides the same `url=` and compare the files as they are.
+
 ## Numbers and claims
 
 **Benchmarks taken while other builds ran were off by a wide margin.** Run `bench` on a quiet

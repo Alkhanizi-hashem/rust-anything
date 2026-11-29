@@ -4,15 +4,16 @@
 //! Strings are JS strings (UTF-16 semantics, see [`crate::js`]); the output buffer is kept in UTF-16
 //! units because `max_line_len` inserts at UTF-16 offsets as the JavaScript does.
 //!
-//! Not ported: source maps (`add_mapping` and the `add_source_map` methods do nothing, and asking for a
-//! `source_map` is an error), and a `comments` option that is a JavaScript function (see
-//! [`Comments::Function`]).
+//! Source maps: `OutputOptions::sink` receives the mappings (`sourcemap.rs`); the `source_map` flag
+//! alone, without a sink, is an error. Not ported: a `comments` option that is a JavaScript function
+//! (see [`Comments::Function`]).
 use crate::js;
 use crate::jsnum::{integer_to_hex_string, number_to_string};
 use crate::jsregex::JsRegex;
 use crate::kinds::{Kind, Prop};
 use crate::node::Node;
 use crate::parse::is_all_reserved_word;
+use crate::sourcemap::SourceMap;
 use crate::unicode_out::{
     is_basic_identifier_string, is_identifier_char, is_identifier_char_broad, is_identifier_start,
     is_identifier_start_broad, is_identifier_string, is_unicode_id_continue, is_unicode_id_start,
@@ -25,6 +26,31 @@ use crate::val::{List, Token, Val};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+
+/* -----[ source maps ]----- */
+
+/// The `name` argument of `output.add_mapping(token, name)`.
+#[derive(Clone)]
+pub enum MapName {
+    /// `undefined`
+    Unset,
+    /// `false`: no name, whatever the token is
+    False,
+    /// a string (`this.name`, a property key)
+    Str(String),
+    /// an `AST_Symbol` (its `name`)
+    Symbol(String),
+    /// any other value: not a name
+    Other,
+}
+
+/// A mapping waiting for the line to be final (`max_line_len` can move it).
+struct Mapping {
+    token: Rc<Token>,
+    name: MapName,
+    line: i64,
+    col: i64,
+}
 
 /* -----[ options ]----- */
 
@@ -91,6 +117,8 @@ pub struct OutputOptions {
     pub shorthand: Option<bool>,
     /// A source map was asked for; source maps are not ported, so printing fails.
     pub source_map: bool,
+    /// The printer's own map, which `minify` makes when `sourceMap` is on.
+    pub sink: Option<Rc<RefCell<SourceMap>>>,
     pub webkit: bool,
     pub width: f64,
     pub wrap_iife: bool,
@@ -123,6 +151,7 @@ impl Default for OutputOptions {
             shebang: true,
             shorthand: None,
             source_map: false,
+            sink: None,
             webkit: false,
             width: 80.0,
             wrap_iife: false,
@@ -702,6 +731,9 @@ pub struct OutputStream {
     might_need_space: bool,
     might_need_semicolon: bool,
     might_add_newline: usize,
+    mapping_token: Option<Rc<Token>>,
+    mapping_name: MapName,
+    mappings: Option<Vec<Mapping>>,
     need_newline_indented: bool,
     need_space: bool,
     newline_insert: i64,
@@ -734,7 +766,7 @@ impl OutputStream {
     pub fn new(options: Option<&OutputOptions>) -> Result<OutputStream, String> {
         let readonly = options.is_none();
         let mut o = options.cloned().unwrap_or_default();
-        if o.source_map {
+        if o.source_map && o.sink.is_none() {
             return Err("source maps are not supported by this port".into());
         }
         if o.shorthand.is_none() {
@@ -754,6 +786,7 @@ impl OutputStream {
         if o.preserve_annotations {
             filter_is_return_false = false;
         }
+        let sink_present = o.sink.is_some();
         Ok(OutputStream {
             options: o,
             readonly,
@@ -769,6 +802,9 @@ impl OutputStream {
             might_need_space: false,
             might_need_semicolon: false,
             might_add_newline: 0,
+            mapping_token: None,
+            mapping_name: MapName::Unset,
+            mappings: sink_present.then(Vec::new),
             need_newline_indented: false,
             need_space: false,
             newline_insert: -1,
@@ -1123,12 +1159,77 @@ impl OutputStream {
             let at = self.might_add_newline.min(self.output.len());
             self.output.insert(at, 10);
             let len_after_newline = self.output.len() as i64 - self.might_add_newline as i64 - 1;
+            if let Some(ms) = self.mappings.as_mut() {
+                let delta = len_after_newline - self.current_col;
+                for m in ms.iter_mut() {
+                    m.line += 1;
+                    m.col += delta;
+                }
+            }
             self.current_line += 1;
             self.current_pos += 1;
             self.current_col = len_after_newline;
         }
         if self.might_add_newline != 0 {
             self.might_add_newline = 0;
+            self.do_add_mapping();
+        }
+    }
+
+    /// `add_mapping(token, name)`: the next thing printed is mapped to `token`.
+    pub fn add_mapping(&mut self, token: Option<Rc<Token>>, name: MapName) {
+        if self.mappings.is_some() {
+            self.mapping_token = token;
+            self.mapping_name = name;
+        }
+    }
+
+    /// `add_mapping(node.start, name)`.
+    pub fn map_start(&mut self, node: &Node, name: MapName) {
+        self.add_mapping(Self::token_of(node, Prop::start), name);
+    }
+
+    /// `add_mapping(node.end, name)`.
+    pub fn map_end(&mut self, node: &Node, name: MapName) {
+        self.add_mapping(Self::token_of(node, Prop::end), name);
+    }
+
+    /// `do_add_mapping()`: hands the waiting mappings to the source map.
+    fn do_add_mapping(&mut self) {
+        let Some(ms) = self.mappings.as_mut() else {
+            return;
+        };
+        let pending = std::mem::take(ms);
+        let Some(sink) = self.options.sink.clone() else {
+            return;
+        };
+        for m in pending {
+            let token = &m.token;
+            let token_text = token.value.as_str().map(str::to_string);
+            let mut name: Option<String> = match &m.name {
+                MapName::Str(s) => Some(s.clone()),
+                _ => None,
+            };
+            if !matches!(m.name, MapName::False) {
+                if &*token.ty == "name" || &*token.ty == "privatename" {
+                    name = token_text.clone();
+                } else if let MapName::Symbol(sym) = &m.name {
+                    name = if &*token.ty == "string" {
+                        token_text.clone()
+                    } else {
+                        Some(sym.clone())
+                    };
+                }
+            }
+            let name = name.filter(|n| is_basic_identifier_string(n));
+            sink.borrow_mut().add(
+                token.file.as_deref(),
+                m.line,
+                m.col,
+                token.line as i64,
+                token.col as i64,
+                name.as_deref(),
+            );
         }
     }
 
@@ -1205,6 +1306,20 @@ impl OutputStream {
                 self.current_pos += 1;
             }
             self.might_need_space = false;
+        }
+        if let Some(token) = self.mapping_token.take() {
+            let name = std::mem::replace(&mut self.mapping_name, MapName::Unset);
+            if let Some(ms) = self.mappings.as_mut() {
+                ms.push(Mapping {
+                    token,
+                    name,
+                    line: self.current_line,
+                    col: self.current_col,
+                });
+            }
+            if self.might_add_newline == 0 {
+                self.do_add_mapping();
+            }
         }
         self.append_units(s);
         self.has_parens = s.ends_with('(');
@@ -1903,8 +2018,75 @@ pub fn print_to_string(node: &Node, options: &OutputOptions) -> Result<String, S
 
 fn print_doit(node: &Node, out: &mut OutputStream) {
     out.prepend_comments(node);
+    add_source_map(node, out);
     codegen(node, out);
     out.append_comments(node, false);
+}
+
+/// `node.add_source_map(output)`: which nodes map the position they start at (the DEFMAP lists of
+/// `lib/output.js`; the most specific class wins).
+fn add_source_map(node: &Node, out: &mut OutputStream) {
+    if out.mappings.is_none() {
+        return;
+    }
+    for k in node.kind().chain() {
+        match k {
+            Kind::LabeledStatement | Kind::Toplevel => return,
+            Kind::ObjectGetter
+            | Kind::ObjectSetter
+            | Kind::PrivateGetter
+            | Kind::PrivateSetter
+            | Kind::ConciseMethod
+            | Kind::PrivateMethod => {
+                out.map_start(node, MapName::False);
+                return;
+            }
+            Kind::SymbolMethod | Kind::SymbolPrivateProperty => {
+                let end = OutputStream::token_of(node, Prop::end);
+                match end {
+                    Some(t) if &*t.ty == "name" || &*t.ty == "privatename" => {
+                        out.add_mapping(Some(t), MapName::Str(str_of(node, Prop::name)));
+                    }
+                    t => out.add_mapping(t, MapName::Unset),
+                }
+                return;
+            }
+            Kind::ObjectProperty => {
+                let name = match node.get(Prop::key) {
+                    Val::Str(s) => MapName::Str(s.to_string()),
+                    Val::Node(n) if n.is(Kind::Symbol) => MapName::Symbol(str_of(&n, Prop::name)),
+                    Val::Undef => MapName::Unset,
+                    _ => MapName::Other,
+                };
+                out.map_start(node, name);
+                return;
+            }
+            Kind::Array
+            | Kind::BlockStatement
+            | Kind::Catch
+            | Kind::Class
+            | Kind::Constant
+            | Kind::Debugger
+            | Kind::DefinitionsLike
+            | Kind::Directive
+            | Kind::Finally
+            | Kind::Jump
+            | Kind::Lambda
+            | Kind::New
+            | Kind::Object
+            | Kind::StatementWithBody
+            | Kind::Symbol
+            | Kind::Switch
+            | Kind::SwitchBranch
+            | Kind::TemplateString
+            | Kind::TemplateSegment
+            | Kind::Try => {
+                out.map_start(node, MapName::Unset);
+                return;
+            }
+            _ => {}
+        }
+    }
 }
 
 /* -----[ PARENTHESES ]----- */
@@ -2528,6 +2710,7 @@ fn codegen(node: &Node, out: &mut OutputStream) {
                     out.print("?");
                 }
                 out.print(".#");
+                out.map_end(node, MapName::Unset);
                 out.print_name(&prop);
             }
             Kind::Sub => {
@@ -2911,13 +3094,17 @@ fn print_braced_empty(node: &Node, out: &mut OutputStream) {
     out.print("{");
     let col = out.next_indent();
     out.with_indent(col, |o| o.append_comments(node, true));
+    out.map_end(node, MapName::Unset);
     out.print("}");
 }
 
 fn print_braced(node: &Node, out: &mut OutputStream, allow_directives: bool) {
     let body = node.nodes(Prop::body);
     if !body.is_empty() {
-        out.with_block(|o| display_body(&body, false, o, allow_directives));
+        out.with_block(|o| {
+            display_body(&body, false, o, allow_directives);
+            o.map_end(node, MapName::Unset);
+        });
     } else {
         print_braced_empty(node, out);
     }
@@ -3328,6 +3515,11 @@ fn print_call(node: &Node, out: &mut OutputStream) {
     if node.is(Kind::New) && node.nodes(Prop::args).is_empty() {
         return;
     }
+    if let Some(e) = node.node(Prop::expression)
+        && (e.is(Kind::Call) || e.is(Kind::Lambda))
+    {
+        out.map_start(node, MapName::Unset);
+    }
     if node.flag(Prop::optional) {
         out.print("?.");
     }
@@ -3352,6 +3544,7 @@ fn print_dot(node: &Node, out: &mut OutputStream) {
     }
     if print_computed {
         out.print("[");
+        out.map_end(node, MapName::Unset);
         out.print_string(&prop, "", false);
         out.print("]");
     } else {
@@ -3369,6 +3562,7 @@ fn print_dot(node: &Node, out: &mut OutputStream) {
         if !optional {
             out.print(".");
         }
+        out.map_end(node, MapName::Unset);
         out.print_name(&prop);
     }
 }
@@ -3602,6 +3796,7 @@ fn print_getter_setter(node: &Node, ty: Option<&str>, is_private: bool, out: &mu
                 out.print("#");
             }
             print_property_name(&str_of(&k, Prop::name), &quote_of(node), out);
+            add_source_map(&k, out);
         }
         Some(k) => out.with_square(|o| k.print(o, false)),
         None => out.fail(MISSING_PRINT),

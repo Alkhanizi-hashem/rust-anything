@@ -865,9 +865,14 @@ fn print_checked(
 }
 
 /// `OutputStream(format_options)` + `toplevel.print(stream)` + `stream.get()`.
-pub fn print_program(toplevel: &Node, options: &JsValue) -> Result<String, DepsError> {
+pub fn print_program(
+    toplevel: &Node,
+    options: &JsValue,
+    sink: Option<std::rc::Rc<std::cell::RefCell<crate::sourcemap::SourceMap>>>,
+) -> Result<String, DepsError> {
     let merged = defaults(options, &format_defs(), true)?;
-    let opts = output_options(&merged)?;
+    let mut opts = output_options(&merged)?;
+    opts.sink = sink;
     print_checked(toplevel, &opts, &prop(&merged, "preamble"))
 }
 

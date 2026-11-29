@@ -2,16 +2,19 @@
 //! phases it runs (parse, compress, mangle, mangle properties, print). The phases themselves are
 //! other modules' (`deps.rs` is the seam); everything that is the driver's own is here.
 //!
-//! Source maps are refused cleanly: when `sourceMap` is given the options are still validated
-//! (`defaults` with the same error text) and the parse phase still runs, then `minify` stops with
-//! `source maps are not supported by terser-rs`. Likewise for the `spidermonkey` AST options.
+//! Source maps are produced (`sourcemap.rs`), with an input map (`sourceMap.content`) read when it
+//! has a string `mappings`; a map in `sections`, or one whose sources, names or `sourcesContent`
+//! are not strings, is refused after everything else has run (`source maps are not supported by
+//! terser-rs`), as are the `spidermonkey` AST options.
 use crate::deps::{self, DepsError, JsParseError};
 use crate::jsvalue::{
     Defs, JsValue, Obj, Thrown, defaults, dump, json_stringify, map_from_object, map_to_object,
 };
 use crate::kinds::Kind;
 use crate::node::Node;
+use crate::sourcemap::SourceMap;
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 /// What a failed `minify` reports: a parse error (with its position, for the caret the CLI
@@ -53,7 +56,9 @@ impl MinifyError {
 #[derive(Default)]
 pub struct MinifyResult {
     pub code: Option<String>,
+    /// The map as JSON text. With `asObject`, Terser's `map` is the object itself: that is `map_object`.
     pub map: Option<String>,
+    pub map_object: Option<JsValue>,
     pub ast: Option<Node>,
     /// `result.timings`, in order: phase and seconds.
     pub timings: Option<Vec<(&'static str, f64)>>,
@@ -514,6 +519,30 @@ fn precheck_source_map(content: &JsValue) -> Result<(), Thrown> {
     }
 }
 
+/// `Buffer.from(bytes).toString("base64")`.
+fn base64_encode(bytes: &[u8]) -> String {
+    const CHARS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let n = (u32::from(chunk[0]) << 16)
+            | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*chunk.get(2).unwrap_or(&0));
+        out.push(CHARS[(n >> 18) as usize & 63] as char);
+        out.push(CHARS[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 {
+            CHARS[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            CHARS[n as usize & 63] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
 fn refuse_source_map<T>() -> Result<T, MinifyError> {
     Err(MinifyError::NotPorted(
         "source maps are not supported by terser-rs".into(),
@@ -765,6 +794,7 @@ fn minify_inner(
     }
     // `format.spidermonkey` builds a SpiderMonkey tree for `result.ast`, which no stage here reads
     let mut format_source_map = false;
+    let mut sink: Option<Rc<RefCell<SourceMap>>> = None;
     let mut refuse_at_end = false;
     let has_code = matches!(&format, JsValue::Obj(o) if o.borrow().has("code"));
     if !has_code || format.get_prop("code")?.truthy() {
@@ -790,16 +820,78 @@ fn minify_inner(
                 return Err(Thrown::error("original source content unavailable").into());
             }
             // `new SourceMapConsumer(content)` runs before anything is printed
-            precheck_source_map(&options.source_map.get_prop("content")?)?;
-            // the map itself is not produced: everything else runs, and then `minify` refuses
-            refuse_at_end = true;
+            let content = options.source_map.get_prop("content")?;
+            precheck_source_map(&content)?;
+            let mut orig = None;
+            if content.truthy() {
+                let parsed = match &content {
+                    JsValue::Str(s) => crate::jsvalue::json_parse(s)?,
+                    other => other.clone(),
+                };
+                // a map in sections, or one this port does not read: everything else runs, and then
+                // `minify` refuses
+                if parsed.has_prop("sections") {
+                    refuse_at_end = true;
+                } else {
+                    match crate::sourcemap::Consumer::new(&parsed) {
+                        Ok(c) => orig = Some(c),
+                        Err(_) => refuse_at_end = true,
+                    }
+                }
+            }
+            if !refuse_at_end {
+                let file = options.source_map.get_prop("filename")?;
+                let root = options.source_map.get_prop("root")?;
+                let include = options.source_map.get_prop("includeSources")?.truthy();
+                let mut contents = HashMap::new();
+                if include && let Files::Sources(sources) = &files {
+                    for name in JsValue::Obj(sources.clone()).own_keys() {
+                        let text = sources.borrow().at(&name);
+                        contents.insert(
+                            name.to_string(),
+                            text.as_str()
+                                .map(str::to_string)
+                                .unwrap_or_else(|| text.to_js_string()),
+                        );
+                    }
+                }
+                let mut map = SourceMap::new(file, root, contents);
+                if let Some(orig) = orig {
+                    map = map.with_orig(orig, include);
+                }
+                sink = Some(Rc::new(RefCell::new(map)));
+            }
         }
         // with `sourceMap` on, the printer's own map replaces the caller's `format.source_map`
-        format_source_map = !refuse_at_end && format_options.get_prop("source_map")?.truthy();
+        if sink.is_some() {
+            format_options.delete_prop("source_map");
+        }
+        format_source_map =
+            sink.is_none() && !refuse_at_end && format_options.get_prop("source_map")?.truthy();
         format_options.delete_prop("ast");
         format_options.delete_prop("code");
         format_options.delete_prop("spidermonkey");
-        result.code = Some(deps::print_program(&toplevel, &format_options)?);
+        let mut code = deps::print_program(&toplevel, &format_options, sink.clone())?;
+        if let Some(sink) = &sink {
+            if let Some(message) = sink.borrow().error.clone() {
+                return Err(Thrown::error(message).into());
+            }
+            let map = sink.borrow().get_encoded();
+            let text = crate::jsvalue::json_stringify(&map, 0).unwrap_or_default();
+            let url = options.source_map.get_prop("url")?;
+            if url.loose_eq_str("inline") {
+                code.push_str("\n//# sourceMappingURL=data:application/json;charset=utf-8;base64,");
+                code.push_str(&base64_encode(text.as_bytes()));
+            } else if url.truthy() {
+                code.push_str("\n//# sourceMappingURL=");
+                code.push_str(&url.to_js_string());
+            }
+            if options.source_map.get_prop("asObject")?.truthy() {
+                result.map_object = Some(map);
+            }
+            result.map = Some(text);
+        }
+        result.code = Some(code);
     }
     if options.name_cache.truthy() && options.mangle.truthy() {
         let cache = options.mangle.get_prop("cache")?;

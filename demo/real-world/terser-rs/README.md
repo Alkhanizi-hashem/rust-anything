@@ -57,7 +57,11 @@ For a Raspberry Pi 4 (or any aarch64 Linux), cross-compile a static binary with
 468 of 468 corpus runs (`-c -m`, `-m`, `-b`, `-c passes=2 -m --toplevel`): that checks correctness on
 aarch64, not speed. `scripts/pi-bench.sh` measures time, peak RAM and output equality on the Pi itself.
 
-Not ported: source maps (`--source-map` and the `sourceMap` option report an error), `-p acorn`,
+Source maps (`--source-map`, the `sourceMap` option, an input map through `content`, `includeSources`,
+`root`, `filename`, `url=inline`) are ported (`core/src/sourcemap.rs`, the printer's mapping hooks in
+`output.rs`) and checked against Terser's map byte for byte (below). Not ported: an input map in `sections`
+or with sources, names or `sourcesContent` that are not strings (refused after everything else has run),
+`-p acorn`,
 `-p spidermonkey` and the spidermonkey output formats, TypeScript parsing (an experimental option
 that is off). Known differences: Terser crashes on some BigInt expressions where Rust keeps them;
 `Math.pow` can differ by one ulp in about 1.7% of inexact folds; `localeCompare`, non-ASCII
