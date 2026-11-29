@@ -165,6 +165,7 @@ rust-anything doctor          # 원본에 필요한 런타임을 점검하고, �
 | `rust-anything bench <crate>` | 기록된 케이스로 원본과 Rust의 시간을 측정, 브리지 포함 |
 | `rust-anything fuzz <crate>` | 양쪽에 새 입력을 넣기: 기록이 다루지 못한 부분 |
 | `rust-anything gate <crate>` | 완료의 정의 |
+| `rust-anything selftest` | 임시 폴더에 잘못된 포트를 심고 `diff`와 `gate`가 각각을 거부하는지 확인 |
 | `rust-anything enable` / `disable <crate>` | 호출자를 Rust로, 또는 다시 원래대로 전환 |
 | `rust-anything report <crate>` | `REPORT.md`와 풀 리퀘스트용 카드 |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | CLI나 서버 전체를 포팅 |

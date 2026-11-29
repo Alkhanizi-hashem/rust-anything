@@ -2714,14 +2714,24 @@ pub(crate) fn record_cases(
     std::fs::create_dir_all(work)?;
     let timeout = case_timeout();
     let inputs = work.join("record-inputs.json");
-    let part = work.join("record-part.jsonl");
-    let progress = work.join("record-progress");
     let stderr_path = work.join("record-stderr");
     let mut recorded = String::new();
     let mut timed_out = Vec::new();
     let mut dropped = Vec::new();
     let mut start = 0;
+    let mut attempt: usize = 0;
     while start < cases.len() {
+        attempt += 1;
+        let run_dir = if sandbox.is_some() {
+            let d = crate::app::temp_dir(&format!("record-{attempt}"))?;
+            std::fs::create_dir_all(&d)?;
+            Some(d)
+        } else {
+            None
+        };
+        let io_dir = run_dir.as_deref().unwrap_or(work);
+        let part = io_dir.join("record-part.jsonl");
+        let progress = io_dir.join("record-progress");
         std::fs::write(&inputs, serde_json::to_string(&cases[start..])?)?;
         std::fs::write(&progress, "")?;
         let _ = std::fs::remove_file(&part);
@@ -2731,8 +2741,8 @@ pub(crate) fn record_cases(
         if let Some(read_only) = sandbox {
             cmd = crate::process::Sandbox {
                 read_only,
-                scratch: scratch.as_ref().map_or(work, |s| s.0.as_path()),
-                writable: &[work],
+                scratch: scratch.as_ref().map_or(io_dir, |s| s.0.as_path()),
+                writable: &[io_dir],
                 loopback: false,
             }
             .wrap(&cmd, true)?;
@@ -2748,6 +2758,7 @@ pub(crate) fn record_cases(
         let mut child = cmd
             .spawn()
             .map_err(|e| crate::process::spawn_error(&cmd, what, e))?;
+        let spawned_at = Instant::now();
         let mut current: Option<(usize, Instant)> = None;
         let status = loop {
             if let Some(status) = child.try_wait()? {
@@ -2761,12 +2772,16 @@ pub(crate) fn record_cases(
             });
             match (started, current) {
                 (Some(i), Some((j, _))) if i == j => {}
-                (Some(i), _) => current = Some((i, Instant::now())),
-                (None, _) => {}
+                (Some(i), _) if start.checked_add(i).is_some_and(|idx| idx < cases.len()) => {
+                    current = Some((i, Instant::now()));
+                }
+                _ => {}
             }
-            if let Some((_, since)) = current
-                && since.elapsed() > timeout
-            {
+            let expired = match current {
+                Some((_, since)) => since.elapsed() > timeout,
+                None => spawned_at.elapsed() > timeout.max(std::time::Duration::from_secs(30)),
+            };
+            if expired {
                 #[cfg(unix)]
                 {
                     let _ = Command::new("/bin/kill")
@@ -2786,6 +2801,9 @@ pub(crate) fn record_cases(
         // A driver writes `N` as it starts input N, and `N invalid` when the arguments do not fit
         // the parameter types the original declares: it cannot be called with them.
         let progress_text = std::fs::read_to_string(&progress).unwrap_or_default();
+        if let Some(d) = &run_dir {
+            let _ = std::fs::remove_dir_all(d);
+        }
         let reached = progress_text
             .lines()
             .filter_map(|l| l.split_whitespace().next()?.parse::<usize>().ok())
@@ -2813,17 +2831,14 @@ pub(crate) fn record_cases(
                 );
             }
             (None, Some((i, _))) => {
-                account_for(
-                    &cases[start..start + i],
-                    complete,
-                    i,
-                    &invalid,
-                    &mut dropped,
-                );
-                timed_out.push(cases[start + i].clone());
-                start += i + 1;
+                let Some(idx) = start.checked_add(i).filter(|&x| x < cases.len()) else {
+                    bail!("{what} reported out-of-range progress index {i}");
+                };
+                account_for(&cases[start..idx], complete, i, &invalid, &mut dropped);
+                timed_out.push(cases[idx].clone());
+                start = idx + 1;
             }
-            (None, None) => unreachable!("the watchdog only stops a driver inside a case"),
+            (None, None) => bail!("{what} timed out before starting case 0"),
         }
     }
     std::fs::write(out, recorded)?;

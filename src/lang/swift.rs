@@ -283,7 +283,7 @@ pub fn scan(source: &str) -> FileFacts {
             let op = node
                 .child_by_field_name("op")
                 .map_or("", |o| text(o, source));
-            if matches!(op, "*" | "/" | "%") {
+            if matches!(op, "+" | "-" | "*" | "/" | "%") {
                 add(&mut facts, Risk::SwiftTraps, node);
             }
         }

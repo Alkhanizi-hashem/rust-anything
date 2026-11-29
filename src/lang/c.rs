@@ -1135,12 +1135,17 @@ pub fn called_implementations(root: &Path, unit: &str, ported: &[&str]) -> Vec<s
             headers.push(text(path, &source).trim_matches('"').to_string());
         }
     });
+    let root_canon = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let unit_canon = root.join(unit).canonicalize().ok();
     let dir = Path::new(unit).parent().unwrap_or(Path::new(""));
     let mut out = Vec::new();
     for header in headers {
         let Some(stem) = header.strip_suffix(".h") else {
             continue;
         };
+        if Path::new(stem).is_absolute() {
+            continue;
+        }
         let mut candidates = vec![
             root.join(dir).join(format!("{stem}.c")),
             root.join(format!("{stem}.c")),
@@ -1148,10 +1153,19 @@ pub fn called_implementations(root: &Path, unit: &str, ported: &[&str]) -> Vec<s
         if let Some((_, rest)) = stem.split_once('/') {
             candidates.push(root.join(format!("{rest}.c")));
         }
-        let Some(file) = candidates.into_iter().find(|c| c.is_file()) else {
+        let Some(file) = candidates
+            .into_iter()
+            .filter_map(|c| c.canonicalize().ok())
+            .find(|c| c.starts_with(&root_canon) && c.is_file())
+            .and_then(|c| c.strip_prefix(&root_canon).ok().map(|rel| root.join(rel)))
+        else {
             continue;
         };
-        if file == root.join(unit) || out.contains(&file) {
+        if unit_canon
+            .as_ref()
+            .is_some_and(|u| file.canonicalize().is_ok_and(|f| &f == u))
+            || out.contains(&file)
+        {
             continue;
         }
         let text = std::fs::read_to_string(&file).unwrap_or_default();

@@ -1141,10 +1141,16 @@ fn split_error(message: &str) -> (&str, &str) {
 /// throws it, which is much cheaper than an exception raised from native code.
 fn report(env: &mut jni::JNIEnv, slot: &jni::objects::JObjectArray, message: &str) {
     let (kind, text) = split_error(message);
-    if let (Ok(kind), Ok(text)) = (env.new_string(kind), env.new_string(text)) {
-        let _ = env.set_object_array_element(slot, 0, &kind);
-        let _ = env.set_object_array_element(slot, 1, &text);
+    let Ok(kind) = env.new_string(kind) else {
+        return;
+    };
+    let Ok(text) = env.new_string(text) else {
+        return;
+    };
+    if env.set_object_array_element(slot, 0, &kind).is_err() {
+        return;
     }
+    let _ = env.set_object_array_element(slot, 1, &text);
 }
 
 #[allow(dead_code)]
@@ -1157,7 +1163,10 @@ fn throw(env: &mut jni::JNIEnv, message: &str) {
         let _ = env.throw_new("java/lang/RuntimeException", message);
         return;
     };
-    let (Ok(kind), Ok(text)) = (env.new_string(kind), env.new_string(text)) else {
+    let Ok(kind) = env.new_string(kind) else {
+        return;
+    };
+    let Ok(text) = env.new_string(text) else {
         return;
     };
     let class: &jni::objects::JClass = class.as_obj().into();
@@ -1197,7 +1206,10 @@ fn string_arg(env: &mut jni::JNIEnv, s: &jni::objects::JString) -> Option<String
     // SAFETY: `raw` is this thread's JNIEnv and `s` a live, non-null String reference; the JVM
     // fills every entry of the function table.
     let len = unsafe { ((**raw).GetStringLength?)(raw, s.as_raw()) };
-    let n = usize::try_from(len).unwrap_or(0);
+    if len < 0 || env.exception_check().unwrap_or(true) {
+        return None;
+    }
+    let n = usize::try_from(len).ok()?;
     let mut heap = Vec::new();
     let units: &mut [u16] = if n <= stack.len() {
         &mut stack[..n]
@@ -1207,6 +1219,9 @@ fn string_arg(env: &mut jni::JNIEnv, s: &jni::objects::JString) -> Option<String
     };
     // SAFETY: as above; `units` holds exactly `len` UTF-16 code units.
     unsafe { ((**raw).GetStringRegion?)(raw, s.as_raw(), 0, len, units.as_mut_ptr()) };
+    if env.exception_check().unwrap_or(true) {
+        return None;
+    }
     // UTF-16 straight from the String: no modified UTF-8 in between.
     Some(String::from_utf16_lossy(units))
 }

@@ -238,15 +238,19 @@ fn walk_rs(dir: &Path) -> Vec<PathBuf> {
     found
 }
 
-fn is_generated(path: &Path) -> bool {
-    path.file_name()
-        .is_some_and(|n| GENERATED.contains(&n.to_string_lossy().as_ref()))
+fn is_generated(crate_dir: &Path, path: &Path) -> bool {
+    let Ok(rel) = path.strip_prefix(crate_dir.join("src")) else {
+        return false;
+    };
+    let rel = rel.to_string_lossy().replace('\\', "/");
+    rel == "port/pinned.rs" || (!rel.contains('/') && GENERATED.contains(&rel.as_str()))
 }
 
-/// The port's own Rust files under `src/`: everything but the generated bindings.
+/// The port's own Rust files under `src/`: everything but the generated bindings at their
+/// exact generated locations.
 fn port_files(crate_dir: &Path) -> Vec<PathBuf> {
     let mut files = walk_rs(&crate_dir.join("src"));
-    files.retain(|p| !is_generated(p));
+    files.retain(|p| !is_generated(crate_dir, p));
     files
 }
 
@@ -875,7 +879,7 @@ pub fn literals_check(crate_dir: &Path, manifest: &Manifest) -> Option<Check> {
     let mut reads = Vec::new();
     let mut templates = 0usize;
     for file in source_rs(crate_dir) {
-        if is_generated(&file) {
+        if is_generated(crate_dir, &file) {
             continue;
         }
         let Ok(text) = std::fs::read_to_string(&file) else {
@@ -1034,6 +1038,137 @@ pub fn literals_check(crate_dir: &Path, manifest: &Manifest) -> Option<Check> {
         passed,
         detail,
     })
+}
+
+/// Marks a line that starts a process because the original does: `// SPAWNS: <why>`.
+pub const SPAWNS: &str = "SPAWNS:";
+
+/// What in the original's source says it starts other programs. A port may start one only where
+/// the original does, so the mark means nothing next to an original with none of these.
+const ORIGINAL_SPAWNS: [&str; 18] = [
+    "child_process",
+    "execSync",
+    "execFile",
+    "subprocess",
+    "os.system",
+    "os.popen",
+    "os.spawn",
+    "os/exec",
+    "exec.Command",
+    "ProcessBuilder",
+    "getRuntime().exec",
+    "IO.popen",
+    "Open3",
+    "shell_exec",
+    "proc_open",
+    "Process.Start",
+    "Start-Process",
+    "popen(",
+];
+
+/// Where a port's code starts another program, as `(line, what)`: a `Command`, a shell helper
+/// crate or libc's `system`, `fork` and `exec`. Comments, strings and `#[cfg(test)]` code are not
+/// looked at.
+fn spawn_sites(text: &str) -> Vec<(usize, &'static str)> {
+    const PATTERNS: [(&str, &str); 7] = [
+        (r"\bprocess\s*::\s*Command\b", "std::process::Command"),
+        (
+            r"\bprocess\s*::\s*\{[^}]*\bCommand\b",
+            "std::process::Command",
+        ),
+        (r"\bCommand\s*::\s*new\s*\(", "Command::new"),
+        (
+            r"\b(?:tokio|async_std|smol)\s*::\s*process\b|\basync_process\b",
+            "an async process crate",
+        ),
+        (
+            r"\b(?:duct|xshell|cmd_lib|subprocess)\s*::",
+            "a shell helper crate",
+        ),
+        (r"\bcmd!\s*\(", "a shell helper macro"),
+        (
+            r"\blibc\s*::\s*(?:system|fork|exec\w*|posix_spawn\w*)\b",
+            "libc",
+        ),
+    ];
+    let regexes: Vec<(regex::Regex, &str)> = PATTERNS
+        .iter()
+        .filter_map(|(re, what)| regex::Regex::new(re).ok().map(|re| (re, *what)))
+        .collect();
+    let raw: Vec<&str> = text.lines().collect();
+    let scan = scan_rust(text, true);
+    let mut out = Vec::new();
+    for (i, code) in scan.code.lines().enumerate() {
+        let Some((_, what)) = regexes.iter().find(|(re, _)| re.is_match(code)) else {
+            continue;
+        };
+        let marked = raw.get(i).is_some_and(|l| l.contains(SPAWNS))
+            || raw[..i.min(raw.len())]
+                .iter()
+                .rev()
+                .take_while(|l| l.trim_start().starts_with("//"))
+                .any(|l| l.contains(SPAWNS));
+        if !marked {
+            out.push((i + 1, *what));
+        }
+    }
+    out
+}
+
+/// The places `text` starts a process that nothing excuses: a `// SPAWNS:` mark excuses a line
+/// only where the original starts processes too.
+fn unexcused_spawns(text: &str, original_spawns: bool) -> Vec<(usize, &'static str)> {
+    if original_spawns {
+        spawn_sites(text)
+    } else {
+        spawn_sites(&text.replace(SPAWNS, "marked:"))
+    }
+}
+
+/// `spawns`: the port does not start other programs. A port that runs the original for its
+/// answer passes every recorded case, and `diff` cannot tell: the answers are right. Starting a
+/// process where the original does stays possible, marked `// SPAWNS: <why>`, and only counts
+/// when the original's source starts processes too.
+pub fn spawns_check(crate_dir: &Path, manifest: &Manifest) -> Check {
+    let original: String = source_files(manifest)
+        .iter()
+        .filter_map(|p| std::fs::read_to_string(p).ok())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let original_spawns = ORIGINAL_SPAWNS.iter().any(|t| original.contains(t));
+    let mut found = Vec::new();
+    for file in port_files(crate_dir) {
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        let name = file
+            .strip_prefix(crate_dir)
+            .unwrap_or(&file)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let sites = unexcused_spawns(&text, original_spawns);
+        found.extend(
+            sites
+                .into_iter()
+                .map(|(line, what)| format!("{what} ({name}:{line})")),
+        );
+    }
+    Check {
+        fix: None,
+        name: "spawns",
+        passed: found.is_empty(),
+        detail: if found.is_empty() {
+            "the port starts no other program".into()
+        } else {
+            format!(
+                "the port starts another program: {}. A port that runs the original for its \
+                 answer is not a port. Where the original starts that process too, mark the \
+                 line `// {SPAWNS} <why>`; that counts only when the original's source starts \
+                 processes",
+                found.join(", ")
+            )
+        },
+    }
 }
 
 /// Tests and assertions in the crate (`src/` without the bindings, and `tests/`).
@@ -1480,6 +1615,7 @@ fn static_checks(
     checks.extend(size_check(crate_dir, manifest));
     checks.extend(literals_check(crate_dir, manifest));
     checks.push(runtime_check(crate_dir));
+    checks.push(spawns_check(crate_dir, manifest));
     checks.push(tests_check(crate_dir));
     let mut error_paths = crate::error_paths::checks(crate_dir, manifest);
     error_paths.retain(|c| c.name != "panics");
@@ -1659,6 +1795,7 @@ fn lifted_checks(crate_dir: &Path, app: &str) -> Result<GateOutcome> {
             "size",
             "literals",
             "runtime",
+            "spawns",
             "tests",
             "error cases",
             "panics",
@@ -2968,7 +3105,8 @@ fn strip_code(line: &str) -> String {
 mod tests {
     use super::{
         CASES, Check, GateOutcome, TESTS_BASELINE, behavior_detail, fix_for, known_diffs_added,
-        lifted_into, spawn_fix, stubs, unsafe_blocks, unsafe_pass_detail,
+        lifted_into, spawn_fix, spawn_sites, stubs, unexcused_spawns, unsafe_blocks,
+        unsafe_pass_detail,
     };
 
     #[test]
@@ -3594,6 +3732,46 @@ mod tests {
             "every failing function has a recorded failing case"
         );
         assert_eq!(lines[4], "Gate failed.");
+    }
+
+    #[test]
+    fn a_port_that_starts_a_process_is_found_unless_marked() {
+        let port = "use std::process::Command;\n\npub fn f() -> Result<String, String> {\n    \
+                    let out = Command::new(\"node\").output().map_err(|e| e.to_string())?;\n    \
+                    Ok(String::from_utf8_lossy(&out.stdout).into_owned())\n}\n";
+        let sites = spawn_sites(port);
+        assert_eq!(
+            sites,
+            [(1, "std::process::Command"), (4, "Command::new")],
+            "{sites:?}"
+        );
+        let marked = port.replace(
+            "    let out",
+            "    // SPAWNS: the original runs git here\n    let out",
+        );
+        assert_eq!(spawn_sites(&marked).len(), 1, "the import is still a spawn");
+        for clean in [
+            "// Command::new is not called here\nfn f() -> &'static str { \"Command::new(\" }\n",
+            "use std::process::exit;\nfn f() { exit(1) }\n",
+            "fn f() {}\n#[cfg(test)]\nmod t { fn x() { std::process::Command::new(\"a\"); } }\n",
+        ] {
+            assert!(spawn_sites(clean).is_empty(), "{clean}");
+        }
+        assert_eq!(
+            spawn_sites("use std::process::{Command, Stdio};\n").len(),
+            1
+        );
+        assert_eq!(
+            spawn_sites("fn f() { duct::cmd(\"ls\", [\"-l\"]); }\n").len(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_spawns_mark_counts_only_where_the_original_spawns_too() {
+        let port = "// SPAWNS: the original runs git here\nfn f() { Command::new(\"git\"); }\n";
+        assert!(unexcused_spawns(port, true).is_empty());
+        assert_eq!(unexcused_spawns(port, false), [(2, "Command::new")]);
     }
 }
 

@@ -165,6 +165,7 @@ rust-anything doctor          # asl dasturingizga kerak bo'lgan runtime'larni te
 | `rust-anything bench <crate>` | Yozib olingan holatlarda asl dastur va Rust vaqtini o'lchaydi, ko'prik bilan birga |
 | `rust-anything fuzz <crate>` | Ikkala tomonga yangi kirish ma'lumotlari: yozuv qamramagan narsalar |
 | `rust-anything gate <crate>` | Tayyorlikning ta'rifi |
+| `rust-anything selftest` | Vaqtinchalik papkaga noto‘g‘ri portlar qo‘yadi va `diff` hamda `gate` har birini rad etishini tekshiradi |
 | `rust-anything enable` / `disable <crate>` | Chaqiruvchilarni Rust'ga o'tkazadi yoki qaytaradi |
 | `rust-anything report <crate>` | `REPORT.md` va pull request uchun karta |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | Butun CLI yoki serverni portlaydi |

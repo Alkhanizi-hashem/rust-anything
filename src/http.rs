@@ -143,12 +143,27 @@ fn check_ready_request(request: &str) -> Result<()> {
 pub(crate) const FILES_DIR: &str = "files";
 
 pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<()> {
-    if from.is_dir() {
+    copy_tree_depth(from, to, 0)
+}
+
+fn copy_tree_depth(from: &Path, to: &Path, depth: usize) -> Result<()> {
+    ensure!(
+        depth <= 64,
+        "directory nesting too deep while copying {}",
+        from.display()
+    );
+    let meta = std::fs::symlink_metadata(from)
+        .with_context(|| format!("reading metadata of {}", from.display()))?;
+    if meta.file_type().is_symlink() {
+        return Ok(());
+    }
+    if meta.is_dir() {
         std::fs::create_dir_all(to)?;
-        for entry in std::fs::read_dir(from)?.flatten() {
-            copy_tree(&entry.path(), &to.join(entry.file_name()))?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            copy_tree_depth(&entry.path(), &to.join(entry.file_name()), depth + 1)?;
         }
-    } else {
+    } else if meta.is_file() {
         if let Some(parent) = to.parent() {
             std::fs::create_dir_all(parent)?;
         }
@@ -542,14 +557,24 @@ fn connect(addr: SocketAddr, req: &Req, host: &str, timeout: Duration) -> Result
     stream.set_write_timeout(Some(timeout))?;
     let body_opt = req.body_bytes()?;
     let body = body_opt.as_deref().unwrap_or(&[]);
+    ensure!(
+        !req.method.contains(['\r', '\n'])
+            && !req.path.contains(['\r', '\n'])
+            && !host.contains(['\r', '\n']),
+        "invalid CR/LF in HTTP request line or Host header"
+    );
     let mut head = format!(
         "{} {} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n",
         req.method, req.path
     );
     for (k, v) in &req.headers {
+        ensure!(
+            !k.contains(['\r', '\n']) && !v.contains(['\r', '\n']),
+            "invalid CR/LF in HTTP header `{k}`"
+        );
         if !matches!(
             k.to_ascii_lowercase().as_str(),
-            "host" | "connection" | "content-length"
+            "host" | "connection" | "content-length" | "transfer-encoding"
         ) {
             head += &format!("{k}: {v}\r\n");
         }
@@ -1426,8 +1451,9 @@ fn build_multipart(parts: &[FormPart]) -> (String, Vec<u8>) {
         }
         out.extend_from_slice(b"\r\n");
         if let Some(ct) = &part.content_type {
+            let safe_ct = ct.replace(['\r', '\n'], "");
             out.extend_from_slice(b"Content-Type: ");
-            out.extend_from_slice(ct.as_bytes());
+            out.extend_from_slice(safe_ct.as_bytes());
             out.extend_from_slice(b"\r\n");
         }
         out.extend_from_slice(b"\r\n");
@@ -1456,11 +1482,20 @@ fn parse_curl(line: &str, repo: &Path, doc_dir: &Path) -> Option<Req> {
     let mut form_parts: Vec<FormPart> = Vec::new();
     let mut url: Option<String> = None;
     let mut i = 0;
+    let repo_canon = repo.canonicalize().unwrap_or_else(|_| repo.to_path_buf());
     let read_file_bytes = |name: &str| -> Option<Vec<u8>> {
-        [repo.join(name), doc_dir.join(name)]
-            .iter()
-            .find(|p| p.is_file())
-            .and_then(|p| std::fs::read(p).ok())
+        let p = Path::new(name);
+        if p.is_absolute()
+            || p.components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+        {
+            return None;
+        }
+        [repo.join(p), doc_dir.join(p)]
+            .into_iter()
+            .filter_map(|cand| cand.canonicalize().ok())
+            .find(|canon| canon.starts_with(&repo_canon) && canon.is_file())
+            .and_then(|canon| std::fs::read(canon).ok())
     };
     while i < args.len() {
         let arg = &args[i];

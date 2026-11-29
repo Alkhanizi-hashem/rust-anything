@@ -464,7 +464,7 @@ pub fn wrapper(m: &Manifest, api: &crate::codegen::PortApi) -> String {
          #include <stdbool.h>\n#include <stdint.h>\n#include <stdlib.h>\n\
          char *rust_anything_call(const char *name, const char *args);\n\
          void rust_anything_free(char *ptr);\n{typed_c}*/\nimport \"C\"\n\n\
-         import (\n\t\"encoding/binary\"\n\t\"encoding/json\"\n\t\"errors\"\n{extra_imports}\t\"math\"\n\t\"runtime\"\n\t\"unsafe\"\n)\n\nvar _ = binary.LittleEndian\nvar _ = runtime.KeepAlive\n",
+         import (\n\t\"encoding/binary\"\n\t\"encoding/json\"\n\t\"errors\"\n{extra_imports}\t\"math\"\n\t\"runtime\"\n\t\"sync\"\n\t\"unsafe\"\n)\n\nvar _ = binary.LittleEndian\nvar _ = runtime.KeepAlive\nvar _ sync.RWMutex\n",
         pkg = package_name(m),
         unit = m.unit,
         typed_c = typed_prototypes(m, api),
@@ -495,6 +495,9 @@ func rustAnythingCall(name string, args ...any) (json.RawMessage, error) {
 	cArgs := C.CString(string(encoded))
 	defer C.free(unsafe.Pointer(cArgs))
 	answer := C.rust_anything_call(cName, cArgs)
+	if answer == nil {
+		panic("rust-anything: no answer from " + name)
+	}
 	defer C.rust_anything_free(answer)
 	var a rustAnythingAnswer
 	if err := json.Unmarshal([]byte(C.GoString(answer)), &a); err != nil {
@@ -825,7 +828,7 @@ fn typed_go(e: &ExportedFn) -> String {
             );
             let _ = writeln!(
                 body,
-                "\tif status == 2 {{\n\t\tbuf = make([]byte, int(n))\n\t\tstatus = {}\n\t}}",
+                "\tfor status == 2 {{\n\t\tbuf = make([]byte, int(n))\n\t\tstatus = {}\n\t}}",
                 call("buf")
             );
             fail(&mut body);
@@ -1217,7 +1220,7 @@ fn wire_go(e: &ExportedFn, params: &[(String, Ty)], result: Option<&Ty>) -> Stri
     let _ = writeln!(
         body,
         "\tvar cwStack [512]byte\n\tcwOut := cwStack[:]\n\tvar n C.size_t\n\tvar errp *C.char\n\tstatus := {}\n\
-         \tif status == 2 {{\n\t\tcwOut = make([]byte, int(n))\n\t\tstatus = {}\n\t}}",
+         \tfor status == 2 {{\n\t\tcwOut = make([]byte, int(n))\n\t\tstatus = {}\n\t}}",
         call("cwOut"),
         call("cwOut")
     );

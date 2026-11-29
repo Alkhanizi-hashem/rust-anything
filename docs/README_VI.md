@@ -165,6 +165,7 @@ rust-anything doctor          # kiểm tra các runtime mà bản gốc cần, k
 | `rust-anything bench <crate>` | Đo thời gian bản gốc và Rust trên các case đã ghi, tính cả cầu nối |
 | `rust-anything fuzz <crate>` | Input mới qua cả hai phía: những gì bản ghi chưa bao quát |
 | `rust-anything gate <crate>` | Định nghĩa của xong |
+| `rust-anything selftest` | Đặt các bản port sai vào một thư mục tạm và kiểm tra rằng `diff` và `gate` từ chối từng bản |
 | `rust-anything enable` / `disable <crate>` | Chuyển bên gọi sang Rust, hoặc chuyển lại |
 | `rust-anything report <crate>` | `REPORT.md` và một thẻ cho pull request |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | Port cả một CLI hoặc server |

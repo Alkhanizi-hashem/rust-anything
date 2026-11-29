@@ -165,6 +165,7 @@ rust-anything doctor          # asyl programmaňyza gerek bolan işleýiş gurş
 | `rust-anything bench <crate>` | Ýazga alnan ýagdaýlarda asyl programmanyň we Rust-yň wagtyny ölçeýär, köpri hem goşulyp |
 | `rust-anything fuzz <crate>` | Iki tarapdan hem täze girişler: ýazgynyň öz içine almadyk zatlary |
 | `rust-anything gate <crate>` | Taýynlygyň kesgitlemesi |
+| `rust-anything selftest` | Wagtylaýyn bukja nädogry portlary goýýar we `diff` bilen `gate`-iň her birini ret edýändigini barlaýar |
 | `rust-anything enable` / `disable <crate>` | Çagyryjylary Rust-a geçirýär ýa-da yzyna gaýtarýar |
 | `rust-anything report <crate>` | `REPORT.md` we pull request üçin kart |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | Tutuş CLI-ni ýa-da serweri portlaýar |

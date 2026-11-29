@@ -1882,6 +1882,9 @@ pub(crate) fn drop_stale(outcome: &mut RecordOutcome, previous: &[String]) -> Re
     let read = bases_read(&outcome.dir, &ours);
     let mut stale = Vec::new();
     for name in &ours {
+        if name.is_empty() || *name == "." || *name == ".." || name.contains(['/', '\\', '\0']) {
+            continue;
+        }
         if outcome.dir.join(format!("{name}.toml")).is_file() {
             stale.push((*name).to_string());
         }
@@ -2836,12 +2839,31 @@ fn load_spec(dir: &Path, path: &Path) -> Result<Spec> {
                 .collect();
         }
     }
-    let base = doc
+    let base = if let Some(b) = doc
         .get("fs")
         .and_then(|f| f.get("base"))
         .and_then(Item::as_str)
-        .map(|b| dir.join(b))
-        .unwrap_or_else(|| dir.join(format!("{name}.in")));
+    {
+        let joined = dir.join(b);
+        let dir_canon = dir.canonical().unwrap_or_else(|_| dir.to_path_buf());
+        if let Ok(base_canon) = joined.canonical() {
+            ensure!(
+                base_canon.starts_with(&dir_canon),
+                "{}: `fs.base` `{b}` escapes the cases folder",
+                path.display()
+            );
+            base_canon
+        } else {
+            ensure!(
+                safe_relative(b),
+                "{}: `fs.base` `{b}` must be a relative path inside the cases folder",
+                path.display()
+            );
+            joined
+        }
+    } else {
+        dir.join(format!("{name}.in"))
+    };
     if base.is_dir() {
         case.files = read_files(&base);
     }
@@ -2850,10 +2872,18 @@ fn load_spec(dir: &Path, path: &Path) -> Result<Spec> {
         .and_then(|f| f.get("remove"))
         .and_then(Item::as_array)
     {
-        case.remove = remove
-            .iter()
-            .filter_map(|v| v.as_str().map(PathBuf::from))
-            .collect();
+        let mut paths = Vec::new();
+        for item in remove {
+            if let Some(s) = item.as_str() {
+                ensure!(
+                    safe_relative(s),
+                    "{}: `fs.remove` `{s}` must be a relative path inside the case directory",
+                    path.display()
+                );
+                paths.push(PathBuf::from(s));
+            }
+        }
+        case.remove = paths;
     }
     let status = match doc.get("status") {
         None => Expect::Code(0),

@@ -165,6 +165,7 @@ rust-anything doctor          # オリジナルに必要なランタイムを確
 | `rust-anything bench <crate>` | 記録したケースでオリジナルと Rust の時間を計測、ブリッジ込み |
 | `rust-anything fuzz <crate>` | 新しい入力を両側に通す: 記録でカバーできなかった部分 |
 | `rust-anything gate <crate>` | 完了の定義 |
+| `rust-anything selftest` | 一時フォルダーに誤ったポートを置き、`diff` と `gate` がそれぞれを拒否することを確認する |
 | `rust-anything enable` / `disable <crate>` | 呼び出し元を Rust に切り替える、または戻す |
 | `rust-anything report <crate>` | `REPORT.md` とプルリクエスト用のカード |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | CLI やサーバー全体を移植 |

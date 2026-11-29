@@ -246,6 +246,7 @@ fn py_out(f: &PortFn) -> &'static str {
 const PY_ERROR: &str = r#"
 fn error(message: String) -> PyErr {
     use pyo3::exceptions as e;
+    const ORIGINAL_PACKAGES: &[&str] = &ORIGINAL_PACKAGES_LIST;
     /// `Err("Kind: text")` for a `Kind` the match below does not know: a built-in exception's name or
     /// `package.module.Class`, called with the text. None when it names no `Exception` subclass or the
     /// class cannot be made from the text alone (its constructor takes more arguments).
@@ -262,7 +263,18 @@ fn error(message: String) -> PyErr {
                 return None;
             }
             let (module, name) = kind.rsplit_once('.').unwrap_or(("builtins", kind));
-            let class = py.import(module).ok()?.getattr(name).ok()?;
+            let target_mod = if module == "builtins" {
+                py.import("builtins").ok()?.into_any()
+            } else {
+                let sys_modules = py.import("sys").ok()?.getattr("modules").ok()?;
+                let top = module.split('.').next().unwrap_or(module);
+                match sys_modules.get_item(module) {
+                    Ok(loaded) => loaded,
+                    Err(_) if ORIGINAL_PACKAGES.contains(&top) => py.import(module).ok()?.into_any(),
+                    Err(_) => return None,
+                }
+            };
+            let class = target_mod.getattr(name).ok()?;
             let class = class.cast_into::<pyo3::types::PyType>().ok()?;
             if !class.is_subclass_of::<pyo3::exceptions::PyException>().ok()? {
                 return None;
@@ -294,6 +306,26 @@ fn error(message: String) -> PyErr {
 }
 "#;
 
+fn original_packages(m: &Manifest) -> Vec<String> {
+    let files = m
+        .exports
+        .iter()
+        .map(|f| f.file.as_str())
+        .chain(m.classes.iter().map(|c| c.file.as_str()));
+    let mut packages = std::collections::BTreeSet::new();
+    for file in files {
+        let path = m.root.join(file);
+        let mut top = path.file_stem().map(|s| s.to_string_lossy().into_owned());
+        let mut dir = path.parent();
+        while let Some(d) = dir.filter(|d| d.join("__init__.py").is_file()) {
+            top = d.file_name().map(|s| s.to_string_lossy().into_owned());
+            dir = d.parent();
+        }
+        packages.extend(top.filter(|t| t != "__init__"));
+    }
+    packages.into_iter().collect()
+}
+
 pub fn lib_rs(m: &Manifest, api: &PortApi, modules: &Modules) -> String {
     let mut out = format!(
         "//! Python bindings for `{}`: generated from the signatures in `port.rs` by rust-anything.\n\
@@ -316,7 +348,10 @@ pub fn lib_rs(m: &Manifest, api: &PortApi, modules: &Modules) -> String {
     if modules.utf16 {
         out.push_str("pub mod utf16;\n");
     }
-    out.push_str(PY_ERROR);
+    out.push_str(&PY_ERROR.replace(
+        "ORIGINAL_PACKAGES_LIST",
+        &format!("{:?}", original_packages(m)),
+    ));
     let mut registrations = Vec::new();
     for f in &api.functions {
         let params: Vec<String> = f
@@ -769,13 +804,38 @@ pub fn from_py(obj: &Bound<'_, PyAny>) -> Result<Value, String> {
     if obj.is_instance_of::<PyString>() {
         return Ok(Value::String(obj.extract::<String>().map_err(|e| e.to_string())?));
     }
+    struct CycleGuard;
+    impl Drop for CycleGuard {
+        fn drop(&mut self) {
+            CONVERTING.with(|active| {
+                active.borrow_mut().pop();
+            });
+        }
+    }
+    let enter_cycle = |id: usize| -> Option<CycleGuard> {
+        let seen = CONVERTING.with(|active| active.borrow().contains(&id));
+        if seen {
+            return None;
+        }
+        CONVERTING.with(|active| active.borrow_mut().push(id));
+        Some(CycleGuard)
+    };
     if obj.is_instance_of::<PyList>() {
+        let Some(_guard) = enter_cycle(obj.as_ptr() as usize) else {
+            return Ok(json!({"$cycle": true}));
+        };
         return Ok(Value::Array(items(obj)?));
     }
     if obj.is_instance_of::<PyTuple>() {
+        let Some(_guard) = enter_cycle(obj.as_ptr() as usize) else {
+            return Ok(json!({"$cycle": true}));
+        };
         return Ok(json!({"$tuple": items(obj)?}));
     }
     if obj.is_instance_of::<PyDict>() {
+        let Some(_guard) = enter_cycle(obj.as_ptr() as usize) else {
+            return Ok(json!({"$cycle": true}));
+        };
         let dict = obj.cast::<PyDict>().map_err(|e| e.to_string())?;
         let mut map = Map::new();
         let mut pairs = Vec::new();
@@ -812,15 +872,12 @@ pub fn from_py(obj: &Bound<'_, PyAny>) -> Result<Value, String> {
     {
         // An instance reached again through its own fields is written as the recorder writes
         // it; without this the conversion would never end.
-        let id = obj.as_ptr() as usize;
-        if CONVERTING.with(|active| active.borrow().contains(&id)) {
+        let Some(_guard) = enter_cycle(obj.as_ptr() as usize) else {
             return Ok(json!({"$cycle": true}));
-        }
-        CONVERTING.with(|active| active.borrow_mut().push(id));
-        let attrs = from_py(&fields);
-        CONVERTING.with(|active| active.borrow_mut().pop());
+        };
+        let attrs = from_py(&fields)?;
         let name = obj.get_type().name().map_err(|e| e.to_string())?;
-        return Ok(json!({"$object": name.to_string(), "attrs": attrs?}));
+        return Ok(json!({"$object": name.to_string(), "attrs": attrs}));
     }
     Err(type_error(obj))
 }

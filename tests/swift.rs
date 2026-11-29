@@ -171,7 +171,21 @@ fn a_target_records_diffs_and_gates() {
     }
     let dir = std::env::temp_dir().join(format!("rust-anything-swift-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    bridge::bridge(&options(&fixture(), &dir, Vec::new())).unwrap();
+    let repo_copy =
+        std::env::temp_dir().join(format!("rust-anything-swift-repo-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&repo_copy);
+    std::fs::create_dir_all(repo_copy.join("Sources/TextKit")).unwrap();
+    std::fs::copy(
+        fixture().join("Package.swift"),
+        repo_copy.join("Package.swift"),
+    )
+    .unwrap();
+    std::fs::copy(
+        fixture().join("Sources/TextKit/TextKit.swift"),
+        repo_copy.join("Sources/TextKit/TextKit.swift"),
+    )
+    .unwrap();
+    bridge::bridge(&options(&repo_copy, &dir, Vec::new())).unwrap();
 
     let inputs = dir.join("inputs.jsonl");
     std::fs::write(

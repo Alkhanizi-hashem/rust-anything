@@ -482,12 +482,12 @@ pub fn lib_rs(m: &Manifest, port: &str) -> String {
                 r#"
     /// A `const` byte pointer and its length as a slice; empty for `NULL` or a zero length.
     pub(super) fn bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
-        if ptr.is_null() || len == 0 {
+        if ptr.is_null() || len == 0 || len > isize::MAX as usize {
             return &[];
         }
 
         // SAFETY: the C API passes `len` readable bytes at `ptr` that stay valid for the call;
-        // NULL is handled above.
+        // NULL and lengths above `isize::MAX` are handled above.
         unsafe { std::slice::from_raw_parts(ptr, len) }
     }
 "#,
@@ -498,12 +498,12 @@ pub fn lib_rs(m: &Manifest, port: &str) -> String {
                 r#"
     /// A writable byte pointer and its size as a slice; empty for `NULL` or a zero size.
     pub(super) fn bytes_mut<'a>(ptr: *mut u8, len: usize) -> &'a mut [u8] {
-        if ptr.is_null() || len == 0 {
+        if ptr.is_null() || len == 0 || len > isize::MAX as usize {
             return &mut [];
         }
 
         // SAFETY: the C API passes `len` writable bytes at `ptr`, used by nothing else during the
-        // call; NULL is handled above.
+        // call; NULL and lengths above `isize::MAX` are handled above.
         unsafe { std::slice::from_raw_parts_mut(ptr, len) }
     }
 "#,
@@ -763,13 +763,13 @@ pub fn shadow_c(m: &Manifest) -> String {
                     let len = c_len_of(f, i);
                     let _ = writeln!(
                         before,
-                        "    size_t len_{n} = {len};\n    unsigned char *copy_{n} = len_{n} ? malloc(len_{n}) : NULL;\n    \
+                        "    size_t len_{n} = {len};\n    unsigned char *copy_{n} = ({n} && len_{n}) ? malloc(len_{n}) : NULL;\n    \
                          if (copy_{n}) memcpy(copy_{n}, {n}, len_{n});",
                         n = p.name
                     );
                     let _ = writeln!(
                         after,
-                        "    if (copy_{n} && memcmp(copy_{n}, {n}, len_{n}) != 0) differ = 1;\n    free(copy_{n});",
+                        "    if ({n} && copy_{n} && memcmp(copy_{n}, {n}, len_{n}) != 0) differ = 1;\n    free(copy_{n});",
                         n = p.name
                     );
                     rust_args.push(format!("({})copy_{}", native(p), p.name));
