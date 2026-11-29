@@ -1481,6 +1481,15 @@ pub(crate) fn settle(opts: &DiffOptions, exact: DiffOutcome) -> Result<DiffOutco
 }
 
 pub(crate) fn diff_exact(opts: &DiffOptions) -> Result<DiffOutcome> {
+    diff_exact_within(opts, None)
+}
+
+/// [`diff_exact`], with the Node driver that runs the port stopped after `limit` when there is
+/// one: a port that loops on an input it was not recorded with would otherwise never return.
+pub(crate) fn diff_exact_within(
+    opts: &DiffOptions,
+    limit: Option<std::time::Duration>,
+) -> Result<DiffOutcome> {
     let crate_dir = std::path::absolute(opts.crate_dir)?;
     let opts = &DiffOptions {
         crate_dir: &crate_dir,
@@ -1600,7 +1609,22 @@ pub(crate) fn diff_exact(opts: &DiffOptions) -> Result<DiffOutcome> {
         .arg(flag);
     crate::pin::apply(&mut cmd, opts.crate_dir)?;
     crate::enable::original_only(&mut cmd, &Manifest::load(opts.crate_dir)?);
-    run(&mut cmd, "node")?;
+    match limit {
+        None => run(&mut cmd, "node")?,
+        Some(limit) => {
+            let _scratch = scratch_cwd(&mut cmd)?;
+            let output = crate::process::output(&mut cmd, limit)?;
+            if !output.status.success() {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                let tail: Vec<&str> = stderr.lines().rev().take(25).collect();
+                bail!(
+                    "node failed ({}):\n{}",
+                    output.status,
+                    tail.into_iter().rev().collect::<Vec<_>>().join("\n")
+                );
+            }
+        }
+    }
     let text = std::fs::read_to_string(&out)?;
     Ok(serde_json::from_str(&text)?)
 }

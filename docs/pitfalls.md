@@ -51,7 +51,11 @@ Ruby.
 from a clock seed and recorded arguments with one change. Keep that check in the verdict when
 changing `gate`, and never make it quiet: off (`--held-out-cases 0`), skipped (`fuzz` is only
 tested for TS/JS napi ports) and "nothing new to try" are printed as such, and inputs that were
-generated but not one recorded fail. A zero-case diff reads as a pass.
+generated but not one recorded fail. A zero-case diff reads as a pass. The check puts its cases
+into `cases.jsonl` and puts the recording back, so `fuzz` and `held-out` take a per-crate lock
+(`.rust-anything/recording.lock`); `diff` and `record` do not, so do not run them on a crate
+while its gate is in its held-out step. The port's run is stopped after twelve case timeouts
+(two minutes by default), so a port that loops on an unseen input fails the check.
 
 **`profile` advised porting a function that was waiting.** A loop of `execSync("sleep 0.2")`
 took 41% of a run and was "port it", and `go` picked it when it was the hottest; the same loop in

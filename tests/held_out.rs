@@ -147,6 +147,41 @@ fn a_correct_port_passes_the_held_out_check_and_says_what_it_tried() {
         std::fs::read_to_string(dir.join(harness::CASES)).unwrap(),
         before
     );
+    // The held-out inputs are not left behind in the driver's scratch files either.
+    for name in ["record-inputs.json", "record-part.jsonl", "diff.json"] {
+        assert!(!dir.join(".rust-anything").join(name).exists(), "{name}");
+    }
+    std::fs::remove_dir_all(&repo).unwrap();
+}
+
+#[test]
+fn a_port_that_loops_on_an_unseen_input_fails_the_check_instead_of_hanging_gate() {
+    if !common::have("node") {
+        return;
+    }
+    let looping = "pub fn sum3(a: f64, b: f64, c: f64) -> Result<f64, String> {\n    \
+                   if a > 1.0 && b > 1.0 && c > 1.0 {\n        loop {}\n    }\n    \
+                   Ok(a + b + c)\n}\n";
+    let (repo, dir) = recorded("held-out-loop", looping);
+    // The limit on the port's run is twelve case timeouts: two minutes by default, 12 s here.
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_rust-anything"))
+        .args(["gate", "--json"])
+        .arg(&dir)
+        .env("RUST_ANYTHING_CASE_TIMEOUT", "1")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let result: serde_json::Value = serde_json::from_slice(&out.stdout)
+        .unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&out.stderr)));
+    let held_out = result["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "held-out")
+        .unwrap_or_else(|| panic!("{result}"));
+    assert_eq!(held_out["passed"], false, "{held_out}");
+    let detail = held_out["detail"].as_str().unwrap();
+    assert!(detail.contains("was still running after 12s"), "{detail}");
     std::fs::remove_dir_all(&repo).unwrap();
 }
 

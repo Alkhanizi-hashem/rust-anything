@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -81,6 +81,64 @@ impl Drop for Restore {
                 None => std::fs::remove_file(path),
             };
         }
+    }
+}
+
+/// Removes the driver's scratch files (the inputs it was given, what it recorded so far, the
+/// diff it wrote) when dropped, also on an error, so inputs the recording does not hold are not
+/// left in `.rust-anything/`. Each run writes them again, and nothing reads them in between.
+struct Leftovers(Vec<PathBuf>);
+
+impl Leftovers {
+    fn of(crate_dir: &Path) -> Self {
+        let work = crate_dir.join(WORK_DIR);
+        Self(
+            [
+                "record-inputs.json",
+                "record-part.jsonl",
+                "record-progress",
+                "record-stderr",
+                "diff.json",
+            ]
+            .iter()
+            .map(|name| work.join(name))
+            .collect(),
+        )
+    }
+}
+
+impl Drop for Leftovers {
+    fn drop(&mut self) {
+        for path in &self.0 {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+/// An exclusive lock on one crate's recording for as long as it lives. `fuzz` and `held_out`
+/// put their cases into `cases.jsonl` and put the recording back, so two of them on one crate
+/// (two `gate` calls from the MCP server, which runs each call on its own thread) must not
+/// overlap: the second would take the first's temporary cases for the recording and put them
+/// back. Other commands that read `cases.jsonl` (`diff`, `record`) do not take it.
+struct RecordingLock(std::fs::File);
+
+impl RecordingLock {
+    fn take(crate_dir: &Path) -> Result<Self> {
+        let work = crate_dir.join(WORK_DIR);
+        std::fs::create_dir_all(&work)?;
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(work.join("recording.lock"))?;
+        file.lock()?;
+        Ok(Self(file))
+    }
+}
+
+impl Drop for RecordingLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
     }
 }
 
@@ -190,6 +248,7 @@ fn record_and_diff(
     manifest: &Manifest,
     cases: &[Value],
 ) -> Result<(String, harness::DiffOutcome)> {
+    let _leftovers = Leftovers::of(record_opts.crate_dir);
     harness::record_with(record_opts, manifest, cases)?;
     let recording = record_opts.crate_dir.join(CASES);
     let ran = std::fs::read_to_string(&recording).unwrap_or_default();
@@ -211,7 +270,17 @@ fn record_and_diff(
             if cases.len() == 1 { " was" } else { "s were" },
         );
     }
-    let d = harness::settle(diff_opts, harness::diff_exact(diff_opts)?)?;
+    // A port that loops on an input the recording never had must fail the check, not hang it.
+    let limit = harness::case_timeout() * 12;
+    let exact = harness::diff_exact_within(diff_opts, Some(limit)).with_context(|| {
+        format!(
+            "running the port on {} inputs not in the recording (a port that loops on one is \
+             stopped after {}s)",
+            cases.len(),
+            limit.as_secs()
+        )
+    })?;
+    let d = harness::settle(diff_opts, exact)?;
     Ok((ran, d))
 }
 
@@ -222,6 +291,7 @@ pub fn fuzz(opts: &FuzzOptions) -> Result<FuzzOutcome> {
     if opts.cases == 0 {
         bail!("`--cases` must be at least 1");
     }
+    let _lock = RecordingLock::take(&crate_dir)?;
     let seed = opts.seed.unwrap_or_else(random_seed);
     let recording = crate_dir.join(CASES);
     let original = std::fs::read_to_string(&recording).unwrap_or_default();
@@ -515,6 +585,7 @@ pub fn held_out(opts: &HeldOutOptions) -> Result<HeldOutOutcome> {
     let manifest = Manifest::load(&crate_dir)?;
     harness::ensure_built(&crate_dir, &manifest)?;
     anyhow::ensure!(opts.cases > 0, "held-out cases must be at least 1");
+    let _lock = RecordingLock::take(&crate_dir)?;
     let seed = opts.seed.unwrap_or_else(random_seed);
     let recording = crate_dir.join(CASES);
     let original = std::fs::read_to_string(&recording).unwrap_or_default();
@@ -719,6 +790,30 @@ mod tests {
             ts_type: ty.into(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn two_runs_on_one_crate_do_not_overlap() {
+        let dir = std::env::temp_dir().join(format!("rust-anything-lock-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = RecordingLock::take(&dir).unwrap();
+        let entered = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let waiter = {
+            let (dir, entered) = (dir.clone(), entered.clone());
+            std::thread::spawn(move || {
+                let _second = RecordingLock::take(&dir).unwrap();
+                entered.store(true, std::sync::atomic::Ordering::SeqCst);
+            })
+        };
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(
+            !entered.load(std::sync::atomic::Ordering::SeqCst),
+            "the second run waits while the first holds the recording"
+        );
+        drop(first);
+        waiter.join().unwrap();
+        assert!(entered.load(std::sync::atomic::Ordering::SeqCst));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

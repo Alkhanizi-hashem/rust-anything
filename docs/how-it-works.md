@@ -262,7 +262,8 @@ the tests that fail, or edit `cases.jsonl` until it agrees. `gate` checks for ea
   their type would be a different call. Any difference fails `gate`, and the failing input with
   the shortest arguments is printed with what each side returned, the seed (`fuzz --seed` replays
   the fresh half) and how long the check took. Nothing is added to `cases.jsonl`. If every
-  generated input is already recorded, the check passes and says that nothing new was tried; if
+  generated input is already recorded, the check passes and says that nothing new was tried; a port
+  that runs longer than twelve case timeouts (two minutes by default) on them fails; if
   inputs were generated and none could be recorded (the original timed out on each), it fails.
   `--held-out-cases 0` turns it off, and the verdict says it is off. It runs only for
   TypeScript/JavaScript napi ports, the one path `fuzz` is tested on (`tests/fuzz.rs`,
