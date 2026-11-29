@@ -1,0 +1,89 @@
+name: terser-rs on npm
+
+# Builds the standalone `terser` binary (demo/real-world/terser-rs/core) on every platform and packs
+# it into npm tarballs with demo/real-world/terser-rs/package/pack.mjs (uploaded as an artifact). Nothing is
+# published.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['terser-rs-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.key }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { key: darwin-arm64, os: macos-latest, target: aarch64-apple-darwin }
+          - { key: darwin-x64, os: macos-latest, target: x86_64-apple-darwin }
+          - { key: linux-x64-gnu, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { key: linux-arm64-gnu, os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          - { key: win32-x64-msvc, os: windows-latest, target: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Build the binary
+        shell: bash
+        run: |
+          manifest=demo/real-world/terser-rs/core/Cargo.toml
+          cargo build --release --locked --target ${{ matrix.target }} --manifest-path $manifest --target-dir target --bin terser
+          mkdir -p bin
+          exe=target/${{ matrix.target }}/release/terser
+          [ -f "$exe.exe" ] && exe="$exe.exe"
+          cp "$exe" bin/
+      - name: Run it once
+        shell: bash
+        run: |
+          echo 'function add(a, b) { return a + b; } console.log(add(1, 2));' > a.js
+          out="$(bin/terser* a.js -c -m)"
+          test "$out" = 'function add(d,n){return d+n}console.log(add(1,2));'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bin-terser-rs-${{ matrix.key }}
+          path: bin/*
+          if-no-files-found: error
+
+  pack:
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: bin-terser-rs-*
+          path: built
+      - name: Pack the packages
+        shell: bash
+        run: |
+          specs=()
+          for built in built/bin-terser-rs-*; do
+            key="${built##*/bin-terser-rs-}"
+            exe="$built/terser"
+            [ -f "$exe.exe" ] && exe="$exe.exe"
+            specs+=("$key=$exe")
+          done
+          node demo/real-world/terser-rs/package/pack.mjs tarballs "${specs[@]}"
+      - name: Install the Linux package and run it
+        shell: bash
+        run: |
+          cd "$(mktemp -d)"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "$GITHUB_WORKSPACE"/tarballs/terser-rs-linux-x64-gnu-*.tgz "$GITHUB_WORKSPACE"/tarballs/terser-rs-0.1.0.tgz
+          echo 'function add(a, b) { return a + b; } console.log(add(1, 2));' > a.js
+          test "$(npx terser a.js -c -m)" = 'function add(d,n){return d+n}console.log(add(1,2));'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: terser-rs-npm
+          path: tarballs/*.tgz
+          if-no-files-found: error

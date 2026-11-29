@@ -27,14 +27,14 @@ BigInt), the parser corpus, 74,291 case pairs and 6,000 + 2,000 fuzzed inputs, 2
 vectors (598 identical, 17 stop at unported stages, 7 are `--timings`), and every code point of
 `unicode.js` (0 of 1,114,112 differ).
 
-Line coverage of `core/src` (`cargo llvm-cov --release`, measured 2026-11-29): `cargo test` alone covers
-**88.95%** of 38,568 lines (4,262 missed; re-run for this README). The differential harnesses reach much
+Line coverage of `core/src` (`cargo llvm-cov --release`, measured 2026-11-29, before `sourcemap.rs` and
+`mozilla.rs` were added and not re-measured): `cargo test` alone covered **88.95%** of 38,568 lines (4,262 missed). The differential harnesses reach much
 more: six coverage passes (regexp engines, builtins and `Math`, scope and utilities, compressor, parser
 and printer, command line) each measured the files they own against Terser and report, as their own
 runs, between about 95% and 99.5% line coverage of those files (`scripts/check-coverage/*`; the totals
 were not re-measured together). The command-line pass compared 29,542 argument vectors, config files
-and option shapes against Node's Terser (28,604 identical, 908 stop at unported stages: source maps,
-`-p acorn`, spidermonkey; 30 differ: V8 stack depth, `nth_identifier` through the property mangler,
+and option shapes against Node's Terser, measured before source maps, `-p spidermonkey` and `-p acorn` were
+ported and not re-run since (28,604 identical, 908 stopped at those then unported stages; 30 differ: V8 stack depth, `nth_identifier` through the property mangler,
 the debug log's AST JSON, and a crash inside Terser 5.51.4) and 60,976 `jsvalue.rs` operations (0 differ).
 100% is not claimed; what is left is listed in `scripts/check-coverage/*/`.
 
