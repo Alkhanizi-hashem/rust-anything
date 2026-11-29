@@ -344,3 +344,84 @@ fn unsupported_bridge_names_the_language_and_the_bridge_in_words() {
         "{c_abi}"
     );
 }
+
+/// What a gate run says about one check.
+fn check_of(gate: &rust_anything::gate::GateOutcome, name: &str) -> Option<bool> {
+    gate.checks
+        .iter()
+        .find(|c| c.name == name)
+        .map(|c| c.passed)
+}
+
+#[test]
+fn gate_fails_closed_on_the_recording_known_diffs_and_a_port_that_runs_the_original() {
+    if !common::have("node") {
+        return;
+    }
+    let (repo, dir) = bridged(
+        "gate-closed",
+        "calc.ts",
+        "export function sum3(a: number, b: number, c: number): number {\n  return a + b + c\n}\n",
+        "pub fn sum3(a: f64, b: f64, c: f64) -> Result<f64, String> {\n    Ok(a + b + c)\n}\n",
+    );
+    record(&dir, 5);
+    harness::build(&dir).unwrap();
+    let gate = |args: &rust_anything::gate::GateOptions| {
+        rust_anything::gate::gate_with(&dir, &[], args).unwrap()
+    };
+    let none = rust_anything::gate::GateOptions::default();
+
+    // A recording as `record` wrote it, and a port that computes: every new check passes.
+    let first = gate(&none);
+    for name in ["recording", "runtime", "literals", "panics", "behavior"] {
+        assert_eq!(
+            check_of(&first, name),
+            Some(true),
+            "{name}: {:?}",
+            first.checks
+        );
+    }
+    let text = rust_anything::gate::text(&first);
+    assert!(text.starts_with("comparison: exact\n"), "{text}");
+
+    // The fingerprint file is deleted: before, no `recording` row at all and "Gate passed".
+    let saved = std::fs::read_to_string(dir.join("recorded-from.json")).unwrap();
+    std::fs::remove_file(dir.join("recorded-from.json")).unwrap();
+    let g = gate(&none);
+    assert!(!g.passed);
+    assert_eq!(check_of(&g, "recording"), Some(false), "{:?}", g.checks);
+    std::fs::write(dir.join("recorded-from.json"), &saved).unwrap();
+    assert!(gate(&none).passed, "restored, it passes again");
+
+    // A known-diffs entry nobody has read fails until it is accepted by number, and the
+    // comparison line then says it is there.
+    std::fs::write(
+        dir.join("known-diffs.jsonl"),
+        "{\"fn\":\"sum3\",\"args\":[1,2,3],\"actual\":{\"ok\":7},\"reason\":\"rounding\"}\n",
+    )
+    .unwrap();
+    let g = gate(&none);
+    assert_eq!(
+        check_of(&g, "accepted diffs"),
+        Some(false),
+        "{:?}",
+        g.checks
+    );
+    assert!(!g.passed);
+    assert!(rust_anything::gate::text(&g).contains("1 known difference in known-diffs.jsonl"));
+    std::fs::remove_file(dir.join("known-diffs.jsonl")).unwrap();
+
+    // A port that runs the original: the behavior check was green for it.
+    let port = std::fs::read_to_string(dir.join("src/port.rs")).unwrap();
+    std::fs::write(
+        dir.join("src/port.rs"),
+        format!(
+            "{port}\nfn original() {{ let _ = std::process::Command::new(\"node\").arg(\"calc.js\").output(); }}\n"
+        ),
+    )
+    .unwrap();
+    let g = gate(&none);
+    assert_eq!(check_of(&g, "runtime"), Some(false), "{:?}", g.checks);
+    assert!(!g.passed);
+    std::fs::remove_dir_all(repo).unwrap();
+}
