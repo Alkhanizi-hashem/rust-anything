@@ -302,6 +302,7 @@ Runs the original's code or commands.
 | `accept_smaller_recording` | boolean |  | The recording has fewer cases than at the last passing gate, and that is meant. |
 | `accept_dropped` | integer |  | record could not record this many generated cases and you have looked at them. |
 | `held_out_cases` | integer |  | Fresh inputs per function (and as many perturbed recorded ones) the held-out check runs after behavior passes (default 50); 0 turns it off. |
+| `held_out_seed` | integer |  | Draw the held-out inputs from this seed to replay a failing run (the failure prints it); the clock otherwise, on every run. |
 
 ## Record whole app
 

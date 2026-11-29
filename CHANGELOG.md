@@ -9,7 +9,8 @@
   in a recorded call (a character, a sign, a boolean, two list items swapped, a list element added
   or removed). A difference fails `gate` and prints the failing input with the shortest arguments,
   what each side returned and the seed; the time it took is in the verdict. `--held-out-cases 0`
-  (and `held_out_cases` in the MCP tool) turns it off and the verdict says so. It runs for
+  (and `held_out_cases` in the MCP tool) turns it off and the verdict says so;
+  `--held-out-seed N` (`held_out_seed`) replays a failing draw, and the failure prints the commands. It runs for
   TypeScript/JavaScript napi ports, the only path `fuzz` is tested on, and says `skipped` with the
   reason for the other languages. `fuzz` (and so the check) now fails when it generated inputs
   and none could be recorded, instead of reporting "0/0 match".

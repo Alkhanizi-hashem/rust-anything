@@ -274,19 +274,24 @@ the tests that fail, or edit `cases.jsonl` until it agrees. `gate` checks for ea
 - **`held-out`**: `diff` and `gate` replay the recorded cases, so a port that memorised or
   approximated them passes. After `behavior` passes, `gate` runs inputs the recording does not
   hold through the original and the port, with a seed taken from the clock on every run (printed,
-  not saved): `--held-out-cases N` fresh inputs per function (default 50, the generator `fuzz`
-  uses), and up to N per function made by changing one thing in a recorded call: one character of
-  a string, the sign of a number, a boolean, two list items swapped, or one list element added or
-  removed. Only arguments typed as strings, numbers, booleans and lists of those are changed;
-  structured values, byte buffers and encoded `NaN`/`undefined` stay as recorded, since changing
-  their type would be a different call. Any difference fails `gate`, and the failing input with
-  the shortest arguments is printed with what each side returned, the seed (`fuzz --seed` replays
-  the fresh half) and how long the check took. Nothing is added to `cases.jsonl`. If every
-  generated input is already recorded, the check passes and says that nothing new was tried; a port
-  that runs longer than twelve case timeouts (two minutes by default) on them fails; if
-  inputs were generated and none could be recorded (the original timed out on each, or its result
-  could not be encoded), it fails. `--held-out-cases 0` turns it off, and the verdict says it is
-  off in the check and in a note. It runs only for
+  not saved; `--held-out-seed N` draws from a given one, to replay a failure): `--held-out-cases N`
+  fresh inputs per function (default 50, the generator `fuzz` uses), and up to N per function made
+  by changing one thing in a recorded call: one character of a string, the sign of a number, a
+  boolean, two list items swapped, or one list element added or removed. Only arguments typed as
+  strings, numbers, booleans and lists of those are changed; structured values, lists of them,
+  byte buffers, encoded `NaN`/`undefined` and strings typed as a union of literals
+  (`"fast" | "safe"`) stay as recorded, since changing their type or leaving the literals would be
+  a different call. A mismatch fails `gate` under the same comparison rules as `diff` (the saved
+  float tolerance, key order and `known-diffs.jsonl` apply), and the failing input with the
+  shortest arguments is printed with what each side returned, the seed, how long the check took
+  and the commands that replay the draw (`gate --held-out-seed`, and `fuzz --seed` for the fresh
+  half). Nothing is added to `cases.jsonl`. If every generated input is already recorded, the
+  check passes and says that nothing new was tried. If inputs were generated and none could be
+  recorded (the original timed out on each, or its result could not be encoded), it fails. The
+  port's run on them is stopped after twelve case timeouts (two minutes by default; a valid
+  `RUST_ANYTHING_COMMAND_TIMEOUT` replaces that limit, as for every outside program), and a port
+  that loops on an input fails the check instead of hanging `gate`. `--held-out-cases 0` turns it
+  off, and the verdict says it is off in the check and in a note. It runs only for
   TypeScript/JavaScript napi ports, the one path `fuzz` is tested on (`tests/fuzz.rs`,
   `tests/held_out.rs`); for every other language the verdict reads `skipped: ...` with the
   reason, and only the recorded cases were checked. It adds two driver runs to a gate (a few

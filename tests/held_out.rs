@@ -77,12 +77,22 @@ fn check(checks: &[Check], name: &str) -> Option<(bool, String)> {
         .map(|c| (c.passed, c.detail.clone()))
 }
 
+/// A seed whose fresh draw reaches the region where the planted ports differ (all three
+/// arguments above 1). A seed from the clock misses it about once in 600 runs (32 of 20,000
+/// seeds, measured on the generator), which would fail a test that has nothing wrong.
+const SEED: u64 = 7;
+
 fn gate_with(dir: &Path, held_out_cases: usize) -> Vec<Check> {
+    gate_seeded(dir, held_out_cases, None)
+}
+
+fn gate_seeded(dir: &Path, held_out_cases: usize, held_out_seed: Option<u64>) -> Vec<Check> {
     gate::gate_with(
         dir,
         &[],
         &GateOptions {
             held_out_cases,
+            held_out_seed,
             ..GateOptions::default()
         },
     )
@@ -98,11 +108,12 @@ fn a_port_that_matches_every_recorded_case_but_not_other_inputs_fails_gate() {
     let (repo, dir) = recorded("held-out-approx", APPROXIMATE);
     let before = std::fs::read_to_string(dir.join(harness::CASES)).unwrap();
 
-    let checks = gate_with(&dir, 50);
+    let checks = gate_seeded(&dir, 50, Some(SEED));
     let (behavior, _) = check(&checks, "behavior").unwrap();
     assert!(behavior, "every recorded case matches: {checks:?}");
     let (held_out, detail) = check(&checks, "held-out").expect("a held-out check");
     assert!(!held_out, "the port differs on other inputs: {detail}");
+    assert!(detail.contains(&format!("seed {SEED}")), "{detail}");
     // The shortest failing input is named, with what each side returned, and the seed.
     assert!(detail.contains("shortest: sum3("), "{detail}");
     assert!(
@@ -117,13 +128,37 @@ fn a_port_that_matches_every_recorded_case_but_not_other_inputs_fails_gate() {
         "the held-out inputs are not kept in the recording"
     );
 
-    let outcome = gate::gate_with(&dir, &[], &GateOptions::default()).unwrap();
+    // The same seed draws the same inputs, so a failure replays: the shortest input is the same.
+    let first_line = |d: &str| d.lines().next().unwrap_or_default().to_string();
+    let again = gate_seeded(&dir, 50, Some(SEED));
+    let (_, replayed) = check(&again, "held-out").unwrap();
+    assert_eq!(first_line(&replayed), first_line(&detail), "{replayed}");
+    let outcome = gate::gate_with(
+        &dir,
+        &[],
+        &GateOptions {
+            held_out_seed: Some(SEED),
+            ..GateOptions::default()
+        },
+    )
+    .unwrap();
     assert!(!outcome.passed);
     assert!(outcome.failed.contains(&"held-out"), "{:?}", outcome.failed);
     assert!(
         gate::text(&outcome).contains("FAIL  held-out"),
         "{}",
         gate::text(&outcome)
+    );
+    // The fix line replays the draw with the seed and the cases.
+    let held = outcome
+        .checks
+        .iter()
+        .find(|c| c.name == "held-out")
+        .unwrap();
+    let fix = held.fix.as_deref().unwrap();
+    assert!(
+        fix.contains(&format!("--held-out-seed {SEED} --held-out-cases 50")),
+        "{fix}"
     );
 
     // Turned off, the same port passes that check, and the verdict says it is off.
@@ -172,7 +207,7 @@ fn a_port_that_loops_on_an_unseen_input_fails_the_check_instead_of_hanging_gate(
     let (repo, dir) = recorded("held-out-loop", looping);
     // The limit on the port's run is twelve case timeouts: two minutes by default, 12 s here.
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_rust-anything"))
-        .args(["gate", "--json"])
+        .args(["gate", "--json", "--held-out-seed", &SEED.to_string()])
         .arg(&dir)
         .env("RUST_ANYTHING_CASE_TIMEOUT", "1")
         .env_remove("RUST_ANYTHING_COMMAND_TIMEOUT")
@@ -255,13 +290,19 @@ fn inputs_that_cannot_be_recorded_fail_instead_of_reading_as_a_pass() {
         cmd.env("RUST_ANYTHING_CASE_TIMEOUT", "0.5");
     };
 
+    let before = std::fs::read(dir.join(harness::CASES)).unwrap();
     let mut fuzz = std::process::Command::new(env!("CARGO_BIN_EXE_rust-anything"));
     fuzz.args(["fuzz", "--seed", "3", "--cases", "3"]).arg(&dir);
     case_timeout(&mut fuzz);
     let out = fuzz.output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_ne!(out.status.code(), Some(0), "{stderr}");
-    assert!(stderr.contains("none could be recorded"), "{stderr}");
+    assert!(stderr.contains("could not be recorded"), "{stderr}");
+    assert_eq!(
+        std::fs::read(dir.join(harness::CASES)).unwrap(),
+        before,
+        "a failed fuzz leaves the recording as it was"
+    );
 
     let held = rust_anything::fuzz::held_out(&rust_anything::fuzz::HeldOutOptions {
         crate_dir: &dir,
@@ -270,21 +311,10 @@ fn inputs_that_cannot_be_recorded_fail_instead_of_reading_as_a_pass() {
         node_args: &[],
     });
     assert!(format!("{:#}", held.unwrap_err()).contains("none could be recorded"));
-    // Nothing was left in the recording.
     assert_eq!(
-        std::fs::read_to_string(dir.join(harness::CASES))
-            .unwrap()
-            .lines()
-            .count(),
-        harness::diff(&rust_anything::harness::DiffOptions {
-            crate_dir: &dir,
-            module: None,
-            ignore_key_order: false,
-            float_tolerance: None,
-            node_args: &[],
-        })
-        .unwrap()
-        .total
+        std::fs::read(dir.join(harness::CASES)).unwrap(),
+        before,
+        "a failed held-out run leaves the recording as it was"
     );
     std::fs::remove_file(&flag).unwrap();
     std::fs::remove_dir_all(&repo).unwrap();

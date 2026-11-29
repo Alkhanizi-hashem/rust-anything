@@ -55,7 +55,11 @@ generated but not one recorded fail. A zero-case diff reads as a pass. The check
 into `cases.jsonl` and puts the recording back, so `fuzz` and `held-out` take a per-crate lock
 (`.rust-anything/recording.lock`); `diff` and `record` do not, so do not run them on a crate
 while its gate is in its held-out step. The port's run is stopped after twelve case timeouts
-(two minutes by default), so a port that loops on an unseen input fails the check.
+(two minutes by default), so a port that loops on an unseen input fails the check. A test that
+needs the draw to reach one region (a planted port that differs only where all three arguments are
+above 1) pins `--held-out-seed`: a seed from the clock missed that region in 32 of 20,000 draws.
+A timed `fuzz` run that has one round record nothing keeps what earlier rounds found, and fails
+only if no round compared anything.
 
 **`profile` advised porting a function that was waiting.** A loop of `execSync("sleep 0.2")`
 took 41% of a run and was "port it", and `go` picked it when it was the hottest; the same loop in

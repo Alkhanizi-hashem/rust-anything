@@ -128,10 +128,10 @@ impl Drop for Leftovers {
 /// (two `gate` calls from the MCP server, which runs each call on its own thread) must not
 /// overlap: the second would take the first's temporary cases for the recording and put them
 /// back. Other commands that read `cases.jsonl` (`diff`, `record`) do not take it.
-struct RecordingLock(std::fs::File);
+pub(crate) struct RecordingLock(std::fs::File);
 
 impl RecordingLock {
-    fn take(crate_dir: &Path) -> Result<Self> {
+    pub(crate) fn take(crate_dir: &Path) -> Result<Self> {
         let work = crate_dir.join(WORK_DIR);
         std::fs::create_dir_all(&work)?;
         let file = std::fs::OpenOptions::new()
@@ -247,9 +247,9 @@ fn drivers<'a>(
 /// Records `cases` with the original (into `cases.jsonl`, which the caller restores) and diffs
 /// them against the port. Returns what was recorded, and the diff.
 ///
-/// Inputs that were generated but not one of them recorded are an error: the original timed
-/// out on all of them, or the driver dropped them, and an empty recording diffs as "0 of 0
-/// match", which reads as a pass while nothing was compared.
+/// When not one of the inputs could be recorded (the original timed out on all of them, or the
+/// driver dropped them), the returned recording is empty and nothing is diffed: the caller says
+/// what that means for its run, since an empty diff reads as "0 of 0 match", a pass.
 fn record_and_diff(
     record_opts: &RecordOptions,
     diff_opts: &DiffOptions,
@@ -261,27 +261,11 @@ fn record_and_diff(
     let recording = record_opts.crate_dir.join(CASES);
     let ran = std::fs::read_to_string(&recording).unwrap_or_default();
     if lines(&ran).next().is_none() {
-        let timed_out = std::fs::read_to_string(
-            record_opts
-                .crate_dir
-                .join(WORK_DIR)
-                .join(harness::TIMED_OUT),
-        )
-        .ok()
-        .and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok())
-        .map_or(0, |t| t.len());
-        let dropped = harness::last_dropped(record_opts.crate_dir);
-        bail!(
-            "{} input{} generated, and none could be recorded ({timed_out} timed out in the \
-             original, {dropped} could not be recorded: its result could not be encoded, or it \
-             ended the run): nothing was compared, so this is not a pass. Raise \
-             RUST_ANYTHING_CASE_TIMEOUT (seconds), or check that the original runs",
-            cases.len(),
-            if cases.len() == 1 { " was" } else { "s were" },
-        );
+        return Ok((ran, harness::DiffOutcome::default()));
     }
     // A port that loops on an input the recording never had must fail the check, not hang it.
-    let limit = harness::case_timeout() * 12;
+    // `RUST_ANYTHING_COMMAND_TIMEOUT` replaces the default, as for every outside program.
+    let limit = crate::process::limit(harness::case_timeout() * 12);
     let exact = harness::diff_exact_within(diff_opts, Some(limit)).with_context(|| {
         format!(
             "running the port on {} inputs not in the recording (a port that loops on one is \
@@ -292,6 +276,22 @@ fn record_and_diff(
     })?;
     let d = harness::settle(diff_opts, exact)?;
     Ok((ran, d))
+}
+
+/// The error for a held-out run that generated inputs and recorded none.
+fn nothing_recorded(crate_dir: &Path, generated: usize) -> anyhow::Error {
+    let timed_out = std::fs::read_to_string(crate_dir.join(WORK_DIR).join(harness::TIMED_OUT))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok())
+        .map_or(0, |t| t.len());
+    let dropped = harness::last_dropped(crate_dir);
+    anyhow::anyhow!(
+        "{generated} input{} generated, and none could be recorded ({timed_out} timed out in the \
+         original, {dropped} could not be recorded: its result could not be encoded, or it ended \
+         the run): nothing was compared, so this is not a pass. Raise RUST_ANYTHING_CASE_TIMEOUT \
+         (seconds), or check that the original runs",
+        if generated == 1 { " was" } else { "s were" },
+    )
 }
 
 pub fn fuzz(opts: &FuzzOptions) -> Result<FuzzOutcome> {
@@ -326,6 +326,7 @@ pub fn fuzz(opts: &FuzzOptions) -> Result<FuzzOutcome> {
     };
     let mut keep = String::new();
     let mut empty_rounds = 0;
+    let mut unrecorded = 0;
     let started = Instant::now();
     {
         let _restore = Restore::new(&[
@@ -359,6 +360,11 @@ pub fn fuzz(opts: &FuzzOptions) -> Result<FuzzOutcome> {
                 break;
             }
             let (ran, d) = record_and_diff(&record_opts, &diff_opts, &manifest, &fresh)?;
+            if lines(&ran).next().is_none() {
+                // Nothing of this round could be recorded: keep what earlier rounds found, and
+                // let the check after the loop say so if no round compared anything.
+                unrecorded += fresh.len();
+            }
             outcome.dropped += harness::last_dropped(&crate_dir);
             outcome.cases += d.total;
             outcome.passed += d.passed;
@@ -397,13 +403,14 @@ pub fn fuzz(opts: &FuzzOptions) -> Result<FuzzOutcome> {
     let _ = std::fs::remove_dir_all(crate_dir.join(WORK_DIR).join("coverage"));
     // Inputs were generated but none could be recorded and compared: nothing was verified, and
     // that is a failure of the run, not "nothing new to try" (which `main` reports as such).
-    if outcome.cases == 0 && outcome.dropped > 0 {
+    if outcome.cases == 0 && (outcome.dropped > 0 || unrecorded > 0) {
+        let n = outcome.dropped.max(unrecorded);
         bail!(
-            "no fresh cases were compared: {} generated input{} could not be recorded (the \
-             original's result could not be encoded, or it ended the run). Check the original \
-             on those inputs, or try another --seed",
-            outcome.dropped,
-            if outcome.dropped == 1 { "" } else { "s" },
+            "no fresh cases were compared: {n} generated input{} could not be recorded (the \
+             original timed out, its result could not be encoded, or it ended the run). Check \
+             the original on those inputs, raise RUST_ANYTHING_CASE_TIMEOUT, or try another \
+             --seed",
+            if n == 1 { "" } else { "s" },
         );
     }
     append_kept(&recording, original, &keep, harness::unicode_env())?;
@@ -548,8 +555,19 @@ fn perturb_value(v: &Value, ty: &RType, pick: &mut Pick) -> Option<Value> {
         (RType::Str, Value::String(s)) => change_char(s, pick).map(Value::String),
         (RType::F64 | RType::Int, Value::Number(n)) => flip_sign(n),
         (RType::Bool, Value::Bool(b)) => Some(Value::Bool(!b)),
-        (RType::Vec(inner), Value::Array(items)) => change_list(items, inner, pick),
+        (RType::Vec(inner), Value::Array(items)) if plain(inner) => change_list(items, inner, pick),
         _ => None,
+    }
+}
+
+/// Whether a list of `ty` is made of values `perturb_value` understands (strings, numbers,
+/// booleans, and lists or optionals of those): adding or removing an element of a structured
+/// type would be a change to a value this check does not know the shape of.
+fn plain(ty: &RType) -> bool {
+    match ty {
+        RType::Str | RType::F64 | RType::Int | RType::Bool => true,
+        RType::Opt(inner) | RType::Vec(inner) => plain(inner),
+        _ => false,
     }
 }
 
@@ -562,7 +580,11 @@ fn perturb_args(
     let start = pick.below(args.len());
     (0..args.len()).find_map(|k| {
         let i = (start + k) % args.len();
-        let p = params.get(i).filter(|p| !p.rest)?;
+        // A type with a string literal in it (`"fast" | "safe"`, a template literal) is a
+        // smaller set than `string`: changing a character would leave it.
+        let p = params
+            .get(i)
+            .filter(|p| !p.rest && !p.ts_type.contains(['\'', '"', '`']))?;
         let changed = perturb_value(&args[i], &crate::bridge::param_type(p), pick)?;
         let mut out = args.to_vec();
         out[i] = changed;
@@ -671,6 +693,9 @@ pub fn held_out(opts: &HeldOutOptions) -> Result<HeldOutOutcome> {
             crate_dir.join(WORK_DIR).join(harness::DROPPED),
         ]);
         (ran, d) = record_and_diff(&record_opts, &diff_opts, &manifest, &cases)?;
+        if lines(&ran).next().is_none() {
+            return Err(nothing_recorded(&crate_dir, cases.len()));
+        }
     }
     let _ = std::fs::remove_dir_all(crate_dir.join(WORK_DIR).join("coverage"));
     let failing: HashSet<String> = d
@@ -929,6 +954,28 @@ mod tests {
             let c = perturb_value(&same, &RType::Vec(Box::new(RType::Str)), &mut pick);
             assert_ne!(c.unwrap(), same);
         }
+    }
+
+    #[test]
+    fn lists_of_structured_values_and_literal_typed_strings_are_left_alone() {
+        let mut pick = Pick(5);
+        // A list is only edited when its elements are values this check understands.
+        let objects = json!([{ "id": 1 }, { "id": 2 }]);
+        assert_eq!(
+            perturb_value(&objects, &RType::Vec(Box::new(RType::Json)), &mut pick),
+            None
+        );
+        let nested = json!([["a", "b"], ["c"]]);
+        let ty = RType::Vec(Box::new(RType::Vec(Box::new(RType::Str))));
+        assert!(perturb_value(&nested, &ty, &mut pick).is_some());
+        // A string typed as a union of literals is a smaller set than `string`.
+        for literal in ["'fast' | 'safe'", "\"a\" | \"b\"", "`id-${number}`"] {
+            let params = [param(literal)];
+            for _ in 0..20 {
+                assert_eq!(perturb_args(&[json!("fast")], &params, &mut pick), None);
+            }
+        }
+        assert!(perturb_args(&[json!("fast")], &[param("string")], &mut pick).is_some());
     }
 
     #[test]

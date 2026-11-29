@@ -440,6 +440,9 @@ enum Cmd {
         /// runs after `behavior` passes, from a seed taken from the clock; 0 turns it off.
         #[arg(long, default_value_t = rust_anything::gate::HELD_OUT_CASES, value_name = "N")]
         held_out_cases: usize,
+        /// Draw the held-out inputs from this seed, to replay a failing run (printed with it).
+        #[arg(long, value_name = "SEED")]
+        held_out_seed: Option<u64>,
         /// Extra arguments for node, e.g. `--node-arg=--import=tsx`.
         #[arg(long = "node-arg", allow_hyphen_values = true)]
         node_args: Vec<String>,
@@ -2003,6 +2006,7 @@ fn run() -> Result<ExitCode> {
             json,
             json_events,
             held_out_cases,
+            held_out_seed,
             node_args,
             accept_known_diffs,
             accept_smaller_recording,
@@ -2017,6 +2021,7 @@ fn run() -> Result<ExitCode> {
                     accept_smaller_recording,
                     accept_dropped,
                     held_out_cases,
+                    held_out_seed,
                 },
             )?;
             if json_events {

@@ -762,7 +762,8 @@ fn tool_schemas() -> Value {
                 "accept_known_diffs": { "type": "integer", "description": "You have read the entries of known-diffs.jsonl (this many): cases they accept count as matches. Without it, entries added since the last passing gate, or more than a tenth of the cases, fail the gate." },
                 "accept_smaller_recording": { "type": "boolean", "description": "The recording has fewer cases than at the last passing gate, and that is meant." },
                 "accept_dropped": { "type": "integer", "description": "record could not record this many generated cases and you have looked at them." },
-                "held_out_cases": { "type": "integer", "description": "Fresh inputs per function (and as many perturbed recorded ones) the held-out check runs after behavior passes (default 50); 0 turns it off." },
+                "held_out_cases": { "type": "integer", "minimum": 0, "description": "Fresh inputs per function (and as many perturbed recorded ones) the held-out check runs after behavior passes (default 50); 0 turns it off." },
+                "held_out_seed": { "type": "integer", "minimum": 0, "description": "Draw the held-out inputs from this seed to replay a failing run (the failure prints it); the clock otherwise, on every run." },
             }, "required": ["crate"] },
         },
         {
@@ -1448,6 +1449,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                     .unwrap_or(false),
                 accept_dropped: opt_u64(args, "accept_dropped")?,
                 held_out_cases: opt_usize(args, "held_out_cases")?.unwrap_or(gate::HELD_OUT_CASES),
+                held_out_seed: opt_u64(args, "held_out_seed")?,
             },
         )?)?,
         "app_record" => {
