@@ -32,6 +32,10 @@
   the original, includes files from outside the crate or has a `build.rs`, and counts
   `// recorded-literal:` and `// INFALLIBLE:` marks (a marker excuses at most two values). A
   `"lifted": true` flag no longer skips the checks.
+- The eight demo fixtures under `demo/fixtures/` were recorded before fingerprints, so they carry
+  `"legacy_recording": true` and their gate says "legacy recording: not verified". Re-recording
+  them with the current generator gives fewer cases (the async fixture: 661 against 900), so they
+  keep their committed cases until someone re-records them on purpose.
 - Errors: `diff` requires the recorded error's type (TS/JS class, Python exception class) and a
   Rust panic never matches one, including a wasm `RuntimeError` and a Go panic on the JSON path.
   Recordings made before the type was saved still pass, with a counted note.
