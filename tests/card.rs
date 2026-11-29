@@ -226,7 +226,11 @@ fn report_on_a_built_crate_writes_markdown_and_svg_and_reflects_enable() {
     let svg = std::fs::read_to_string(&card_before.svg).unwrap();
     assert_valid_svg_xml(&svg);
 
-    enable::enable(&crate_dir).unwrap();
+    // `mul` is not in the Rust module, so a full switch-on would rebind it to nothing: `enable`
+    // loads the module first and refuses. `add` alone goes on, and `mul` keeps its original.
+    let err = enable::enable(&crate_dir).unwrap_err().to_string();
+    assert!(err.contains("does not provide mul"), "{err}");
+    enable::enable_only(&crate_dir, Some(&["add".to_string()]), &[]).unwrap();
 
     let card_after = card::report(&card::Options {
         crate_dir: &crate_dir,

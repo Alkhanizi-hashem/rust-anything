@@ -445,7 +445,9 @@ const fn meta(
 }
 
 /// `[readOnly, destructive, idempotent, openWorld]` per tool. Tools that run the original's
-/// code, test commands or cargo are open-world; only app_lift rewrites files the user wrote.
+/// code, test commands or cargo are open-world; app_lift, enable, disable and go rewrite files
+/// the user wrote (enable puts a block in the original sources, go enables), so a client that
+/// approves non-destructive tools by itself still asks.
 const TOOL_META: &[ToolMeta] = &[
     meta("analyze", "Analyze repository", [true, false, true, false]),
     meta(
@@ -473,10 +475,10 @@ const TOOL_META: &[ToolMeta] = &[
     meta(
         "go",
         "Port the hot path end to end",
-        [false, false, false, true],
+        [false, true, false, true],
     ),
-    meta("enable", "Switch a unit on", [false, false, true, false]),
-    meta("disable", "Switch a unit off", [false, false, true, false]),
+    meta("enable", "Switch a unit on", [false, true, true, false]),
+    meta("disable", "Switch a unit off", [false, true, true, false]),
     meta("report", "Write a report card", [false, false, true, true]),
     meta("bench", "Benchmark port", [false, false, true, true]),
     meta(
@@ -1546,7 +1548,8 @@ mod tests {
             stale["isError"], true,
             "a stale recording is not a green diff"
         );
-        let clean = json!({ "total": 3, "passed": 3, "failed": 0, "recording": { "problems": [] } });
+        let clean =
+            json!({ "total": 3, "passed": 3, "failed": 0, "recording": { "problems": [] } });
         assert_eq!(tool_result("diff", clean)["isError"], false);
         for (tool, value) in [
             ("app_replay", json!({ "failures": [{ "case": "a" }] })),
@@ -2089,6 +2092,10 @@ mod tests {
             assert_eq!(by_name(n)["openWorldHint"], true, "{n}");
         }
         assert_eq!(by_name("app_lift")["destructiveHint"], true);
+        // Each tool that edits the user's own source files says so.
+        for n in ["enable", "disable", "go"] {
+            assert_eq!(by_name(n)["destructiveHint"], true, "{n}");
+        }
         assert_eq!(by_name("bridge")["destructiveHint"], false);
     }
 

@@ -262,11 +262,70 @@ pub fn enable_only(
             out.skipped.join("; ")
         );
     }
+    // The block falls back to the original on any load error, by design, so a module that does
+    // not load would leave every caller on the original while this command said "On". Load it
+    // the way the block will, before a file is edited.
+    probe(&manifest, &crate_dir, &out.functions)?;
     for (path, text) in edits {
         std::fs::write(&path, text).with_context(|| format!("writing {}", path.display()))?;
     }
     Ok(out)
 }
+
+/// Loads the built Rust module as the switched-on block does and checks it provides each of
+/// `names`; PowerShell units are not probed (their wrapper is dot-sourced).
+fn probe(manifest: &Manifest, crate_dir: &Path, names: &[String]) -> Result<()> {
+    let (mut cmd, what) = match manifest.language {
+        Lang::Ts => {
+            let module = crate_dir.join("index.cjs");
+            let mut cmd = Command::new("node");
+            cmd.args(["-e", NODE_PROBE]).arg(&module).args(names);
+            (cmd, format!("{}", module.display()))
+        }
+        Lang::Python => {
+            let (package_dir, lib) = crate::harness_py::package(crate_dir, manifest);
+            let python = if Command::new("python3")
+                .arg("--version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+            {
+                "python3"
+            } else {
+                "python"
+            };
+            let mut cmd = Command::new(python);
+            cmd.args(["-c", PYTHON_PROBE])
+                .arg(&package_dir)
+                .arg(&lib)
+                .args(names)
+                .env("PYTHONDONTWRITEBYTECODE", "1");
+            (cmd, format!("{lib} in {}", package_dir.display()))
+        }
+        _ => return Ok(()),
+    };
+    cmd.env_remove("RUST_ANYTHING_MODE");
+    let out = crate::process::output(&mut cmd, crate::process::QUICK).with_context(|| {
+        format!("loading the Rust module {what} to check it before switching on")
+    })?;
+    if !out.success() {
+        bail!(
+            "the Rust module does not load, so every caller would keep running the original while \
+             this said it was on: {}. Build it first: `rust-anything build {}`",
+            out.stderr_text().trim(),
+            crate_dir.display()
+        );
+    }
+    Ok(())
+}
+
+/// Run by `node -e`: `argv[1]` is the module, the rest the functions it must provide. The block
+/// loads it through `process.getBuiltinModule`, which older Nodes lack; there the block's own
+/// `catch` would hide the failure.
+const NODE_PROBE: &str = "if (typeof process.getBuiltinModule !== 'function') { console.error('this Node has no process.getBuiltinModule (Node 20.16 or 22.3 and later), which the switched-on block loads the module with'); process.exit(3) } let m; try { m = require(process.argv[1]) } catch (e) { console.error('cannot load ' + process.argv[1] + ': ' + (e && e.message)); process.exit(4) } const missing = process.argv.slice(2).filter((n) => typeof m[n] !== 'function'); if (missing.length) { console.error('the module does not provide ' + missing.join(', ')); process.exit(5) }";
+
+/// Run by `python -c`: `argv[1]` is the folder with the package, `argv[2]` its name, the rest the
+/// functions it must provide.
+const PYTHON_PROBE: &str = "import importlib, sys\nsys.path.insert(0, sys.argv[1])\ntry:\n    m = importlib.import_module(sys.argv[2])\nexcept Exception as e:\n    print('cannot import ' + sys.argv[2] + ': ' + str(e), file=sys.stderr)\n    sys.exit(4)\nmissing = [n for n in sys.argv[3:] if not hasattr(m, n)]\nif missing:\n    print('the module does not provide ' + ', '.join(missing), file=sys.stderr)\n    sys.exit(5)\n";
 
 /// Picks which exports to switch on from per-function diff counts.
 ///
