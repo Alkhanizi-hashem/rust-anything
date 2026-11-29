@@ -1274,6 +1274,52 @@ fn replay_fails_on_every_planted_difference() {
 }
 
 #[test]
+fn app_record_refuses_to_write_a_secret_from_the_environment() {
+    if !common::have("python3") {
+        return;
+    }
+    let repo = one_off(
+        "secret-env",
+        &[(
+            "cli.py",
+            "import os\nprint(os.environ.get('API_TOKEN', 'unset'))\n",
+        )],
+    );
+    let bin = env!("CARGO_BIN_EXE_rust-anything");
+    let record = |token: Option<&str>| {
+        let mut cmd = Command::new(bin);
+        cmd.args([
+            "app",
+            "record",
+            ".",
+            "--no-traps",
+            "--",
+            "python3",
+            "cli.py",
+        ])
+        .env_remove("API_TOKEN")
+        .current_dir(&repo);
+        if let Some(token) = token {
+            cmd.env("API_TOKEN", token);
+        }
+        cmd.output().unwrap()
+    };
+    let leaked = record(Some("sk-live-0123456789abcdef"));
+    let written = std::fs::read_dir(repo.join("rust/app-cases")).is_ok_and(|d| d.count() > 0);
+    let clean = record(None);
+    std::fs::remove_dir_all(&repo).unwrap();
+    assert!(!leaked.status.success(), "{leaked:?}");
+    let stderr = String::from_utf8_lossy(&leaked.stderr);
+    assert!(stderr.contains("$API_TOKEN"), "{stderr}");
+    assert!(
+        !stderr.contains("sk-live-0123456789abcdef"),
+        "the value is never printed: {stderr}"
+    );
+    assert!(!written, "nothing was written");
+    assert!(clean.status.success(), "{clean:?}");
+}
+
+#[test]
 fn app_record_prints_one_case_in_the_singular() {
     if !common::have("node") {
         return;

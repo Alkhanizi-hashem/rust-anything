@@ -2000,9 +2000,21 @@ pub(crate) fn record(
             outcome.timed_out.push(name.clone());
             continue;
         };
+        for effects in [&fx_a, &fx_b].into_iter().flatten() {
+            if let Some(failure) = crate::effects::dump_failure(effects) {
+                bail!(
+                    "case {name}: --db-dump failed while recording ({}): fix the command, since a failed dump would be recorded as the database state to match",
+                    failure
+                        .trim_start_matches("(db dump failed: ")
+                        .trim_end_matches(')')
+                );
+            }
+        }
         let (body, body_noise, binary) = app::settle_text(norm, &a.body, &b.body);
         let (headers, header_noisy, optional) = settle_headers(norm, &a.headers, &b.headers);
-        write_case(&dir, name, req, a.status, &headers, &optional, &body, binary)?;
+        write_case(
+            &dir, name, req, a.status, &headers, &optional, &body, binary,
+        )?;
         let effects_file = dir.join(format!("{name}.{}", crate::effects::EXT));
         let _ = std::fs::remove_file(&effects_file);
         let mut fx_noise = None;
@@ -2355,7 +2367,8 @@ pub(crate) fn replay(
                                 .is_some_and(|o| o.iter().any(|r| r == k))
                     };
                     for k in resp.headers.keys() {
-                        let legacy_skipped = spec.optional.is_none() && SKIP_HEADERS.contains(&k.as_str());
+                        let legacy_skipped =
+                            spec.optional.is_none() && SKIP_HEADERS.contains(&k.as_str());
                         if never_compared(k) || legacy_skipped || listed(k) {
                             continue;
                         }
@@ -2383,6 +2396,15 @@ pub(crate) fn replay(
         }
         let unordered = norm.unordered(&spec.name, crate::effects::EXT);
         let got = effects.as_deref().unwrap_or_default();
+        if let Some(failure) = crate::effects::dump_failure(got) {
+            problems.push(
+                Problem::new(
+                    crate::effects::EXT,
+                    format!("{failure}: the database state was not compared\n"),
+                )
+                .at(crate::mismatch::At::new("db dump failed")),
+            );
+        }
         if let Some(expected) = &spec.effects
             && let Some(detail) = app::compare(norm, expected, got, false, unordered)
         {

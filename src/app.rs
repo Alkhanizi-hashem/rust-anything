@@ -2432,6 +2432,16 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
     let mut literal = Vec::new();
     for ((name, case), runs) in planned.iter().zip(runs) {
         let (one, two) = runs?;
+        for effects in [&one.effects, &two.effects].into_iter().flatten() {
+            if let Some(failure) = crate::effects::dump_failure(effects) {
+                bail!(
+                    "case {name}: --db-dump failed while recording ({}): fix the command, since a failed dump would be recorded as the database state to match",
+                    failure
+                        .trim_start_matches("(db dump failed: ")
+                        .trim_end_matches(')')
+                );
+            }
+        }
         if one.status == Status::Timeout || two.status == Status::Timeout {
             outcome.timed_out.push(name.clone());
             continue;
@@ -2448,6 +2458,19 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
         literal.is_empty(),
         "the original prints `[..]` or a `...` line itself in {}, and its two runs also differ there: the recording would read that text as a wildcard. Make the runs agree (`--normalize name=regex` for the part that changes) and record again",
         literal.join(", ")
+    );
+    let leaked: Vec<String> = settled
+        .iter()
+        .flat_map(|(name, case, rec)| {
+            leaked_secrets(case, rec)
+                .into_iter()
+                .map(move |var| format!("{name} (${var})"))
+        })
+        .collect();
+    ensure!(
+        leaked.is_empty(),
+        "the recording holds the value of an environment variable whose name says it is a secret, in {}: it would be committed with the cases. Record with `env -u NAME` for each variable named, or change the inputs. Nothing was written",
+        leaked.join(", ")
     );
     let mut meta = CaseMeta::load(&dir).unwrap_or_default().unwrap_or_default();
     meta.original = original_runtime(&repo, &config.run);
@@ -2547,6 +2570,44 @@ fn literal_wildcards(case: &Case, one: &Run, two: &Run, rec: &Recorded) -> Vec<S
         })
         .map(|(field, _)| field.clone())
         .collect()
+}
+
+/// Parts of an environment variable's name that say its value is a secret.
+const SECRET_NAME_PARTS: [&str; 8] = [
+    "SECRET",
+    "TOKEN",
+    "PASSWORD",
+    "PASSWD",
+    "PASSPHRASE",
+    "CREDENTIAL",
+    "API_KEY",
+    "PRIVATE_KEY",
+];
+
+/// The secret-looking environment variables (this process's, and the case's own) whose value
+/// is in what would be written for the case. Names only, never values.
+fn leaked_secrets(case: &Case, rec: &Recorded) -> Vec<String> {
+    let mut texts: Vec<Vec<u8>> = vec![rec.stdout.clone(), rec.stderr.clone()];
+    texts.extend(rec.effects.clone());
+    texts.extend(rec.written.values().cloned());
+    texts.extend(case.stdin.clone());
+    texts.push(case.args.join("\n").into_bytes());
+    let texts: Vec<String> = texts
+        .iter()
+        .map(|t| String::from_utf8_lossy(t).into_owned())
+        .collect();
+    let mut found: BTreeSet<String> = BTreeSet::new();
+    let own = std::env::vars().chain(case.env.clone());
+    for (name, value) in own {
+        let upper = name.to_uppercase();
+        if value.chars().count() >= 8
+            && SECRET_NAME_PARTS.iter().any(|part| upper.contains(part))
+            && texts.iter().any(|t| t.contains(&value))
+        {
+            found.insert(name);
+        }
+    }
+    found.into_iter().collect()
 }
 
 /// What the original runs on and as: the interpreter's version, and the npm package a
@@ -3257,6 +3318,19 @@ fn check(
                 actual_len: Some(run.removed.len()),
                 ..crate::mismatch::At::new("value")
             }),
+        );
+    }
+    if let Some(failure) = run
+        .effects
+        .as_deref()
+        .and_then(crate::effects::dump_failure)
+    {
+        problems.push(
+            Problem::new(
+                crate::effects::EXT,
+                format!("{failure}: the database state was not compared\n"),
+            )
+            .at(crate::mismatch::At::new("db dump failed")),
         );
     }
     if let Some(expected) = &spec.removed
