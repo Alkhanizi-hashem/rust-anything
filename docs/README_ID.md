@@ -167,6 +167,7 @@ rust-anything doctor          # memeriksa runtime yang dibutuhkan versi asli And
 | `rust-anything bench <crate>` | Mengukur waktu versi asli dan Rust pada kasus rekaman, termasuk jembatannya |
 | `rust-anything fuzz <crate>` | Input baru melalui kedua sisi: apa yang tidak tercakup rekaman |
 | `rust-anything gate <crate>` | Definisi selesai |
+| `rust-anything selftest` | Menanam port yang salah di folder sementara dan memeriksa bahwa `diff` dan `gate` menolak masing-masing |
 | `rust-anything enable` / `disable <crate>` | Mengalihkan pemanggil ke Rust, atau kembali |
 | `rust-anything report <crate>` | `REPORT.md` dan kartu untuk pull request |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | Mem-port seluruh CLI atau server |

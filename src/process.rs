@@ -405,6 +405,12 @@ impl Sandbox<'_> {
                 std::io::Error::from(std::io::ErrorKind::NotFound),
             )
         })?;
+        if program.as_os_str().to_string_lossy().contains('=') {
+            bail!(
+                "cannot run {} in the sandbox: `env` would read a program path with `=` as a variable",
+                program.display()
+            );
+        }
         let real = |p: &Path| {
             use crate::walk::Canonical as _;
             p.canonical()
@@ -448,35 +454,53 @@ impl Sandbox<'_> {
                 "--new-session",
             ]);
             out.arg("--setenv").arg("TMPDIR").arg(&scratch);
-            if let Some(dir) = cmd.get_current_dir() {
+            let resolved_dir = cmd
+                .get_current_dir()
+                .map(|d| real(d).unwrap_or_else(|_| d.to_path_buf()));
+            if let Some(dir) = &resolved_dir {
                 out.arg("--chdir").arg(dir);
             }
             out.arg("--");
         }
         let mut script = format!("ulimit -t {}", sandbox_cpu());
         if cfg!(target_os = "linux") {
-            script.push_str(&format!(" && ulimit -d {}", sandbox_memory_mb() * 1024));
+            script.push_str(&format!(
+                " && ulimit -d {}",
+                sandbox_memory_mb().saturating_mul(1024)
+            ));
         }
         script.push_str(" || exit 126; exec /usr/bin/env \"$@\"");
         out.args(["/bin/sh", "-c", &script, "sh"]);
+        let mut unsets: Vec<&str> = Vec::new();
+        let mut sets: Vec<std::ffi::OsString> = Vec::new();
         for key in ["PWD", "OLDPWD", "SHLVL", "_"] {
             let value = if inherit_env {
                 effective_env(cmd, key)
             } else {
-                cmd.get_envs()
-                    .find(|(k, _)| *k == OsStr::new(key))
-                    .and_then(|(_, v)| v.map(OsStr::to_os_string))
+                let mut found: Option<std::ffi::OsString> = None;
+                for (k, v) in cmd.get_envs() {
+                    if k == OsStr::new(key) {
+                        found = v.map(OsStr::to_os_string);
+                    }
+                }
+                found
             };
             match value {
                 Some(value) => {
                     let mut set = std::ffi::OsString::from(format!("{key}="));
                     set.push(value);
-                    out.arg(set)
+                    sets.push(set);
                 }
-                None => out.args(["-u", key]),
-            };
+                None => unsets.push(key),
+            }
         }
-        out.arg(program).args(cmd.get_args());
+        for key in unsets {
+            out.args(["-u", key]);
+        }
+        for set in sets {
+            out.arg(set);
+        }
+        out.arg(&program).args(cmd.get_args());
         if !inherit_env {
             out.env_clear();
         }
@@ -487,7 +511,8 @@ impl Sandbox<'_> {
             };
         }
         if let Some(dir) = cmd.get_current_dir() {
-            out.current_dir(dir);
+            let resolved = real(dir).unwrap_or_else(|_| dir.to_path_buf());
+            out.current_dir(resolved);
         }
         Ok(out)
     }

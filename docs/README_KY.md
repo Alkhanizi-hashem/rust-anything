@@ -165,6 +165,7 @@ rust-anything doctor          # түп нускаңызга керек иште�
 | `rust-anything bench <crate>` | Жазылган учурларда түп нуска менен Rust убактысын өлчөйт, көпүрөнү кошо |
 | `rust-anything fuzz <crate>` | Эки тарапка тең жаңы киргизүүлөр: жазуу камтыбаган нерселер |
 | `rust-anything gate <crate>` | Даярдыктын аныктамасы |
+| `rust-anything selftest` | Убактылуу папкага туура эмес порттарды коюп, `diff` жана `gate` ар бирин четке какканын текшерет |
 | `rust-anything enable` / `disable <crate>` | Чакыруучуларды Rust'ка которот же кайра кайтарат |
 | `rust-anything report <crate>` | `REPORT.md` жана pull request үчүн карта |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | Бүтүн CLI'ды же серверди порттойт |

@@ -450,6 +450,26 @@ enum Cmd {
         #[arg(long, value_name = "N")]
         accept_dropped: Option<u64>,
     },
+    /// Check the checking: plant deliberately wrong ports (and tamper with the recording) against
+    /// a tiny built-in original in a scratch folder, and require `diff` or `gate` to refuse
+    /// each one and to pass one correct port. Prints each planted bug and whether it was caught.
+    Selftest {
+        /// Languages to test; every one whose toolchain is on PATH when omitted.
+        #[arg(long, value_enum)]
+        lang: Vec<rust_anything::lang::Lang>,
+        /// Leave the scratch folder in place and print where it is.
+        #[arg(long)]
+        keep: bool,
+        /// Fail on a documented known gap too, not only on a bug that should have been caught.
+        #[arg(long)]
+        strict: bool,
+        /// Run only the planted bugs with these ids (`hard-coded-table`, `delete-cases`, ...).
+        #[arg(long)]
+        only: Vec<String>,
+        /// Print the machine-readable report as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// 6. Lay out installable packages and a CI workflow for every platform; never publishes.
     Package {
         /// Crate folder made by `bridge`.
@@ -2023,6 +2043,30 @@ fn run() -> Result<ExitCode> {
                 say_raw!("{}", gate::text(&outcome));
             }
             if !outcome.passed {
+                return Ok(ExitCode::FAILURE);
+            }
+        }
+        Cmd::Selftest {
+            lang,
+            keep,
+            strict,
+            only,
+            json,
+        } => {
+            let progress = |line: &str| eprintln!("selftest: {line}");
+            let report = rust_anything::selftest::selftest(&rust_anything::selftest::Options {
+                langs: &lang,
+                keep,
+                strict,
+                only: &only,
+                progress: Some(&progress),
+            })?;
+            if json {
+                say!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                say_raw!("{}", rust_anything::selftest::text(&report));
+            }
+            if !report.passed {
                 return Ok(ExitCode::FAILURE);
             }
         }

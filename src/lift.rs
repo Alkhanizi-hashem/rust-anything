@@ -132,15 +132,19 @@ impl LiftOutcome {
 }
 
 fn copy_tree(from: &Path, to: &Path) -> Result<()> {
+    copy_tree_inner(from, to, true)
+}
+
+fn copy_tree_inner(from: &Path, to: &Path, is_root: bool) -> Result<()> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)?.flatten() {
         let name = entry.file_name();
-        if name == "target" || name == ".git" {
+        if is_root && (name == "target" || name == ".git") {
             continue;
         }
         let kind = entry.file_type()?;
         if kind.is_dir() {
-            copy_tree(&entry.path(), &to.join(&name))?;
+            copy_tree_inner(&entry.path(), &to.join(&name), false)?;
         } else if kind.is_file() {
             std::fs::copy(entry.path(), to.join(&name))?;
         }
@@ -394,15 +398,16 @@ fn cases_test_rs(
     }
     let skips: String = unordered
         .iter()
-        .map(|case| format!("\n        .skip(\"../app-cases/{case}.toml\")"))
+        .map(|case| format!("\n        .skip({:?})", format!("../app-cases/{case}.toml")))
         .collect();
+    let bin_env = format!("CARGO_BIN_EXE_{binary}");
     format!(
         "#[test]\n\
          fn recorded_cases() {{\n    \
              trycmd::TestCases::new()\n        \
                  .register_bin(\n            \
                      {case_bin:?},\n            \
-                     std::path::Path::new(env!(\"CARGO_BIN_EXE_{binary}\")),\n        \
+                     std::path::Path::new(env!({bin_env:?})),\n        \
                  )\n        \
                  .case(\"../app-cases/*.toml\"){skips};\n\
          }}\n"
@@ -1108,7 +1113,10 @@ fn lift_app_dir(opts: &LiftOptions) -> Result<LiftOutcome> {
     let mut skipped: Vec<&String> = unordered.clone();
     skipped.extend(renamed.iter().filter(|case| !unordered.contains(case)));
     let app_dir = repo.join(APP_DIR);
-    let rust_dir = repo.join("rust");
+    let rust_dir = repo
+        .join("rust")
+        .canonical()
+        .unwrap_or_else(|_| repo.join("rust"));
     let mut blockers = Vec::new();
     if state.units.is_empty() {
         blockers.push("no unit is wired yet: run `rust-anything app wire` first".to_string());
@@ -1262,10 +1270,12 @@ fn lift_app_dir(opts: &LiftOptions) -> Result<LiftOutcome> {
         strip_unit(&staged)?;
         staged_units.push((unit.clone(), dir.clone(), staged));
     }
-    let unit_dirs: Vec<PathBuf> = units.iter().map(|(_, dir)| dir.clone()).collect();
+    let app_canon = app_dir.canonical().unwrap_or_else(|_| app_dir.clone());
+    let mut dep_roots: Vec<PathBuf> = units.iter().map(|(_, dir)| dir.clone()).collect();
+    dep_roots.push(app_canon.clone());
     let mut staged_deps = Vec::new();
-    for dir in path_dependencies(&unit_dirs, &rust_dir) {
-        if dir == app_dir.canonical().unwrap_or_else(|_| app_dir.clone()) {
+    for dir in path_dependencies(&dep_roots, &rust_dir) {
+        if dir == app_canon {
             continue;
         }
         let rel = dir.strip_prefix(&rust_dir).unwrap_or(&dir);

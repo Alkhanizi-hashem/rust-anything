@@ -165,6 +165,7 @@ rust-anything doctor          # vérifie les runtimes dont votre original a beso
 | `rust-anything bench <crate>` | Chronomètre l'original et Rust sur les cas enregistrés, pont compris |
 | `rust-anything fuzz <crate>` | De nouvelles entrées des deux côtés : ce que l'enregistrement n'a pas couvert |
 | `rust-anything gate <crate>` | La définition de terminé |
+| `rust-anything selftest` | Place de mauvais ports dans un dossier temporaire et vérifie que `diff` et `gate` refusent chacun |
 | `rust-anything enable` / `disable <crate>` | Bascule les appelants vers Rust, ou les ramène |
 | `rust-anything report <crate>` | `REPORT.md` et une carte pour une pull request |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | Porte une CLI ou un serveur entier |

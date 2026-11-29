@@ -189,14 +189,30 @@ pub fn panics(port: &str) -> Vec<Panic> {
             .expect("valid regex");
     let mut out = Vec::new();
     let mut current = String::new();
+    let mut in_test_attr = false;
+    let mut test_depth: usize = 0;
     for (i, line) in lines.iter().enumerate() {
-        if line.trim_start().starts_with("#[cfg(test)]") {
-            break;
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("#[cfg(test)]") {
+            in_test_attr = true;
+        }
+        let code = line.split("//").next().unwrap_or_default();
+        if in_test_attr || test_depth > 0 {
+            let opens = code.chars().filter(|&c| c == '{').count();
+            let closes = code.chars().filter(|&c| c == '}').count();
+            if opens > 0 {
+                test_depth = test_depth.saturating_add(opens).saturating_sub(closes);
+                in_test_attr = false;
+            } else if test_depth > 0 {
+                test_depth = test_depth.saturating_sub(closes);
+            } else if code.contains(';') {
+                in_test_attr = false;
+            }
+            continue;
         }
         if let Some(c) = fn_name.captures(line) {
             current = c[1].to_string();
         }
-        let code = line.split("//").next().unwrap_or_default();
         let Some(what) = PANICS.iter().find(|p| code.contains(*p)) else {
             continue;
         };

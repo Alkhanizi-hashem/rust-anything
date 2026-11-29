@@ -166,6 +166,7 @@ rust-anything doctor          # ئەسلىي پروگراممىڭىزغا كېر
 | `rust-anything bench <crate>` | خاتىرىلەنگەن ئەھۋاللاردا ئەسلىي پروگرامما بىلەن Rust نىڭ ۋاقتىنى ئۆلچەيدۇ، كۆۋرۈكنىمۇ قوشۇپ |
 | `rust-anything fuzz <crate>` | ئىككى تەرەپكە يېڭى كىرگۈزمىلەر: خاتىرە قاپلىمىغان نەرسىلەر |
 | `rust-anything gate <crate>` | تاماملىنىشنىڭ ئېنىقلىمىسى |
+| `rust-anything selftest` | ۋاقىتلىق قىسقۇچقا خاتا پورتلارنى قويۇپ، `diff` ۋە `gate` نىڭ ھەر بىرىنى رەت قىلىدىغانلىقىنى تەكشۈرىدۇ |
 | `rust-anything enable` / `disable <crate>` | چاقىرغۇچىلارنى Rust قا ئالماشتۇرىدۇ، ياكى قايتۇرىدۇ |
 | `rust-anything report <crate>` | `REPORT.md` ۋە pull request ئۈچۈن كارتا |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | پۈتۈن بىر CLI ياكى مۇلازىمېتىرنى كۆچۈرىدۇ |

@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- `rust-anything selftest` (and the MCP tool `selftest`) checks that `diff` and `gate` refuse what
+  the docs say they refuse. For TS/JS (needs `node`) and Python (needs `python3`; other languages
+  are listed as `not run`, with the missing tool), it bridges and records a tiny built-in original
+  in a scratch folder, plants wrong ports one at a time (a no-op, always-throws, the wrong error
+  type, a hard-coded table of the recorded results, one that exits the process, shells out to the
+  original or prints extra output, one that differs only outside the recording) and tampers with the
+  recording (`recorded-from.json` deleted, cases deleted, `known-diffs.jsonl` entries added, the
+  float tolerance raised), plus three rows for checks that came with the recording audit (a table
+  marked `// recorded-literal:` on every line, a port that includes `cases.jsonl`, a recording
+  marked `"legacy_recording": true`), and prints each planted bug against the check that refused
+  it. It exits 1 when a bug gets through or the correct port is refused; three documented gaps (a
+  port that prints, one that differs only outside the recording, and a recording marked legacy)
+  are listed, and `--strict` fails on them too.
+  `tests/selftest.rs` runs it in CI.
+- `gate` has a `spawns` check: a port whose own Rust starts another program (`Command::new`,
+  `tokio::process`, `duct`, libc `system`/`fork`/`exec`) fails. A port that ran the original for
+  every answer passed `diff` and `gate`; `selftest` found it. Where the original starts a process
+  too, mark the line `// SPAWNS: <why>`; the mark counts only when the original's source starts
+  processes, so a port of a pure function cannot excuse itself. A port that really starts a
+  process needs the mark before its next `gate`; `runtime` still refuses `Command::new` and
+  `std::process::Command`, mark or not.
+- `gate` fails the `recording` check when `recorded-from.json` is deleted while `cases.jsonl`
+  is there (deleting it was a way to remove failing cases unnoticed), and when the float tolerance
+  in `rust-anything.json` changed after `record`. `selftest` found both; the recording checks
+  below are what refuses them now.
 - Review fixes on the verification changes: a TS property key (`{ Name: string }`) is no longer
   taken for a type name, and a quoted interface method (`"run"(x)`) counts as a method; bridging
   one file of a unit is judged by that file's own syntax errors, and a forced bridge of a C or FFI
@@ -110,6 +135,9 @@
   and the second crate ran the first one's code. Taking over a name now drops that name's old
   build there. This was the intermittent `fuzz_finds_a_mismatch...` CI failure: two tests bridge a
   `calc.ts` into a `calc_rs` crate at once.
+- Ruby: a module that calls `extend self` exports its public instance methods, those defined
+  before the call too, so `bridge` finds them. `private` still hides the methods after it,
+  `private_class_method` still applies, and `extend OtherModule` does not count (#1047 by @MannXo).
 - New apps in Rust, spec first (CLIs). `rust-anything new <dir>` starts a binary crate with
   `spec/`: SPEC.md (what the app does, what it does not, open questions), RULES.md and
   `spec/cases/`, trycmd cases in the format `app record` writes. The user approves the cases with

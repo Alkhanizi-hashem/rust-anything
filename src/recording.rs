@@ -132,7 +132,12 @@ pub fn coverage_line(c: &Value) -> Option<String> {
         .filter(|f| f["missed"].as_str().is_some_and(|m| !m.is_empty()))
         .collect();
     files.sort_by_key(|f| {
-        std::cmp::Reverse(f["lines"].as_u64().unwrap_or(0) - f["reached"].as_u64().unwrap_or(0))
+        std::cmp::Reverse(
+            f["lines"]
+                .as_u64()
+                .unwrap_or(0)
+                .saturating_sub(f["reached"].as_u64().unwrap_or(0)),
+        )
     });
     let mut missed: Vec<String> = files
         .iter()

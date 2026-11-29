@@ -166,6 +166,7 @@ rust-anything doctor          # يفحص بيئات التشغيل التي يح
 | `rust-anything bench <crate>` | يقيس زمن الأصل وRust على الحالات المسجّلة، بما في ذلك الجسر |
 | `rust-anything fuzz <crate>` | مدخلات جديدة عبر الجانبين: ما لم يغطّه التسجيل |
 | `rust-anything gate <crate>` | تعريف الإنجاز |
+| `rust-anything selftest` | زرع منافذ خاطئة في مجلد مؤقت والتحقق من أن `diff` و`gate` يرفضان كلًّا منها |
 | `rust-anything enable` / `disable <crate>` | يحوّل الاستدعاءات إلى Rust، أو يعيدها |
 | `rust-anything report <crate>` | `REPORT.md` وبطاقة لطلب سحب (pull request) |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | ينقل أداة CLI أو خادمًا بالكامل |

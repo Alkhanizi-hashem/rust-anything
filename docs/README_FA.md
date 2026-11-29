@@ -166,6 +166,7 @@ rust-anything doctor          # محیط‌های اجرایی موردنیاز 
 | `rust-anything bench <crate>` | زمان نسخهٔ اصلی و Rust را روی موردهای ضبط‌شده می‌سنجد، با احتساب پل |
 | `rust-anything fuzz <crate>` | ورودی‌های تازه از هر دو طرف: آنچه ضبط پوشش نداده |
 | `rust-anything gate <crate>` | تعریف تمام‌شده |
+| `rust-anything selftest` | پورت‌های اشتباه را در یک پوشه موقت می‌گذارد و بررسی می‌کند که `diff` و `gate` هر کدام را رد کنند |
 | `rust-anything enable` / `disable <crate>` | فراخواننده‌ها را به Rust می‌برد، یا برمی‌گرداند |
 | `rust-anything report <crate>` | `REPORT.md` و یک کارت برای pull request |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | یک CLI یا سرور کامل را پورت می‌کند |

@@ -89,70 +89,102 @@ impl Config {
 }
 
 fn load(root: &Path, rel: &str, depth: usize) -> Option<Config> {
-    if depth > 8 {
-        return None;
-    }
-    let text = std::fs::read_to_string(root.join(rel)).ok()?;
-    let json: Value = json5::from_str(&text).ok()?;
-    let dir = rel.rsplit_once('/').map_or("", |(d, _)| d);
-    let extends: Vec<&str> = match &json["extends"] {
-        Value::String(s) => vec![s.as_str()],
-        Value::Array(items) => items.iter().filter_map(Value::as_str).collect(),
-        _ => Vec::new(),
-    };
-    let mut config = Config::default();
-    for parent in extends.into_iter().filter(|parent| parent.starts_with('.')) {
-        let mut target = join(dir, parent);
-        if !target.ends_with(".json") {
-            target.push_str(".json");
-        }
-        if let Some(parent) = load(root, &target, depth + 1) {
-            config.overlay(parent);
-        }
-    }
-    let options = &json["compilerOptions"];
-    let paths = options["paths"].as_object().map(|paths| {
-        let entries = paths
-            .iter()
-            .map(|(pattern, targets)| {
-                let targets = targets
-                    .as_array()
-                    .map(|items| {
-                        items
-                            .iter()
-                            .filter_map(Value::as_str)
-                            .map(str::to_owned)
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                (pattern.clone(), targets)
-            })
-            .collect();
-        Paths {
-            dir: dir.to_string(),
-            entries,
-        }
-    });
-    config.overlay(Config {
-        base_url: options["baseUrl"].as_str().map(|base| join(dir, base)),
-        paths,
-    });
-    Some(config)
+    let mut visited = std::collections::HashSet::new();
+    let mut active = std::collections::HashSet::new();
+    load_inner(root, rel, depth, &mut visited, &mut active)
 }
 
-/// `dir/rel`, with `.` and `..` collapsed; root-relative.
-fn join(dir: &str, rel: &str) -> String {
-    let mut parts: Vec<&str> = dir.split('/').filter(|p| !p.is_empty()).collect();
-    for part in rel.split('/') {
+fn load_inner(
+    root: &Path,
+    rel: &str,
+    depth: usize,
+    visited: &mut std::collections::HashSet<String>,
+    active: &mut std::collections::HashSet<String>,
+) -> Option<Config> {
+    if depth > 8 || visited.len() >= 64 || !active.insert(rel.to_string()) {
+        return None;
+    }
+    visited.insert(rel.to_string());
+    let result = (|| {
+        let candidate = root.join(rel);
+        let root_canon = root.canonicalize().ok()?;
+        let cand_canon = candidate.canonicalize().ok()?;
+        if !cand_canon.starts_with(&root_canon) {
+            return None;
+        }
+        let text = std::fs::read_to_string(&cand_canon).ok()?;
+        let json: Value = json5::from_str(&text).ok()?;
+        let dir = rel.rsplit_once('/').map_or("", |(d, _)| d);
+        let extends: Vec<&str> = match &json["extends"] {
+            Value::String(s) => vec![s.as_str()],
+            Value::Array(items) => items.iter().filter_map(Value::as_str).collect(),
+            _ => Vec::new(),
+        };
+        let mut config = Config::default();
+        for parent in extends.into_iter().filter(|parent| parent.starts_with('.')) {
+            let Some(mut target) = join_checked(dir, parent) else {
+                continue;
+            };
+            if !target.ends_with(".json") {
+                target.push_str(".json");
+            }
+            if let Some(parent) = load_inner(root, &target, depth + 1, visited, active) {
+                config.overlay(parent);
+            }
+        }
+        let options = &json["compilerOptions"];
+        let paths = options["paths"].as_object().map(|paths| {
+            let entries = paths
+                .iter()
+                .map(|(pattern, targets)| {
+                    let targets = targets
+                        .as_array()
+                        .map(|items| {
+                            items
+                                .iter()
+                                .filter_map(Value::as_str)
+                                .map(str::to_owned)
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    (pattern.clone(), targets)
+                })
+                .collect();
+            Paths {
+                dir: dir.to_string(),
+                entries,
+            }
+        });
+        config.overlay(Config {
+            base_url: options["baseUrl"]
+                .as_str()
+                .and_then(|base| join_checked(dir, base)),
+            paths,
+        });
+        Some(config)
+    })();
+    active.remove(rel);
+    result
+}
+
+/// `dir/rel`, with `.` and `..` collapsed; returns `None` if `..` escapes above root.
+fn join_checked(dir: &str, rel: &str) -> Option<String> {
+    let mut parts: Vec<&str> = dir.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
+    for part in rel.split(['/', '\\']) {
         match part {
             "" | "." => {}
             ".." => {
-                parts.pop();
+                parts.pop()?;
             }
             _ => parts.push(part),
         }
     }
-    parts.join("/")
+    Some(parts.join("/"))
+}
+
+/// `dir/rel`, with `.` and `..` collapsed; root-relative.
+fn join(dir: &str, rel: &str) -> String {
+    join_checked(dir, rel).unwrap_or_default()
 }
 
 #[cfg(test)]

@@ -424,10 +424,10 @@ unsafe fn batch_in<'a, T>(ptr: *const T, len: usize) -> &'a [T] {
 unsafe fn batch_strings(bytes: *const u8, bytes_len: usize, lens: *const usize, count: usize) -> Vec<String> {
     // SAFETY: as documented above.
     let (bytes, lens) = unsafe { (batch_in(bytes, bytes_len), batch_in(lens, count)) };
-    let mut at = 0;
+    let mut at = 0usize;
     lens.iter()
         .map(|&n| {
-            let end = (at + n).min(bytes.len());
+            let end = at.saturating_add(n).min(bytes.len());
             let s = String::from_utf8_lossy(&bytes[at.min(end)..end]).into_owned();
             at = end;
             s
@@ -537,11 +537,12 @@ pub fn go_rs(m: &Manifest, api: &PortApi) -> Result<String, String> {
              // SAFETY: exported unmangled under a name only rust-anything defines.\n#[unsafe(no_mangle)]\n\
              // SAFETY: callers uphold the contract under `# Safety`.\n\
              pub unsafe extern \"C\" fn rust_anything_b_{name}_free(h: *mut {index}) {{\n    if !h.is_null() {{\n        \
-             // SAFETY: `h` was boxed by `_new` and is freed once.\n        drop(unsafe {{ Box::from_raw(h) }});\n    }}\n}}\n\n\
+             // SAFETY: `h` was boxed by `_new` and is freed once.\n        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(unsafe {{ Box::from_raw(h) }})));\n    }}\n}}\n\n\
              /// `{name}` over every item: 0, or 1 with the error in `err`.\n///\n/// # Safety\n///\n/// Called by the generated Go wrapper with a live handle and valid pointers.\n\
              // SAFETY: exported unmangled under a name only rust-anything defines.\n#[unsafe(no_mangle)]\n\
              // SAFETY: callers uphold the contract under `# Safety`.\n\
-             pub unsafe extern \"C\" fn rust_anything_b_{name}_run(h: *const {index}{pre}, {outs}, err: *mut *mut c_char) -> i32 {{\n{convert}    \
+             pub unsafe extern \"C\" fn rust_anything_b_{name}_run(h: *const {index}{pre}, {outs}, err: *mut *mut c_char) -> i32 {{\n    \
+             if h.is_null() {{\n        // SAFETY: Go passes a valid `err`.\n        return unsafe {{ fail(err, \"{class} is closed\".into()) }};\n    }}\n{convert}    \
              // SAFETY: Go keeps the batch alive during the call.\n    let index = unsafe {{ &*h }};\n    \
              match run(|| index.run({args})) {{\n        Ok(values) => {{\n{write}\n            0\n        }}\n        \
              // SAFETY: Go passes a valid `err`.\n        Err(message) => unsafe {{ fail(err, message) }},\n    }}\n}}\n",
@@ -556,12 +557,14 @@ pub fn go_rs(m: &Manifest, api: &PortApi) -> Result<String, String> {
                  /// Called by the generated Go wrapper with a live handle and valid pointers.\n\
                  // SAFETY: exported unmangled under a name only rust-anything defines.\n#[unsafe(no_mangle)]\n\
                  // SAFETY: callers uphold the contract under `# Safety`.\n\
-                 pub unsafe extern \"C\" fn rust_anything_b_{name}_rank(h: *const {index}{pre}, min: f64, order_out: *mut u32, cap: usize, n: *mut usize, err: *mut *mut c_char) -> i32 {{\n{convert}    \
+                 pub unsafe extern \"C\" fn rust_anything_b_{name}_rank(h: *const {index}{pre}, min: f64, order_out: *mut u32, cap: usize, n: *mut usize, err: *mut *mut c_char) -> i32 {{\n    \
+                 if h.is_null() {{\n        // SAFETY: Go passes a valid `err`.\n        return unsafe {{ fail(err, \"{class} is closed\".into()) }};\n    }}\n{convert}    \
                  // SAFETY: Go keeps the batch alive during the call.\n    let index = unsafe {{ &*h }};\n    \
                  match run(|| index.run({args})) {{\n        Ok(out) => {{\n            {rank}\n            \
                  // SAFETY: Go passes `order_out` of `cap` values and a valid `n`.\n            unsafe {{\n                \
                  batch_out(order_out, cap, &order);\n                *n = order.len().min(cap);\n            }}\n            0\n        }}\n        \
                  // SAFETY: Go passes a valid `err`.\n        Err(message) => unsafe {{ fail(err, message) }},\n    }}\n}}\n",
+                class = s.class,
                 args = names.join(", "),
             );
             use_custom_rank(&mut out, from, s, &names);
@@ -634,7 +637,8 @@ pub fn go_wrapper(m: &Manifest, api: &PortApi) -> Result<String, String> {
         let result = &g.result;
         let run_body = match g.result_c {
             "string" => format!(
-                "\tvar errp *C.char\n\tvar res unsafe.Pointer\n\tvar total C.size_t\n\
+                "\tb.mu.RLock()\n\tdefer b.mu.RUnlock()\n\tif b.h == nil {{\n\t\tpanic(\"rust-anything: {class} is closed\")\n\t}}\n\
+                 \tvar errp *C.char\n\tvar res unsafe.Pointer\n\tvar total C.size_t\n\
                  \tstatus := C.rust_anything_b_{name}_run(b.h{args}, &res, &total, &errp)\n\
                  \truntime.KeepAlive(b)\n{fail}\
                  \t// Rust writes the results straight into Go memory; each result is a slice of it.\n\
@@ -652,7 +656,8 @@ pub fn go_wrapper(m: &Manifest, api: &PortApi) -> Result<String, String> {
                     _ => "C.bool",
                 };
                 format!(
-                    "\tvar errp *C.char\n\tvalues := make([]{cty}, b.n)\n\
+                    "\tb.mu.RLock()\n\tdefer b.mu.RUnlock()\n\tif b.h == nil {{\n\t\tpanic(\"rust-anything: {class} is closed\")\n\t}}\n\
+                     \tvar errp *C.char\n\tvalues := make([]{cty}, b.n)\n\
                      \tstatus := C.rust_anything_b_{name}_run(b.h{args}, rustAnythingPtr(values), C.size_t(b.n), &errp)\n\
                      \truntime.KeepAlive(b)\n{fail}\
                      \tout := make([]{result}, b.n)\n\tfor i, v := range values {{\n\t\tout[i] = {result}(v)\n\t}}\n\
@@ -667,6 +672,7 @@ pub fn go_wrapper(m: &Manifest, api: &PortApi) -> Result<String, String> {
             format!(
                 "\n// Rank returns the indexes of the items whose result is at least min, highest first.\n\
                  func (b *{class}) Rank({}) {} {{\n\
+                 \tb.mu.RLock()\n\tdefer b.mu.RUnlock()\n\tif b.h == nil {{\n\t\tpanic(\"rust-anything: {class} is closed\")\n\t}}\n\
                  \tvar errp *C.char\n\torder := make([]C.uint32_t, b.n)\n\tvar n C.size_t\n\
                  \tstatus := C.rust_anything_b_{name}_rank(b.h{args}, C.double(min), rustAnythingPtr(order), C.size_t(b.n), &n, &errp)\n\
                  \truntime.KeepAlive(b)\n{}\
@@ -683,11 +689,11 @@ pub fn go_wrapper(m: &Manifest, api: &PortApi) -> Result<String, String> {
             "\n// {class} runs {name} over many {item} values kept in Rust: built once, then each\n\
              // Run maps them all in one call, on all cores. Safe for concurrent Run and Rank; call\n\
              // Close when done (a finalizer frees it otherwise).\n\
-             type {class} struct {{\n\th unsafe.Pointer\n\tn int\n}}\n\n\
+             type {class} struct {{\n\tmu sync.RWMutex\n\th unsafe.Pointer\n\tn int\n}}\n\n\
              // New{class} copies the items into Rust.\nfunc New{class}(items []{item_go}) *{class} {{\n{items}\
              \tif h == nil {{\n\t\tpanic(\"rust-anything: building {class} failed\")\n\t}}\n\
              \tb := &{class}{{h: h, n: len(items)}}\n\truntime.SetFinalizer(b, (*{class}).Close)\n\treturn b\n}}\n\n\
-             // Close frees the items on the Rust side.\nfunc (b *{class}) Close() {{\n\tif b.h != nil {{\n\t\tC.rust_anything_b_{name}_free(b.h)\n\t\tb.h = nil\n\t}}\n}}\n\n\
+             // Close frees the items on the Rust side.\nfunc (b *{class}) Close() {{\n\tb.mu.Lock()\n\tdefer b.mu.Unlock()\n\tif b.h != nil {{\n\t\tC.rust_anything_b_{name}_free(b.h)\n\t\tb.h = nil\n\t\truntime.SetFinalizer(b, nil)\n\t}}\n}}\n\n\
              // Run returns {name}'s result for every item, in order.\nfunc (b *{class}) Run({params}) {ret} {{\n{run_body}}}\n{rank}",
             item = g.e.params[g.s.item].name,
             params = params.join(", "),
@@ -1019,10 +1025,11 @@ pub fn java_rs(m: &Manifest, api: &PortApi) -> Result<String, String> {
              /// Frees a `{class}`.\n// SAFETY: the JNI symbol of `{package}.{class}.nFree`; nothing else defines it.\n#[unsafe(no_mangle)]\n\
              pub extern \"system\" fn {free}<'local>(_env: jni::JNIEnv<'local>, _class: jni::objects::JClass<'local>, handle: jni::sys::jlong) {{\n    \
              if handle != 0 {{\n        // SAFETY: Java frees each handle from `nNew` once (its Cleaner runs once).\n        \
-             drop(unsafe {{ Box::from_raw(handle as *mut {index}) }});\n    }}\n}}\n\n\
+             let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(unsafe {{ Box::from_raw(handle as *mut {index}) }})));\n    }}\n}}\n\n\
              /// `{name}` over every item; errors go to `slot`.\n// SAFETY: the JNI symbol of `{package}.{class}.nRun`; nothing else defines it.\n#[unsafe(no_mangle)]\n\
-             pub extern \"system\" fn {run}<'local>(mut env: jni::JNIEnv<'local>, _class: jni::objects::JClass<'local>, handle: jni::sys::jlong{params}{lens_param}, slot: jni::objects::JObjectArray<'local>) -> {array_ty} {{\n\
-             {convert}    // SAFETY: Java passes a live handle (it checks for 0 and keeps the batch reachable).\n    \
+             pub extern \"system\" fn {run}<'local>(mut env: jni::JNIEnv<'local>, _class: jni::objects::JClass<'local>, handle: jni::sys::jlong{params}{lens_param}, slot: jni::objects::JObjectArray<'local>) -> {array_ty} {{\n    \
+             if handle == 0 {{\n        report(&mut env, &slot, \"IllegalStateException: {class} is closed\");\n        return std::ptr::null_mut();\n    }}\n\
+             {convert}    // SAFETY: Java passes a live handle (it checks for 0 and holds the read lock across the call).\n    \
              let index: &{index} = unsafe {{ batch_ref(handle) }};\n    \
              match run(|| index.run({args})) {{\n        Ok(values) => {write},\n        \
              Err(message) => {{\n            report(&mut env, &slot, &message);\n            std::ptr::null_mut()\n        }}\n    }}\n}}\n",
@@ -1046,8 +1053,9 @@ pub fn java_rs(m: &Manifest, api: &PortApi) -> Result<String, String> {
                 out,
                 "\n/// Indexes of the items whose result is at least `min`, best first.\n\
                  // SAFETY: the JNI symbol of `{package}.{class}.nRank`; nothing else defines it.\n#[unsafe(no_mangle)]\n\
-                 pub extern \"system\" fn {rank_sym}<'local>(mut env: jni::JNIEnv<'local>, _class: jni::objects::JClass<'local>, handle: jni::sys::jlong{params}, min: jni::sys::jdouble, slot: jni::objects::JObjectArray<'local>) -> jni::sys::jintArray {{\n\
-                 {convert}    // SAFETY: Java passes a live handle (it checks for 0 and keeps the batch reachable).\n    \
+                 pub extern \"system\" fn {rank_sym}<'local>(mut env: jni::JNIEnv<'local>, _class: jni::objects::JClass<'local>, handle: jni::sys::jlong{params}, min: jni::sys::jdouble, slot: jni::objects::JObjectArray<'local>) -> jni::sys::jintArray {{\n    \
+                 if handle == 0 {{\n        report(&mut env, &slot, \"IllegalStateException: {class} is closed\");\n        return std::ptr::null_mut();\n    }}\n\
+                 {convert}    // SAFETY: Java passes a live handle (it checks for 0 and holds the read lock across the call).\n    \
                  let index: &{index} = unsafe {{ batch_ref(handle) }};\n    \
                  match run(|| index.run({args})) {{\n        Ok(out) => {{\n            {rank}\n            batch_int_array(&mut env, &order)\n        }}\n        \
                  Err(message) => {{\n            report(&mut env, &slot, &message);\n            std::ptr::null_mut()\n        }}\n    }}\n}}\n",
@@ -1093,9 +1101,11 @@ pub fn java_files(m: &Manifest, api: &PortApi) -> Result<Vec<(String, String)>, 
             rank_params.push("double min".into());
             format!(
                 "\n    /** Indexes of the items whose result is at least {{@code min}}, highest result first. */\n    \
-                 public int[] rank({}) {{\n        String[] slot = RustAnythingError.slot();\n        \
-                 int[] out = nRank(handle(){args}, min, slot);\n        RustAnythingError.check(slot);\n        \
-                 java.lang.ref.Reference.reachabilityFence(this);\n        return out;\n    }}\n\n    \
+                 public int[] rank({}) {{\n        state.lock.readLock().lock();\n        try {{\n            \
+                 String[] slot = RustAnythingError.slot();\n            \
+                 int[] out = nRank(state.requireHandle(){args}, min, slot);\n            RustAnythingError.check(slot);\n            \
+                 java.lang.ref.Reference.reachabilityFence(this);\n            return out;\n        }} finally {{\n            \
+                 state.lock.readLock().unlock();\n        }}\n    }}\n\n    \
                  private static native int[] nRank(long handle{native_params}, double min, String[] slot);\n",
                 rank_params.join(", ")
             )
@@ -1105,17 +1115,21 @@ pub fn java_files(m: &Manifest, api: &PortApi) -> Result<Vec<(String, String)>, 
         let strings = g.result.java == "String";
         let run_body = if strings {
             format!(
-                "        String[] slot = RustAnythingError.slot();\n        int[] lens = new int[count];\n        \
-                 char[] chars = nRun(handle(){args}, lens, slot);\n        RustAnythingError.check(slot);\n        \
-                 java.lang.ref.Reference.reachabilityFence(this);\n        \
-                 // One array from Rust; each result is a slice of it.\n        \
-                 String[] out = new String[count];\n        int at = 0;\n        for (int i = 0; i < count; i++) {{\n            \
-                 out[i] = new String(chars, at, lens[i]);\n            at += lens[i];\n        }}\n        return out;\n"
+                "        state.lock.readLock().lock();\n        try {{\n            \
+                 String[] slot = RustAnythingError.slot();\n            int[] lens = new int[count];\n            \
+                 char[] chars = nRun(state.requireHandle(){args}, lens, slot);\n            RustAnythingError.check(slot);\n            \
+                 java.lang.ref.Reference.reachabilityFence(this);\n            \
+                 // One array from Rust; each result is a slice of it.\n            \
+                 String[] out = new String[count];\n            int at = 0;\n            for (int i = 0; i < count; i++) {{\n                \
+                 out[i] = new String(chars, at, lens[i]);\n                at += lens[i];\n            }}\n            return out;\n        }} finally {{\n            \
+                 state.lock.readLock().unlock();\n        }}\n"
             )
         } else {
             format!(
-                "        String[] slot = RustAnythingError.slot();\n        {ret}[] out = nRun(handle(){args}, slot);\n        \
-                 RustAnythingError.check(slot);\n        java.lang.ref.Reference.reachabilityFence(this);\n        return out;\n",
+                "        state.lock.readLock().lock();\n        try {{\n            \
+                 String[] slot = RustAnythingError.slot();\n            {ret}[] out = nRun(state.requireHandle(){args}, slot);\n            \
+                 RustAnythingError.check(slot);\n            java.lang.ref.Reference.reachabilityFence(this);\n            return out;\n        }} finally {{\n            \
+                 state.lock.readLock().unlock();\n        }}\n",
                 ret = g.result.java
             )
         };
@@ -1134,14 +1148,13 @@ pub fn java_files(m: &Manifest, api: &PortApi) -> Result<Vec<(String, String)>, 
              throw new ExceptionInInitializerError(e);\n        }}\n    }}\n\n    \
              private static final java.lang.ref.Cleaner CLEANER = java.lang.ref.Cleaner.create();\n\n    \
              /** The Rust handle; freed once, by {{@link #close}} or the Cleaner. */\n    \
-             private static final class State implements Runnable {{\n        private long handle;\n\n        \
+             private static final class State implements Runnable {{\n        final java.util.concurrent.locks.ReentrantReadWriteLock lock = new java.util.concurrent.locks.ReentrantReadWriteLock();\n        private long handle;\n\n        \
              State(long handle) {{\n            this.handle = handle;\n        }}\n\n        \
-             @Override\n        public synchronized void run() {{\n            if (handle != 0) {{\n                nFree(handle);\n                handle = 0;\n            }}\n        }}\n\n        \
-             synchronized long get() {{\n            if (handle == 0) {{\n                throw new IllegalStateException(\"{class} is closed\");\n            }}\n            return handle;\n        }}\n    }}\n\n    \
+             @Override\n        public void run() {{\n            lock.writeLock().lock();\n            try {{\n                if (handle != 0) {{\n                    nFree(handle);\n                    handle = 0;\n                }}\n            }} finally {{\n                lock.writeLock().unlock();\n            }}\n        }}\n\n        \
+             long requireHandle() {{\n            if (handle == 0) {{\n                throw new IllegalStateException(\"{class} is closed\");\n            }}\n            return handle;\n        }}\n    }}\n\n    \
              private final State state;\n    private final java.lang.ref.Cleaner.Cleanable cleanable;\n    private final int count;\n\n    \
              /** Copies the items into Rust. */\n    public {class}({item_java}[] {item}s) {{\n        \
              state = new State(nNew({item}s));\n        count = {item}s.length;\n        cleanable = CLEANER.register(this, state);\n    }}\n{list}\n    \
-             private long handle() {{\n        return state.get();\n    }}\n\n    \
              /** {{@code {name}}}'s result for every item, in order. */\n    public {ret}[] run({params}) {{\n{run_body}    }}\n{rank}\n    \
              /** Frees the items on the Rust side. */\n    @Override\n    public void close() {{\n        cleanable.clean();\n    }}\n\n    \
              private static native long nNew({item_java}[] items);\n\n    \

@@ -171,6 +171,7 @@ rust-anything doctor          # checks the runtimes your original needs, with th
 | `rust-anything bench <crate>` | Time the original and Rust on the recorded cases, bridge included |
 | `rust-anything fuzz <crate>` | Fresh inputs through both sides: what the recording did not cover |
 | `rust-anything gate <crate>` | The definition of done |
+| `rust-anything selftest` | Plant wrong ports in a scratch folder and check that `diff` and `gate` refuse each |
 | `rust-anything enable` / `disable <crate>` | Switch callers to Rust, or back |
 | `rust-anything report <crate>` | `REPORT.md` and a card for a pull request |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | Port a whole CLI or server |

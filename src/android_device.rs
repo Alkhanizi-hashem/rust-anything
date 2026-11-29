@@ -93,20 +93,24 @@ impl Device {
         mode: &str,
         args: &[&str],
     ) -> Result<()> {
+        let q = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
         // The env assignment must come first: `CLASSPATH=x app_process -D... /system/bin ...`.
-        let mut parts = vec![format!("CLASSPATH={jar}"), "app_process".to_string()];
-        parts.push("-Dfile.encoding=UTF-8".to_string());
+        let mut parts = vec![
+            format!("CLASSPATH={}", q(jar)),
+            "app_process".to_string(),
+            "-Dfile.encoding=UTF-8".to_string(),
+        ];
         parts.extend(
             properties
                 .iter()
-                .map(|(key, value)| format!("-D{key}={value}")),
+                .map(|(key, value)| q(&format!("-D{key}={value}"))),
         );
         parts.extend(
             ["/system/bin", "rustanything.RustAnythingDriver", mode]
                 .iter()
-                .map(|s| s.to_string()),
+                .map(|s| q(s)),
         );
-        parts.extend(args.iter().map(|s| s.to_string()));
+        parts.extend(args.iter().map(|s| q(s)));
         let script = format!("{} 2>&1; echo RA_EXIT=$?", parts.join(" "));
         let out = adb(
             Some(&self.serial),
@@ -342,11 +346,20 @@ pub fn diff(
         );
     }
     let device = Device::connect(device)?;
-    let abi = device.abi()?;
+    let raw_abi = device.abi()?;
+    let abi = crate::android::Abi::parse(&raw_abi)?.name();
+    let lib_name = m.lib_name();
+    anyhow::ensure!(
+        !lib_name.is_empty()
+            && lib_name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_'),
+        "invalid library name `{lib_name}`"
+    );
     let base = jni_libs
         .map(Path::to_path_buf)
         .unwrap_or_else(|| crate_dir.join("jniLibs"));
-    let lib = base.join(&abi).join(format!("lib{}.so", m.lib_name()));
+    let lib = base.join(abi).join(format!("lib{lib_name}.so"));
     if !lib.is_file() {
         bail!(
             "no {} for the device ABI {abi}; run `rust-anything build {crate} --profile android --abi {abi}` first",

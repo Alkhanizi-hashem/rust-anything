@@ -740,8 +740,14 @@ where
                         (events.clone(), active.clone(), handler.clone());
                     active.fetch_add(1, Ordering::SeqCst);
                     std::thread::spawn(move || {
+                        struct ActiveGuard(Arc<AtomicUsize>);
+                        impl Drop for ActiveGuard {
+                            fn drop(&mut self) {
+                                self.0.fetch_sub(1, Ordering::SeqCst);
+                            }
+                        }
+                        let _guard = ActiveGuard(active);
                         handler(stream, &events);
-                        active.fetch_sub(1, Ordering::SeqCst);
                     });
                 }
                 Err(_) => std::thread::sleep(Duration::from_millis(5)),
@@ -764,7 +770,8 @@ fn push(events: &Mutex<Vec<String>>, event: String) {
 fn body_text(body: &[u8]) -> String {
     match std::str::from_utf8(body) {
         Ok(t) => t.to_string(),
-        Err(_) => format!("({} bytes)", body.len()),
+        // A one-byte binary body said "1 bytes" (found while sweeping the report text).
+        Err(_) => format!("({})", crate::report::count(body.len(), "byte")),
     }
 }
 
@@ -807,6 +814,7 @@ fn serve_http(mut stream: TcpStream, events: &Mutex<Vec<String>>, rules: &[HttpR
         );
         return;
     }
+    const MAX_BODY: usize = 16 * 1024 * 1024;
     let mut body = Vec::new();
     if header("transfer-encoding").is_some_and(|t| t.eq_ignore_ascii_case("chunked")) {
         loop {
@@ -819,16 +827,28 @@ fn serve_http(mut stream: TcpStream, events: &Mutex<Vec<String>>, rules: &[HttpR
             if n == 0 {
                 break;
             }
-            let mut chunk = vec![0; n + 2];
-            if reader.read_exact(&mut chunk).is_err() {
+            let Some(with_crlf) = n.checked_add(2) else {
+                break;
+            };
+            if body.len().saturating_add(n) > MAX_BODY {
+                break;
+            }
+            let mut chunk = Vec::new();
+            if (&mut reader)
+                .take(with_crlf as u64)
+                .read_to_end(&mut chunk)
+                .is_err()
+                || chunk.len() < with_crlf
+            {
                 break;
             }
             chunk.truncate(n);
             body.extend(chunk);
         }
     } else if let Some(n) = header("content-length").and_then(|v| v.parse::<usize>().ok()) {
-        body.resize(n, 0);
-        if reader.read_exact(&mut body).is_err() {
+        let capped = n.min(MAX_BODY);
+        let _ = (&mut reader).take(capped as u64).read_to_end(&mut body);
+        if body.len() < capped {
             body.clear();
         }
     }
@@ -1112,6 +1132,16 @@ fn dump_text(stdout: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_binary_body_counts_its_bytes_in_the_singular_for_one() {
+        // A one-byte binary body used to read "1 bytes" in the recording.
+        assert_eq!(body_text(&[0xff]), "(1 byte)");
+        assert_eq!(body_text(&[0xff, 0xfe]), "(2 bytes)");
+        // Text stays text, whatever its length.
+        assert_eq!(body_text(b"hi"), "hi");
+        assert_eq!(body_text(b""), "");
+    }
 
     #[test]
     fn db_dump_lines_end_with_a_newline_on_every_os() {

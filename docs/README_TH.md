@@ -167,6 +167,7 @@ rust-anything doctor          # ตรวจรันไทม์ที่โค
 | `rust-anything bench <crate>` | จับเวลาต้นฉบับและ Rust บนเคสที่บันทึกไว้ รวมบริดจ์ด้วย |
 | `rust-anything fuzz <crate>` | อินพุตใหม่ผ่านทั้งสองฝั่ง: สิ่งที่การบันทึกไม่ได้ครอบคลุม |
 | `rust-anything gate <crate>` | นิยามของคำว่าเสร็จ |
+| `rust-anything selftest` | วางพอร์ตที่ผิดไว้ในโฟลเดอร์ชั่วคราวและตรวจว่า `diff` และ `gate` ปฏิเสธทุกตัว |
 | `rust-anything enable` / `disable <crate>` | สลับผู้เรียกไปใช้ Rust หรือสลับกลับ |
 | `rust-anything report <crate>` | `REPORT.md` และการ์ดสำหรับ pull request |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | พอร์ตทั้ง CLI หรือทั้งเซิร์ฟเวอร์ |

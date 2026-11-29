@@ -642,14 +642,13 @@ pub fn read_value(r: &mut Reader, schema: &Schema) -> Result<Value, String> {
             let mut out = Map::new();
             for _ in 0..n {
                 let index = usize::from(r.tag()?);
-                match fields.get(index) {
-                    Some((key, field)) => {
-                        out.insert((*key).to_string(), read_value(r, field)?);
-                    }
-                    None => {
-                        let key = r.string16()?;
-                        out.insert(key, read_dyn(r)?);
-                    }
+                if index < 255
+                    && let Some((key, field)) = fields.get(index)
+                {
+                    out.insert((*key).to_string(), read_value(r, field)?);
+                } else {
+                    let key = r.string16()?;
+                    out.insert(key, read_dyn(r)?);
                 }
             }
             Value::Object(out)
@@ -814,7 +813,20 @@ fn mismatch(schema: &str, v: &Value) -> String {
 /// Writes a JSON value as `schema`; the port's value must fit the original's type.
 pub fn write_value(w: &mut Writer, v: &Value, schema: &Schema) -> Result<(), String> {
     match schema {
-        Schema::I64 => w.i64(v.as_i64().or_else(|| v.as_f64().filter(|f| f.fract() == 0.0).map(|f| f as i64)).ok_or_else(|| mismatch("an integer", v))?),
+        Schema::I64 => w.i64(
+            v.as_i64()
+                .or_else(|| {
+                    v.as_f64()
+                        .filter(|&f| {
+                            f.is_finite()
+                                && f.fract() == 0.0
+                                && f >= (i64::MIN as f64)
+                                && f < 9_223_372_036_854_775_808.0
+                        })
+                        .map(|f| f as i64)
+                })
+                .ok_or_else(|| mismatch("an integer", v))?,
+        ),
         Schema::F64 => w.f64(value_float(v).ok_or_else(|| mismatch("a float", v))?),
         Schema::Bool => w.bool(v.as_bool().ok_or_else(|| mismatch("a bool", v))?),
         Schema::Str => match v {

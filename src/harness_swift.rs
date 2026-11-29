@@ -207,13 +207,23 @@ fn run_cases(
 ) -> Result<Vec<Ran>> {
     std::fs::create_dir_all(work)?;
     let timeout = crate::harness::case_timeout();
-    let inputs = work.join("swift-inputs.json");
-    let part = work.join("swift-part.jsonl");
-    let progress = work.join("swift-progress");
-    let stderr_path = work.join("swift-stderr");
     let mut results: Vec<Option<Ran>> = (0..cases.len()).map(|_| None).collect();
     let mut start = 0;
+    let mut attempt: usize = 0;
     while start < cases.len() {
+        attempt += 1;
+        let run_dir = if sandbox.is_some() {
+            let d = crate::app::temp_dir(&format!("swift-{attempt}"))?;
+            std::fs::create_dir_all(&d)?;
+            Some(d)
+        } else {
+            None
+        };
+        let io_dir = run_dir.as_deref().unwrap_or(work);
+        let inputs = io_dir.join("swift-inputs.json");
+        let part = io_dir.join("swift-part.jsonl");
+        let progress = io_dir.join("swift-progress");
+        let stderr_path = work.join("swift-stderr");
         std::fs::write(&inputs, serde_json::to_string(&cases[start..])?)?;
         std::fs::write(&progress, "")?;
         let _ = std::fs::remove_file(&part);
@@ -225,8 +235,8 @@ fn run_cases(
         if let Some(read_only) = sandbox {
             cmd = crate::process::Sandbox {
                 read_only,
-                scratch: scratch.as_ref().map_or(work, |s| s.path()),
-                writable: &[work],
+                scratch: scratch.as_ref().map_or(io_dir, |s| s.path()),
+                writable: &[io_dir],
                 loopback: false,
             }
             .wrap(&cmd, true)?;
@@ -239,6 +249,7 @@ fn run_cases(
             use std::os::unix::process::CommandExt as _;
             cmd.process_group(0);
         }
+        let spawned_at = Instant::now();
         let mut child = cmd
             .spawn()
             .map_err(|e| crate::process::spawn_error(&cmd, what, e))?;
@@ -259,9 +270,11 @@ fn run_cases(
                 (Some(i), _) => current = Some((i, Instant::now())),
                 (None, _) => {}
             }
-            if let Some((_, since)) = current
-                && since.elapsed() > timeout
-            {
+            let timed_out = match current {
+                Some((_, since)) => since.elapsed() > timeout,
+                None => spawned_at.elapsed() > timeout,
+            };
+            if timed_out {
                 let _ = child.kill();
                 let _ = child.wait();
                 break None;
@@ -269,6 +282,10 @@ fn run_cases(
             std::thread::sleep(std::time::Duration::from_millis(10));
         };
         let written = std::fs::read_to_string(&part).unwrap_or_default();
+        let last_started = started();
+        if let Some(d) = &run_dir {
+            let _ = std::fs::remove_dir_all(d);
+        }
         for line in written.lines() {
             let Ok(Value::Object(mut fields)) = crate::harness::parse_deep(line) else {
                 continue;
@@ -278,7 +295,8 @@ fn run_cases(
             };
             let Some(slot) = usize::try_from(i)
                 .ok()
-                .and_then(|i| results.get_mut(start + i))
+                .and_then(|i| start.checked_add(i))
+                .and_then(|at| results.get_mut(at))
             else {
                 continue;
             };
@@ -289,12 +307,12 @@ fn run_cases(
             });
         }
         let at = match status {
-            Some(_) => started().map(|i| start + i),
-            None => current.map(|(i, _)| start + i),
+            Some(_) => last_started.and_then(|i| start.checked_add(i)),
+            None => current.and_then(|(i, _)| start.checked_add(i)),
         };
         match (status, at) {
             (Some(status), _) if status.success() => break,
-            (Some(status), Some(at)) if results[at].is_none() => {
+            (Some(status), Some(at)) if results.get(at).is_some_and(Option::is_none) => {
                 let stderr = std::fs::read_to_string(&stderr_path).unwrap_or_default();
                 results[at] = Some(Ran::Trap(trap_message(status, &stderr)));
                 start = at + 1;
@@ -307,11 +325,13 @@ fn run_cases(
                     tail.into_iter().rev().collect::<Vec<_>>().join("\n")
                 );
             }
-            (None, Some(at)) => {
+            (None, Some(at)) if at < results.len() => {
                 results[at] = Some(Ran::TimedOut);
                 start = at + 1;
             }
-            (None, None) => unreachable!("the watchdog only stops a driver inside a case"),
+            (None, _) => {
+                bail!("{what} timed out before starting a case");
+            }
         }
     }
     Ok(results
