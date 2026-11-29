@@ -135,6 +135,106 @@ fn prints(lang: Lang) -> &'static [&'static str] {
     }
 }
 
+/// Reads of the environment, working directory or home: the recording would hold this machine's
+/// value (`ENV["HOME"]` was recorded as `/root`), and the port must read the same variable.
+fn environment(lang: Lang) -> &'static [&'static str] {
+    match lang {
+        Lang::Ts => &["process.env", "process.cwd(", "os.homedir(", "os.hostname("],
+        Lang::Python => &[
+            "os.environ",
+            "os.getenv(",
+            "environ[",
+            "environ.get(",
+            "getenv(",
+            "os.getcwd(",
+            "Path.home(",
+            "Path.cwd(",
+            "expanduser(",
+            "socket.gethostname(",
+        ],
+        Lang::Go => &[
+            "os.Getenv(",
+            "os.LookupEnv(",
+            "os.Environ(",
+            "os.Getwd(",
+            "os.UserHomeDir(",
+            "os.Hostname(",
+        ],
+        Lang::Java | Lang::Kotlin => &[
+            "System.getenv(",
+            "System.getProperty(",
+            "System.getProperties(",
+            "InetAddress.getLocalHost(",
+        ],
+        Lang::Ruby => &["ENV[", "ENV.", "Dir.pwd", "Dir.home", "Etc."],
+        Lang::Php => &["getenv(", "$_ENV", "$_SERVER", "getcwd(", "gethostname("],
+        Lang::Csharp => &[
+            "Environment.GetEnvironmentVariable",
+            "Environment.CurrentDirectory",
+            "Environment.MachineName",
+            "Environment.UserName",
+            "Environment.GetFolderPath",
+        ],
+        Lang::Powershell => &["$env:", "[environment]::", "get-location", "$pwd", "$home"],
+        Lang::Swift => &["ProcessInfo", "FileManager.default.currentDirectoryPath"],
+        Lang::C => &["getenv(", "getcwd("],
+    }
+}
+
+/// Clock and random calls: a function that takes nothing and reads one gives a different answer
+/// each call, and the single recorded case is one moment.
+fn clock_and_random(lang: Lang) -> &'static [&'static str] {
+    match lang {
+        Lang::Ts => &[
+            "Date.now(",
+            "new Date(",
+            "Math.random(",
+            "performance.now(",
+            "crypto.randomUUID(",
+            "crypto.getRandomValues(",
+            "crypto.randomBytes(",
+        ],
+        Lang::Python => &[
+            "time.time(",
+            "time.monotonic(",
+            "datetime.now(",
+            "datetime.utcnow(",
+            "date.today(",
+            "random.",
+            "uuid.uuid",
+            "secrets.",
+        ],
+        Lang::Go => &["time.Now(", "rand.", "time.Since("],
+        Lang::Java | Lang::Kotlin => &[
+            "System.currentTimeMillis(",
+            "System.nanoTime(",
+            ".now(",
+            "new Random(",
+            "Math.random(",
+            "UUID.randomUUID(",
+            "Random.",
+        ],
+        Lang::Ruby => &["Time.now", "Time.new", "Date.today", "rand(", "Random.", "SecureRandom"],
+        Lang::Php => &["time(", "date(", "rand(", "mt_rand(", "microtime(", "random_int(", "uniqid("],
+        Lang::Csharp => &["DateTime.Now", "DateTime.UtcNow", "DateTime.Today", "Random", "Guid.NewGuid"],
+        Lang::Powershell => &["get-date", "get-random", "new-guid", "[datetime]::"],
+        Lang::Swift => &["Date()", "Date.now", ".random", "UUID()", "randomElement(", "shuffled("],
+        Lang::C => &["time(", "rand(", "clock("],
+    }
+}
+
+/// Module-level state read or written from inside an export: `global counter`, `static $n`, a
+/// Ruby instance variable of the module. A port owns a second copy of it.
+fn shared_state(lang: Lang) -> &'static [&'static str] {
+    match lang {
+        Lang::Python => &["global "],
+        Lang::Php => &["global ", "static $"],
+        Lang::Ruby => &["@"],
+        Lang::Powershell => &["$script:", "$global:"],
+        _ => &[],
+    }
+}
+
 /// `code` with comments and the insides of string literals blanked, so a docstring that says
 /// `print(x)` is not a print. Offsets and line breaks stay.
 pub fn blank(lang: Lang, code: &str) -> String {
@@ -411,6 +511,41 @@ pub fn reason(lang: Lang, params: &[&str], code: &str) -> Option<String> {
         ));
     }
     let lowered;
+    let lower_hay = code.to_ascii_lowercase();
+    let state_hay = if lang == Lang::Powershell {
+        &lower_hay
+    } else {
+        &code
+    };
+    let find = |hay: &str, needles: &[&str]| -> Option<String> {
+        needles.iter().find_map(|n| {
+            let n = if lang == Lang::Powershell {
+                n.to_ascii_lowercase()
+            } else {
+                n.to_string()
+            };
+            find_all(hay, &n)
+                .next()
+                .map(|_| n.trim_end_matches(['(', ' ', '.']).to_string())
+        })
+    };
+    if let Some(what) = find(state_hay, environment(lang)) {
+        return Some(format!(
+            "reads the environment (`{what}`): the recording would hold this machine's value"
+        ));
+    }
+    if let Some(what) = find(state_hay, shared_state(lang)) {
+        return Some(format!(
+            "uses state outside its arguments (`{what}`): a port would own a second copy"
+        ));
+    }
+    if params.is_empty()
+        && let Some(what) = find(state_hay, clock_and_random(lang))
+    {
+        return Some(format!(
+            "takes nothing and reads the clock or randomness (`{what}`): one recorded case is one moment"
+        ));
+    }
     let hay = if lang == Lang::Powershell {
         lowered = code.to_ascii_lowercase();
         &lowered
@@ -549,6 +684,34 @@ mod tests {
         assert!(reason(Lang::Ruby, &[], "def f\n  puts 1\n  2\nend").is_some());
         assert!(reason(Lang::Php, &[], "function f() { echo 1; return 2; }").is_some());
         assert!(reason(Lang::Powershell, &[], "function F { Write-Host 1; 2 }").is_some());
+    }
+
+    #[test]
+    fn environment_clock_and_state_are_found() {
+        let env: &[(Lang, &str)] = &[
+            (Lang::Python, "def f(x):\n    return os.environ.get('HOME', '') + x"),
+            (Lang::Ts, "function f(x){ return process.env.HOME + x }"),
+            (Lang::Go, "func F(x string) string { return os.Getenv(\"HOME\") + x }"),
+            (Lang::Java, "String f(String x){ return System.getenv(\"HOME\") + x; }"),
+            (Lang::Ruby, "def self.f(x)\n  ENV.fetch('HOME') + x\nend"),
+            (Lang::Php, "function f($x) { return getenv('HOME') . $x; }"),
+            (Lang::Powershell, "function F { param($X) $env:HOME + $X }"),
+        ];
+        for (lang, code) in env {
+            let why = reason(*lang, &["x"], code);
+            assert!(why.as_deref().is_some_and(|w| w.contains("environment")), "{lang:?}: {why:?}");
+        }
+        // The clock matters when nothing is passed: one recorded case is one moment.
+        assert!(reason(Lang::Python, &[], "def f():\n    return time.time()").is_some());
+        assert_eq!(reason(Lang::Python, &["t"], "def f(t):\n    return t + time.time()"), None);
+        let state = reason(Lang::Python, &[], "def counter():\n    global n\n    n += 1\n    return n");
+        assert!(state.is_some_and(|w| w.contains("state")));
+        assert!(reason(Lang::Ruby, &[], "def self.bump\n  @count += 1\nend").is_some());
+        // Comments and strings mention the words without reading anything.
+        assert_eq!(
+            reason(Lang::Python, &["x"], "def f(x):\n    # os.environ\n    return 'os.environ' + x"),
+            None
+        );
     }
 
     #[test]
