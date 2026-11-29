@@ -463,7 +463,7 @@ func rustAnythingCall(name string, args ...any) (json.RawMessage, error) {
 		panic(err)
 	}
 	if a.Panic != nil {
-		panic(*a.Panic)
+		panic("Rust panic: " + *a.Panic)
 	}
 	if a.Error != nil {
 		return nil, rustAnythingToErr(*a.Error)
@@ -1490,6 +1490,13 @@ func record(inputs, out string) {
 		}
 		result := call(c.Fn, c.Args)
 		if result["invalid"] != nil {
+			// The arguments do not fit the parameter types: tell `record`, which lists it.
+			if progress != "" {
+				if p, err := os.OpenFile(progress, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+					fmt.Fprintln(p, index, "invalid")
+					p.Close()
+				}
+			}
 			continue
 		}
 		line := map[string]any{"fn": c.Fn, "args": c.Args}

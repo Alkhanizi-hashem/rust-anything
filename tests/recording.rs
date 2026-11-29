@@ -1050,3 +1050,81 @@ fn record_inputs_rejects_non_object_kwargs_on_python_and_ruby() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// An original that ends the process with status 0 part-way through used to leave a shorter
+/// recording, say "Recorded 14 cases" and replace the good one.
+#[test]
+fn record_fails_and_keeps_the_old_recording_when_the_original_ends_the_run_early() {
+    if !common::have("node") {
+        return;
+    }
+    let root = project(
+        "exit-early",
+        &[
+            (
+                "package.json",
+                "{\"name\": \"half\", \"type\": \"module\"}\n",
+            ),
+            (
+                "half.ts",
+                "export function half(n: number): number {\n  if (n === 42) process.exit(0)\n  return n / 2\n}\n",
+            ),
+            (
+                "inputs.jsonl",
+                "{\"fn\": \"half\", \"args\": [2]}\n{\"fn\": \"half\", \"args\": [42]}\n{\"fn\": \"half\", \"args\": [8]}\n",
+            ),
+        ],
+    );
+    let cli = env!("CARGO_BIN_EXE_rust-anything");
+    let crate_dir = root.join("port");
+    let bridged = Command::new(cli)
+        .arg("bridge")
+        .arg(&root)
+        .arg("half.ts")
+        .arg("--out")
+        .arg(&crate_dir)
+        .output()
+        .unwrap();
+    assert!(bridged.status.success(), "{bridged:?}");
+    let inputs = root.join("inputs.jsonl");
+    let record = |allow: Option<&str>| {
+        let mut cmd = Command::new(cli);
+        cmd.arg("record")
+            .arg(&crate_dir)
+            .args(["--count", "0", "--inputs"])
+            .arg(&inputs);
+        if let Some(n) = allow {
+            cmd.env("RUST_ANYTHING_ALLOW_DROPPED", n);
+        }
+        cmd.output().unwrap()
+    };
+    let cases = crate_dir.join("cases.jsonl");
+    let good = "{\"fn\":\"half\",\"args\":[1],\"ok\":0.5}\n";
+    std::fs::write(&cases, good).unwrap();
+
+    let refused = record(None);
+    let stderr = String::from_utf8_lossy(&refused.stderr).into_owned();
+    let kept = std::fs::read_to_string(&cases).unwrap();
+    assert!(!refused.status.success(), "{refused:?}");
+    assert!(
+        stderr.contains("2 of 3 generated inputs are not in the recording"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("half (input "), "{stderr}");
+    assert!(
+        stderr.contains("the original ended the run early"),
+        "{stderr}"
+    );
+    assert_eq!(kept, good, "the previous recording must be kept");
+
+    // Accepted on purpose: recorded, counted in recorded-from.json.
+    let allowed = record(Some("2"));
+    assert!(allowed.status.success(), "{allowed:?}");
+    let saved: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(crate_dir.join(recording::RECORDED_FROM)).unwrap(),
+    )
+    .unwrap();
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(saved["generated"], 3, "{saved}");
+    assert_eq!(saved["dropped"], 2, "{saved}");
+}
