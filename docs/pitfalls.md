@@ -72,6 +72,11 @@ raised after `record` for the same reason. `rust-anything selftest` found both. 
 a file to find tampering must fail when the file is gone, and what it compares against must be
 saved at `record` time, not read from a file the same edit can change.
 
+**A port that ran the original passed `diff` and `gate`.** Every answer was right, so nothing
+compared it with anything; the cheat guard read recorded values and tests, not what the port
+calls. `gate` now has `spawns`. A guard against a cheat is not finished until a planted port that
+does it, and one that does it with the escape hatch's mark, are both refused (`selftest`).
+
 **A planted bug can be refused for the wrong reason.** A planted port that did not build, or one
 that a tolerance could not forgive (whole numbers match exactly), looked like a catch. Each
 `selftest` row names the check meant to refuse it and ends `UNEXPECTED` when another one did;

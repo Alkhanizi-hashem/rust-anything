@@ -10,10 +10,16 @@
   original or prints extra output, one that differs only outside the recording) and tampers with the
   recording (`recorded-from.json` deleted, cases deleted, `known-diffs.jsonl` entries added, the
   float tolerance raised), and prints each planted bug against the check that refused it. It exits 1
-  when a bug gets through or the correct port is refused; five documented gaps (a port that shells
-  out to the original, one that prints, one that differs only outside the recording, entries in
-  `known-diffs.jsonl`, and in TS/JS the error class) are listed, and `--strict` fails on them too.
+  when a bug gets through or the correct port is refused; four documented gaps (a port that
+  prints, one that differs only outside the recording, entries in `known-diffs.jsonl`, and in
+  TS/JS the error class) are listed, and `--strict` fails on them too.
   `tests/selftest.rs` runs it in CI.
+- `gate` has a `spawns` check: a port whose own Rust starts another program (`Command::new`,
+  `tokio::process`, `duct`, libc `system`/`fork`/`exec`) fails. A port that ran the original for
+  every answer passed `diff` and `gate`; `selftest` found it. Where the original starts a process
+  too, mark the line `// SPAWNS: <why>`; the mark counts only when the original's source starts
+  processes, so a port of a pure function cannot excuse itself. A port that really starts a
+  process needs the mark before its next `gate`.
 - `gate` now fails the `recording` check when `recorded-from.json` is deleted while `cases.jsonl`
   is there (deleting it was a way to remove failing cases unnoticed), and when the float tolerance
   in `rust-anything.json` is larger than the one `record` ran under. `selftest` found both. A port
