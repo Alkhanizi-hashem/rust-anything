@@ -144,3 +144,50 @@ fn an_iterable_parameter_is_bridged_and_recorded_without_compiling_the_whole_tre
     }
     std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn a_class_that_keeps_an_overload_still_has_it_in_the_wrapper() {
+    let root = fresh("kept-overload");
+    write(
+        &root,
+        "src/main/java/p/Text.java",
+        "package p;\n\
+         public final class Text {\n\
+           private static final String DASH = \"-\";\n\
+           private Text() {}\n\
+           /** Kept: overloaded. */\n\
+           public static String pad(String s) { return DASH + s; }\n\
+           public static String pad(String s, int n) { return DASH.repeat(n) + s; }\n\
+           public static String upper(String s) { return s.toUpperCase(); }\n\
+         }\n",
+    );
+    let out = root.join("port");
+    bridge::bridge(&bridge::Options {
+        root: &root,
+        unit: "src/main/java/p/Text.java",
+        kind: None,
+        out: Some(out.clone()),
+        name: Some("text-rs".into()),
+        force: false,
+        keep: Vec::new(),
+        lang: Some(Lang::Java),
+        batch: Vec::new(),
+        as_json: Vec::new(),
+        allocator: Default::default(),
+    })
+    .unwrap();
+    let wrapper = std::fs::read_to_string(out.join("java/p/Text.java")).unwrap();
+    assert!(
+        wrapper.contains("pad(String s, int n)") && wrapper.contains("DASH.repeat(n)"),
+        "the overloads stay as they were: {wrapper}"
+    );
+    assert!(
+        wrapper.contains("rustanything.TextRsNative.call_upper(s)"),
+        "the ported function calls Rust: {wrapper}"
+    );
+    assert!(
+        !wrapper.contains("s.toUpperCase()"),
+        "the ported body is gone: {wrapper}"
+    );
+    std::fs::remove_dir_all(&root).unwrap();
+}

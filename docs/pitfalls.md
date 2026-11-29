@@ -137,6 +137,11 @@ Bazel's code is in `com/google/devtools/build/...`: 1,117 of 5,889 files were re
 when no `src` folder is above it (Kotlin already did this). After `analyze` on a big repository, compare the file
 count with `git ls-files '*.java' | wc -l`.
 
+**A Java wrapper dropped the functions it kept.** `bridge` kept `joinLines` (overloaded) in Java and wrote a
+replacement `StringUtilities` class with only the five ported methods, so Bazel's own test no longer compiled
+against it. A class with kept functions is now the original file with the ported bodies replaced
+(`lang::java::replace_bodies`); run the project's own test on the Rust-backed class, not only `diff`.
+
 ## Recording
 
 **Capture code tripped the project's coverage threshold.** Code `record --from-tests` appends to

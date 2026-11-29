@@ -1,9 +1,10 @@
 # bazel-rs
 
 A first slice of [Bazel](https://github.com/bazelbuild/bazel) (Apache-2.0) in Rust, through
-rust-anything: `net.starlark.java.spelling.SpellChecker`, the "did you mean 'x'?" suggester of
-Starlark's error messages (56 lines of Java, three static functions). This is one unit, not a port of
-Bazel (about 640k lines of Java in `src/main/java`).
+rust-anything, two units: `net.starlark.java.spelling.SpellChecker`, the "did you mean 'x'?" suggester of
+Starlark's error messages (56 lines, three static functions), and `lib/util/StringUtilities` (five of
+its six functions; `joinLines` is overloaded and stays in Java). This is two units, not a port of
+Bazel (546k lines of Java and tests).
 
 ## What was run
 
@@ -11,7 +12,7 @@ On Bazel at `24c5dcf` (shallow clone, 2026-11-28), JDK 21, x86-64 Linux, 4 vCPU:
 
 | Step | Result |
 | --- | --- |
-| `analyze --lang java` | 74 units; this one is ranked first (readiness 83, JNI bridge) |
+| `analyze --lang java` | 74 units on the first run (the walker then skipped every folder named `build`: 277 units now); this one is ranked first (readiness 83, JNI bridge) |
 | `bridge --lang java` | `editDistance`, `suggest`, `didYouMean` |
 | `record` | 4,365 cases of the Java original: 655 generated, 3,710 from `inputs.jsonl` (final sigma, `İ`, `ß`, surrogate pairs, `±int` bounds) |
 | `diff` | 4,365/4,365 match |
@@ -27,12 +28,30 @@ On Bazel at `24c5dcf` (shallow clone, 2026-11-28), JDK 21, x86-64 Linux, 4 vCPU:
 `suggest` returns `null` in Java for "no suggestion". The port returns `Option<String>`, and the
 recorded `null` cases match.
 
+### `StringUtilities` (`stringutilities-rs`)
+
+2026-11-29, same machine, real Guava 33.4.6 (from Gradle's `lib/`) and jsr305 on `CLASSPATH`:
+
+| Step | Result |
+| --- | --- |
+| `bridge` | `replaceAllLiteral`, `prettyPrintBytes`, `bytesCountToDisplayString`, `sanitizeControlChars`, `capitalize`; `joinLines` kept (overloaded) |
+| `record` | 20,071 cases of the Java original: 7,515 byte counts per function (every power of two and its neighbours, `Long.MAX_VALUE`, negatives, the `x.25`/`x.75` ties of `DecimalFormat("0.0")`), 2,758 literal replacements, 1,752 control-character strings, 531 capitalizations |
+| `diff` | 20,071/20,071 match, including the exceptions (`IllegalArgumentException: null`, `StringIndexOutOfBoundsException`) |
+| `fuzz` seeds 7919, 15838, 23757 | 481/481, 472/472, 467/467 fresh cases match |
+| `gate` | passes |
+| Break the port once | rounding the display value with `round()` instead of `{:.1}` fails 600 of 20,071, first at `bytesCountToDisplayString(1280)` (`1.2 KiB` expected) |
+| Bazel's own `StringUtilitiesTest` (7 tests) | passes on the Java original and on the Rust-backed class (the generated class is Bazel's file with the five bodies replaced, so `joinLines` and its Guava joiner are still there); Truth is shimmed for `isEqualTo`/`isEmpty` |
+
+The `capitalize("")` message is JDK 21's (`Range [0, 1) out of bounds for length 0`); JDK 17 words it
+differently. No speed number: the bridge crosses JNI on every call, and nothing was timed.
+
 ## Not done
 
 - No profile of a real Bazel build, so nothing says this unit is hot. `rust-anything profile` needs
   a Bazel binary to run a build under; building Bazel here was not attempted.
 - The Starlark lexer and parser (`syntax/`), the evaluator (`eval/`) and the options parser are the
-  next units; `analyze` marks them `caution`.
+  next units; `analyze` marks them `caution`. Of Bazel's 277 units, 93 are `ready`; most have no
+  function that crosses the bridge (they pass objects around).
 - No speed number: the bridge crosses JNI on every call, and nothing was timed.
 - Not run under Bazel's own build (`bazel test //src/test/java/net/starlark/java/spelling:all`).
 
@@ -40,7 +59,7 @@ recorded `null` cases match.
 
 ```sh
 scripts/setup.sh /path/to/clone            # clones Bazel, copies spelling-rs to rust/, points root at it
-JSR305=.../jsr305-3.0.2.jar JUNIT=.../junit-4.13.2.jar HAMCREST=.../hamcrest-core-1.3.jar \
+GUAVA=.../guava-33.4.6-jre.jar JSR305=.../jsr305-3.0.2.jar JUNIT=.../junit-4.13.2.jar HAMCREST=.../hamcrest-core-1.3.jar \
   scripts/verify.sh /path/to/clone         # record, build, diff, gate, fuzz, then the JUnit test twice
 ```
 

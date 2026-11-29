@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Records, builds, diffs and gates the spelling port, then runs Bazel's own SpellCheckerTest on
-# the original and on the Rust-backed class. Needs a JDK (21 is enough for this unit; the whole
+# the original and on the Rust-backed class; then the same for StringUtilities (guava on CLASSPATH). Needs a JDK (21 is enough for this unit; the whole
 # Bazel tree needs 22+, which is why `record` compiles only the unit and what it uses),
 # `rust-anything` on PATH, and jsr305 plus JUnit 4 jars (CLASSPATH below).
 set -euo pipefail
 dest="${1:?usage: verify.sh <bazel clone made by setup.sh>}"
 here="$(cd "$(dirname "$0")" && pwd)"
 crate="$dest/rust/spelling-rs"
-: "${JSR305:?set JSR305 to jsr305-3.0.2.jar}" "${JUNIT:?set JUNIT to junit-4.13.2.jar}" "${HAMCREST:?set HAMCREST to hamcrest-core-1.3.jar}"
+: "${GUAVA:?set GUAVA to guava-33.4.6-jre.jar}" "${JSR305:?set JSR305 to jsr305-3.0.2.jar}" "${JUNIT:?set JUNIT to junit-4.13.2.jar}" "${HAMCREST:?set HAMCREST to hamcrest-core-1.3.jar}"
 export CLASSPATH="$JSR305"
 rust-anything record "$crate" --inputs "$crate/inputs.jsonl"
 rust-anything build "$crate"
@@ -32,4 +32,27 @@ for mode in original rust; do
   echo "== SpellCheckerTest on the $mode implementation"
   java -Drust-anything.lib.spelling_rs="$crate/target/release/libspelling_rs.so" \
     -cp "$work/$mode:$cp" org.junit.runner.JUnitCore net.starlark.java.spelling.SpellCheckerTest
+done
+
+# StringUtilities (lib/util): real Guava, Truth shimmed for assertThat().isEqualTo/isEmpty.
+crate="$dest/rust/stringutilities-rs"
+export CLASSPATH="$GUAVA:$JSR305"
+rust-anything record "$crate" --inputs "$crate/inputs.jsonl"
+rust-anything build "$crate"
+rust-anything diff "$crate"
+rust-anything gate "$crate"
+for seed in 7919 15838 23757; do rust-anything fuzz "$crate" --seed "$seed"; done
+test_src="$dest/src/test/java/com/google/devtools/build/lib/util/StringUtilitiesTest.java"
+cp="$JUNIT:$HAMCREST:$GUAVA:$JSR305"
+for mode in original rust; do
+  mkdir -p "$work/su-$mode"
+  if [ "$mode" = original ]; then
+    src=("$dest/src/main/java/com/google/devtools/build/lib/util/StringUtilities.java")
+  else
+    src=("$crate/java/com/google/devtools/build/lib/util/StringUtilities.java" "$crate"/java/rustanything/*.java)
+  fi
+  javac -nowarn -encoding UTF-8 -cp "$cp" -d "$work/su-$mode" "$here/shim/com/google/common/truth/Truth.java" "${src[@]}" "$test_src"
+  echo "== StringUtilitiesTest on the $mode implementation"
+  java -Drust-anything.lib.stringutilities_rs="$crate/target/release/libstringutilities_rs.so" \
+    -cp "$work/su-$mode:$cp" org.junit.runner.JUnitCore com.google.devtools.build.lib.util.StringUtilitiesTest
 done

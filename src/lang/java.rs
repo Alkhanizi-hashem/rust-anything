@@ -29,6 +29,43 @@ const SKIP_DIRS: &[&str] = &[
     "bin",
 ];
 
+/// `source` with the body of each `(name, line, new_body)` method replaced: the method whose name is
+/// `name` and whose declaration spans the 1-based `line`. Everything else (fields, helpers, kept
+/// overloads, comments) stays as it was. `None` when a method is not found.
+pub(crate) fn replace_bodies(source: &str, edits: &[(&str, u32, String)]) -> Option<String> {
+    let tree = syntax::parse(&language(), source)?;
+    let mut found: Vec<(usize, usize, String)> = Vec::new();
+    let mut stack = vec![tree.root_node()];
+    while let Some(node) = stack.pop() {
+        if node.kind() == "method_declaration" {
+            let name = node.child_by_field_name("name")?;
+            let text = &source[name.byte_range()];
+            let row = name.start_position().row as u32 + 1;
+            if let Some((_, _, body)) = edits.iter().find(|(n, line, _)| {
+                *n == text && (node.start_position().row as u32 + 1..=row).contains(line)
+            }) && let Some(block) = node.child_by_field_name("body")
+            {
+                found.push((
+                    block.start_byte(),
+                    block.end_byte(),
+                    format!("{{\n        {body}\n    }}"),
+                ));
+            }
+        }
+        let mut cursor = node.walk();
+        stack.extend(node.children(&mut cursor));
+    }
+    if found.len() != edits.len() {
+        return None;
+    }
+    found.sort_by_key(|f| std::cmp::Reverse(f.0));
+    let mut out = source.to_string();
+    for (start, end, text) in found {
+        out.replace_range(start..end, &text);
+    }
+    Some(out)
+}
+
 /// Whether `dir` sits under a folder named `src`: there `build`, `out` or `bin` is a package name
 /// (Bazel's `com/google/devtools/build/lib`), not a build output.
 fn inside_source_tree(root: &Path, dir: &Path) -> bool {

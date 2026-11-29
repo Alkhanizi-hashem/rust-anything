@@ -1,0 +1,138 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "<the original sources; see demo/real-world/README.md>",
+  "unit": "src/main/java/com/google/devtools/build/lib/util/StringUtilities.java",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "stringutilities-rs",
+  "exports": [
+    {
+      "name": "replaceAllLiteral",
+      "file": "src/main/java/com/google/devtools/build/lib/util/StringUtilities.java",
+      "line": 70,
+      "params": [
+        {
+          "name": "input",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "literal",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "replacement",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "com.google.devtools.build.lib.util.StringUtilities.replaceAllLiteral(String input, String literal, String replacement)"
+    },
+    {
+      "name": "prettyPrintBytes",
+      "file": "src/main/java/com/google/devtools/build/lib/util/StringUtilities.java",
+      "line": 96,
+      "params": [
+        {
+          "name": "bytes",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "long"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "com.google.devtools.build.lib.util.StringUtilities.prettyPrintBytes(long bytes)"
+    },
+    {
+      "name": "bytesCountToDisplayString",
+      "file": "src/main/java/com/google/devtools/build/lib/util/StringUtilities.java",
+      "line": 118,
+      "params": [
+        {
+          "name": "bytes",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "long"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "com.google.devtools.build.lib.util.StringUtilities.bytesCountToDisplayString(long bytes)"
+    },
+    {
+      "name": "sanitizeControlChars",
+      "file": "src/main/java/com/google/devtools/build/lib/util/StringUtilities.java",
+      "line": 139,
+      "params": [
+        {
+          "name": "message",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "com.google.devtools.build.lib.util.StringUtilities.sanitizeControlChars(String message)"
+    },
+    {
+      "name": "capitalize",
+      "file": "src/main/java/com/google/devtools/build/lib/util/StringUtilities.java",
+      "line": 144,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "com.google.devtools.build.lib.util.StringUtilities.capitalize(String s)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "joinLines",
+      "file": "src/main/java/com/google/devtools/build/lib/util/StringUtilities.java",
+      "line": 48,
+      "reason": "overloaded: one name, several signatures"
+    }
+  ]
+}

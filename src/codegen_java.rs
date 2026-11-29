@@ -510,6 +510,7 @@ pub fn wrappers(m: &Manifest, api: &crate::codegen::PortApi) -> Vec<(String, Str
     let typed = direct_names(m, api);
     let native = java_native_class(m);
     let mut classes: Vec<(String, Vec<String>)> = Vec::new();
+    let mut bodies: Vec<(String, String, u32, String)> = Vec::new();
     for f in &m.exports {
         let (class, name) = receiver(f);
         let ret = f.native_return.as_deref().unwrap_or("void");
@@ -558,6 +559,7 @@ pub fn wrappers(m: &Manifest, api: &crate::codegen::PortApi) -> Vec<(String, Str
                 boxed(ret)
             )
         };
+        bodies.push((f.file.clone(), name.to_string(), f.line, body.clone()));
         let method = format!(
             "    /** The Rust port of `{}` (`{}:{}`). */\n    @SuppressWarnings(\"unchecked\")\n    public static {ret} {name}({}) {{\n        {body}\n    }}\n",
             f.prototype.as_deref().unwrap_or(&f.name),
@@ -591,6 +593,22 @@ pub fn wrappers(m: &Manifest, api: &crate::codegen::PortApi) -> Vec<(String, Str
                  public final class {simple} {{\n    private {simple}() {{}}\n\n{}}}\n",
                 methods.join("\n")
             );
+            // A class that keeps some functions in Java (an overload, a callback-taking one) must
+            // still have them: the wrapper is then the original file with the ported bodies replaced.
+            let file = m.exports.iter().find(|f| receiver(f).0 == class).map(|f| &f.file);
+            if let Some(file) = file
+                && m.js_only.iter().any(|j| &j.file == file)
+                && let Ok(source) = std::fs::read_to_string(m.root.join(file))
+            {
+                let edits: Vec<(&str, u32, String)> = bodies
+                    .iter()
+                    .filter(|(f, _, _, _)| f == file)
+                    .map(|(_, n, l, b)| (n.as_str(), *l, b.clone()))
+                    .collect();
+                if let Some(rewritten) = crate::lang::java::replace_bodies(&source, &edits) {
+                    return (path, rewritten);
+                }
+            }
             (path, out)
         })
         .collect()

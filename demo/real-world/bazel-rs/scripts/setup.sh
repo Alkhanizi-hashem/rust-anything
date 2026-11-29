@@ -11,13 +11,15 @@ fi
 git -C "$dest" fetch --depth 1 origin 24c5dcf 2>/dev/null || true
 echo "Bazel at $(git -C "$dest" rev-parse --short HEAD): $dest"
 mkdir -p "$dest/rust"
-(cd "$here/spelling-rs" && tar cf - --exclude=./target --exclude=./.rust-anything .) | (mkdir -p "$dest/rust/spelling-rs" && cd "$dest/rust/spelling-rs" && tar xf -)
-# Point the manifest at the clone.
-python3 - "$dest" <<'PY'
+for crate in spelling-rs stringutilities-rs; do
+  (cd "$here/$crate" && tar cf - --exclude=./target --exclude=./.rust-anything .) | (mkdir -p "$dest/rust/$crate" && cd "$dest/rust/$crate" && tar xf -)
+  # Point the manifest at the clone.
+  python3 - "$dest" "$crate" <<'PY'
 import json, sys
-p = sys.argv[1] + "/rust/spelling-rs/rust-anything.json"
+p = sys.argv[1] + "/rust/" + sys.argv[2] + "/rust-anything.json"
 m = json.load(open(p))
 m["root"] = "../.."
 json.dump(m, open(p, "w"), indent=2)
 PY
+done
 echo "Next: scripts/verify.sh $dest"
