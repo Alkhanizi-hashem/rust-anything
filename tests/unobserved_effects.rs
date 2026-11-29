@@ -426,3 +426,48 @@ fn c_keeps_an_array_pointer_and_its_length() {
     assert_eq!(exports, ["twice"]);
     assert_eq!(kept.len(), 2, "{kept:?}");
 }
+
+#[test]
+fn ruby_keeps_a_symbol_parameter() {
+    assert_split(
+        Lang::Ruby,
+        "s.rb",
+        "module S\n\
+         \x20 # @param mode [Symbol]\n\
+         \x20 # @return [String]\n\
+         \x20 def self.kind(mode)\n    case mode\n    when :a then \"A\"\n    else \"other\"\n    end\n  end\n\n\
+         \x20 # @param n [Integer]\n\
+         \x20 # @return [Integer]\n\
+         \x20 def self.twice(n)\n    n * 2\n  end\nend\n",
+        "twice",
+        &[("kind", "Symbol")],
+    );
+}
+
+#[test]
+fn exports_that_read_the_environment_or_shared_state_are_kept() {
+    assert_split(
+        Lang::Python,
+        "e.py",
+        "import os\n\nCOUNT = 0\n\n\
+         def home() -> str:\n    return os.environ.get('HOME', '')\n\n\
+         def counter() -> int:\n    global COUNT\n    COUNT += 1\n    return COUNT\n\n\
+         def twice(n: int) -> int:\n    return n * 2\n",
+        "twice",
+        &[("home", "reads the environment"), ("counter", "state")],
+    );
+    assert_split(
+        Lang::Ruby,
+        "e.rb",
+        "module E\n\
+         \x20 # @return [String]\n\
+         \x20 def self.env_name\n    ENV.fetch('HOME')\n  end\n\n\
+         \x20 # @return [Integer]\n\
+         \x20 def self.bump\n    @count += 1\n  end\n\n\
+         \x20 # @param n [Integer]\n\
+         \x20 # @return [Integer]\n\
+         \x20 def self.twice(n)\n    n * 2\n  end\nend\n",
+        "twice",
+        &[("env_name", "reads the environment"), ("bump", "state")],
+    );
+}
