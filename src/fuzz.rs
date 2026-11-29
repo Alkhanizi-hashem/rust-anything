@@ -55,6 +55,14 @@ pub struct FuzzOutcome {
     /// Cases appended to `cases.jsonl` (`--keep`).
     pub kept: usize,
     pub recording: PathBuf,
+    /// Fresh inputs the original could not be recorded on (its result could not be encoded, or it
+    /// ended the run): they were not compared.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub dropped: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 const SHOWN: usize = 20;
@@ -262,10 +270,12 @@ fn record_and_diff(
         .ok()
         .and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok())
         .map_or(0, |t| t.len());
+        let dropped = harness::last_dropped(record_opts.crate_dir);
         bail!(
             "{} input{} generated, and none could be recorded ({timed_out} timed out in the \
-             original): nothing was compared, so this is not a pass. Raise RUST_ANYTHING_CASE_TIMEOUT \
-             (seconds), or check that the original runs",
+             original, {dropped} could not be recorded: its result could not be encoded, or it \
+             ended the run): nothing was compared, so this is not a pass. Raise \
+             RUST_ANYTHING_CASE_TIMEOUT (seconds), or check that the original runs",
             cases.len(),
             if cases.len() == 1 { " was" } else { "s were" },
         );
@@ -295,8 +305,10 @@ pub fn fuzz(opts: &FuzzOptions) -> Result<FuzzOutcome> {
     let seed = opts.seed.unwrap_or_else(random_seed);
     let recording = crate_dir.join(CASES);
     let original = std::fs::read_to_string(&recording).unwrap_or_default();
-    let mut seen: HashSet<String> = lines(&original)
-        .filter_map(|(_, c)| case_keys(&c).into_iter().next())
+    let recorded: Vec<Value> = lines(&original).map(|(_, c)| c).collect();
+    let mut seen: HashSet<String> = recorded
+        .iter()
+        .filter_map(|c| case_keys(c).into_iter().next())
         .collect();
     let (record_opts, diff_opts) =
         drivers(&crate_dir, opts.cases, opts.resolve_from, opts.node_args);
@@ -310,19 +322,24 @@ pub fn fuzz(opts: &FuzzOptions) -> Result<FuzzOutcome> {
         mismatches: Vec::new(),
         kept: 0,
         recording: recording.clone(),
+        dropped: 0,
     };
     let mut keep = String::new();
+    let mut empty_rounds = 0;
     let started = Instant::now();
     {
         let _restore = Restore::new(&[
             recording.clone(),
             crate_dir.join(WORK_DIR).join(harness::TIMED_OUT),
+            crate_dir.join(WORK_DIR).join(harness::DROPPED),
         ]);
         loop {
             let salt = splitmix(seed.wrapping_add(outcome.rounds)) | 0x100;
             outcome.rounds += 1;
-            let (generated, _, _) = harness::generate_cases_salted(&record_opts, &manifest, salt)?;
+            let generated =
+                harness::generate_cases_salted(&record_opts, &manifest, salt, &recorded)?;
             let fresh: Vec<Value> = generated
+                .cases
                 .into_iter()
                 .filter(|c| {
                     case_keys(c)
@@ -332,9 +349,17 @@ pub fn fuzz(opts: &FuzzOptions) -> Result<FuzzOutcome> {
                 })
                 .collect();
             if fresh.is_empty() {
+                // This round's seed made nothing new. With a time budget the next round has
+                // another seed; a generator that stays exhausted is given up on.
+                empty_rounds += 1;
+                let more = opts.time.is_some_and(|budget| started.elapsed() < budget);
+                if more && empty_rounds < 1000 {
+                    continue;
+                }
                 break;
             }
             let (ran, d) = record_and_diff(&record_opts, &diff_opts, &manifest, &fresh)?;
+            outcome.dropped += harness::last_dropped(&crate_dir);
             outcome.cases += d.total;
             outcome.passed += d.passed;
             outcome.failed += d.failed;
@@ -370,6 +395,17 @@ pub fn fuzz(opts: &FuzzOptions) -> Result<FuzzOutcome> {
         }
     }
     let _ = std::fs::remove_dir_all(crate_dir.join(WORK_DIR).join("coverage"));
+    // Inputs were generated but none could be recorded and compared: nothing was verified, and
+    // that is a failure of the run, not "nothing new to try" (which `main` reports as such).
+    if outcome.cases == 0 && outcome.dropped > 0 {
+        bail!(
+            "no fresh cases were compared: {} generated input{} could not be recorded (the \
+             original's result could not be encoded, or it ended the run). Check the original \
+             on those inputs, or try another --seed",
+            outcome.dropped,
+            if outcome.dropped == 1 { "" } else { "s" },
+        );
+    }
     append_kept(&recording, original, &keep, harness::unicode_env())?;
     Ok(outcome)
 }
@@ -604,9 +640,11 @@ pub fn held_out(opts: &HeldOutOptions) -> Result<HeldOutOutcome> {
     };
     // The same salt as the first round of `fuzz --seed`, so the fresh half replays with it.
     let salt = splitmix(seed) | 0x100;
-    let (generated, _, _) = harness::generate_cases_salted(&record_opts, &manifest, salt)?;
+    let recorded: Vec<Value> = lines(&original).map(|(_, c)| c).collect();
+    let generated = harness::generate_cases_salted(&record_opts, &manifest, salt, &recorded)?;
     let mut fresh_keys = HashSet::new();
     let mut cases: Vec<Value> = generated
+        .cases
         .into_iter()
         .filter(|c| {
             case_keys(c).into_iter().next().is_some_and(|k| {
@@ -630,6 +668,7 @@ pub fn held_out(opts: &HeldOutOptions) -> Result<HeldOutOutcome> {
         let _restore = Restore::new(&[
             recording.clone(),
             crate_dir.join(WORK_DIR).join(harness::TIMED_OUT),
+            crate_dir.join(WORK_DIR).join(harness::DROPPED),
         ]);
         (ran, d) = record_and_diff(&record_opts, &diff_opts, &manifest, &cases)?;
     }
