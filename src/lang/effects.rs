@@ -428,6 +428,42 @@ pub fn reason(lang: Lang, params: &[&str], code: &str) -> Option<String> {
     None
 }
 
+/// The untyped parameter that the body calls (`plugin(1)`): a function value, which a Rust port
+/// can neither take nor call. Judged from the text, so only a call of the bare name counts.
+pub fn called_param(lang: Lang, untyped: &[&str], code: &str) -> Option<String> {
+    let code = blank(lang, code);
+    // `items.map(fn)`: the callback is called by the method it is handed to.
+    const HANDED_TO: &[&str] = &[
+        ".map(", ".forEach(", ".filter(", ".reduce(", ".some(", ".every(", ".find(", ".findIndex(",
+        ".flatMap(", ".sort(", ".then(", ".catch(", ".replace(", ".replaceAll(",
+    ];
+    untyped.iter().find_map(|name| {
+        let handed = HANDED_TO.iter().any(|m| {
+            code.match_indices(m).any(|(i, _)| {
+                let arg = &code[i + m.len()..];
+                arg.trim_start().starts_with(name)
+                    && !arg.trim_start()[name.len()..].starts_with(is_ident)
+            })
+        });
+        if handed {
+            return Some(format!(
+                "hands its parameter `{name}` to a method that calls it: a function value cannot cross the bridge"
+            ));
+        }
+        let at = find_all(&code, name).find(|&at| {
+            let after = &code[at + name.len()..];
+            after.trim_start_matches([' ', '\t']).starts_with('(')
+                && !after.chars().next().is_some_and(is_ident)
+        })?;
+        // `function f(plugin)` is the declaration, not a call.
+        let line_start = code[..at].rfind('\n').map_or(0, |n| n + 1);
+        let head = code[line_start..at].trim_end();
+        (!head.ends_with("function") && !head.ends_with("function*")).then(|| {
+            format!("calls its parameter `{name}`: a function value cannot cross the bridge")
+        })
+    })
+}
+
 /// Whether the text of a function body has a `return` that gives a value (`return x`, not a bare
 /// `return;`). Used for languages where an unannotated function that never returns a value
 /// returns nothing.

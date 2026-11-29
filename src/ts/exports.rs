@@ -536,7 +536,14 @@ fn inferred_returns(returns: String, code: &str, generator: bool, block_body: bo
 /// or changes an argument in place.
 fn effect_blocker(params: &[Param], code: &str) -> Option<String> {
     let names: Vec<&str> = params.iter().map(|p| p.name.as_str()).collect();
-    crate::lang::effects::reason(crate::lang::Lang::Ts, &names, code)
+    // An untyped parameter that the body calls is a function.
+    let untyped: Vec<&str> = params
+        .iter()
+        .filter(|p| p.ts_type == "unknown" && !p.rest)
+        .map(|p| p.name.as_str())
+        .collect();
+    crate::lang::effects::called_param(crate::lang::Lang::Ts, &untyped, code)
+        .or_else(|| crate::lang::effects::reason(crate::lang::Lang::Ts, &names, code))
 }
 
 fn uses_instanceof(code: &str) -> bool {

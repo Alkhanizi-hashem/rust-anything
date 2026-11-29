@@ -46,6 +46,11 @@ fn bridge_one(lang: Lang, file: &str, source: &str) -> (Vec<String>, Vec<String>
 
 fn assert_split(lang: Lang, file: &str, source: &str, pure: &str, kept: &[(&str, &str)]) {
     let (exports, reasons) = bridge_one(lang, file, source);
+    // A class that can be bridged is listed as `class Name`; the functions are what is judged here.
+    let exports: Vec<String> = exports
+        .into_iter()
+        .filter(|e| !e.starts_with("class "))
+        .collect();
     assert_eq!(exports, [pure], "{file}: bridged {exports:?}, kept {reasons:?}");
     for (name, why) in kept {
         assert!(
@@ -334,4 +339,47 @@ fn go_function_returning_only_an_error_is_bridged_because_the_error_is_recorded(
         "package e\n\nimport \"errors\"\n\nfunc Check(n int) error { if n < 0 { return errors.New(\"neg\") }; return nil }\n",
     );
     assert_eq!(exports, ["Check"]);
+}
+
+// Functions that take a callback or a class instance cross as JSON: the port cannot call the
+// callback, a recording holds only throws or a flattened object, and the diff is vacuous.
+
+#[test]
+fn typescript_keeps_function_valued_and_instance_valued_parameters() {
+    assert_split(
+        Lang::Ts,
+        "t.ts",
+        "export class Config { private v = 3; get(): number { return this.v } }\n\
+         export interface Svc { run(x: number): number }\n\
+         export interface Plain { n: number; tags: string[] }\n\
+         export function fromCfg(c: Config, n: number): number { return c.get() + n }\n\
+         export function useSvc(s: Svc): number { return s.run(1) }\n\
+         export function log(l: Logger): number { return 1 }\n\
+         export function make(): Config { return new Config() }\n\
+         export function size(p: Plain, mode: 'A' | 'B', when: Date): number { return p.n }\n",
+        "size",
+        &[
+            ("fromCfg", "`Config`"),
+            ("useSvc", "function members"),
+            ("log", "`Logger`"),
+            ("make", "`Config`"),
+        ],
+    );
+}
+
+#[test]
+fn untyped_javascript_keeps_a_parameter_it_calls() {
+    assert_split(
+        Lang::Ts,
+        "u.js",
+        "export function use(plugin) { return plugin(1) }\n\
+         export function each(items, fn) { const out = []; for (const i of items) out.push(fn(i)); return out }\n\
+         export function pass(items, fn) { return items.map(fn) }\n\
+         export function double(n) { return n * 2 }\n",
+        "double",
+        &[
+            ("use", "calls its parameter `plugin`"),
+            ("each", "calls its parameter `fn`"),
+        ],
+    );
 }
