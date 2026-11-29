@@ -183,6 +183,76 @@ impl<'a> TypesByName<'a> {
         Self { by_name }
     }
 
+    /// Why `word`, a name in a type, is not known to be data: a capitalized name that is neither
+    /// a built-in data type nor declared in the project (`Logger`, a class, a library's type), or a
+    /// project type that mentions one. `None` for anything else, lowercase words included.
+    fn opaque(&self, word: &str) -> Option<String> {
+        self.opaque_in(word, &mut std::collections::HashSet::new())
+            .map(|name| {
+                if name == word {
+                    format!(
+                        "uses `{word}`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+                    )
+                } else {
+                    format!("uses `{word}`, which mentions `{name}`, a class or library type")
+                }
+            })
+    }
+
+    fn opaque_in(
+        &self,
+        word: &str,
+        seen: &mut std::collections::HashSet<String>,
+    ) -> Option<String> {
+        if !word.starts_with(|c: char| c.is_ascii_uppercase()) || DATA_TYPES.contains(&word) {
+            return None;
+        }
+        let Some(t) = self.by_name.get(word) else {
+            return Some(word.to_string());
+        };
+        if !seen.insert(word.to_string()) {
+            return None;
+        }
+        // The type's own type parameters (`interface Box<T>`) are not mentions.
+        let header = t.text.lines().next().unwrap_or("");
+        let params: Vec<&str> = header
+            .split_once('<')
+            .and_then(|(_, rest)| rest.split_once('>'))
+            .map(|(p, _)| {
+                p.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
+                    .filter(|w| !w.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let body = without_literals(&t.text);
+        let mut rest = body.as_str();
+        while let Some(start) = rest.find(|c: char| c.is_ascii_uppercase()) {
+            rest = &rest[start..];
+            let end = rest
+                .find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
+                .unwrap_or(rest.len());
+            let (name, after) = rest.split_at(end);
+            let before_ok = body[..body.len() - rest.len()]
+                .chars()
+                .next_back()
+                .is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '$' || c == '.'));
+            let after = after.trim_start();
+            // A property called `Name:` or `Name?:` is a key, not a type.
+            let key = after.starts_with(':') || after.starts_with("?:");
+            rest = after_name(rest, end);
+            if before_ok
+                && !key
+                && name.len() > 2
+                && name != word
+                && !params.contains(&name)
+                && let Some(found) = self.opaque_in(name, seen)
+            {
+                return Some(found);
+            }
+        }
+        None
+    }
+
     /// Whether values of the local type `name` can hold functions: the type has a function or
     /// method member, or extends or mentions a type that does.
     fn has_functions(&self, name: &str) -> bool {
@@ -197,15 +267,25 @@ impl<'a> TypesByName<'a> {
             return false;
         };
         let text = &t.text;
-        let method = text.lines().skip(1).any(|l| {
-            let l = l.trim().trim_start_matches("readonly ");
-            l.contains('(')
-                && l.split('(').next().is_some_and(|head| {
-                    !head.is_empty()
-                        && head
-                            .chars()
-                            .all(|c| c.is_alphanumeric() || c == '_' || c == '?')
-                })
+        // Members are split by line and by `;`, the declaration's own head (`interface A {`) is
+        // dropped, so a one-line `interface Svc { run(x: number): number }` is read too.
+        let body = text.split_once('{').map_or("", |(_, body)| body);
+        let method = body.split(['\n', ';']).any(|l| {
+            let l = l.trim().trim_start_matches("readonly ").trim();
+            let Some((head, _)) = l.split_once('(') else {
+                return false;
+            };
+            // A call or construct signature (`(x: number): number`, `new (x: number): T`), or a
+            // method (`run(x)`, `map<T>(x: T)`, `m?(x)`).
+            let head = head.trim();
+            let generic_end = head.find('<').unwrap_or(head.len());
+            let name = head[..generic_end].trim_end_matches('?');
+            head.is_empty()
+                || head == "new"
+                || (!name.is_empty()
+                    && name
+                        .chars()
+                        .all(|c| c.is_alphanumeric() || c == '_' || c == '$'))
         });
         if text.contains("=>") || method {
             return true;
@@ -280,6 +360,16 @@ fn unobserved_reason(f: &ExportedFn) -> Option<String> {
 /// The part of [`js_only_reason`] that judges the signature, which holds for a class's methods
 /// as well: a method that returns nothing is seen through the calls that follow it.
 fn signature_reason(f: &ExportedFn, local_types: &[LocalType]) -> Option<String> {
+    // A function type is the plainest reason, and the one a `.d.ts` or JSDoc gives an untyped
+    // function whose body only calls its parameter.
+    if f.params
+        .iter()
+        .map(|p| p.ts_type.as_str())
+        .chain(std::iter::once(f.returns.as_str()))
+        .any(|t| t.contains("=>"))
+    {
+        return Some("takes or returns a function".into());
+    }
     if let Some(blocker) = &f.blocker {
         return Some(blocker.clone());
     }
@@ -299,11 +389,20 @@ fn signature_reason(f: &ExportedFn, local_types: &[LocalType]) -> Option<String>
         return Some("takes or returns a function".into());
     }
     let words = |t: &str| -> Vec<String> {
-        t.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
+        without_literals(t)
+            .split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
             .filter(|w| !w.is_empty())
             .map(str::to_string)
             .collect()
     };
+    // A TS/JS type the bridge cannot see through (a class, an external or a library type) would
+    // cross as a plain JSON object: the port could not call its methods and a recording of it
+    // holds the flattened object or only throws. Types read from other languages are in the
+    // dialect, which has no such names.
+    let ts = crate::lang::Lang::Ts
+        .extensions()
+        .iter()
+        .any(|e| f.file.ends_with(&format!(".{e}")));
     let mut by_name: Option<TypesByName> = None;
     for t in &types {
         for word in words(t) {
@@ -327,10 +426,89 @@ fn signature_reason(f: &ExportedFn, local_types: &[LocalType]) -> Option<String>
             {
                 return Some(format!("uses `{word}`, which has function members"));
             }
+            if ts
+                && let Some(why) = by_name
+                    .get_or_insert_with(|| TypesByName::new(local_types))
+                    .opaque(&word)
+            {
+                return Some(why);
+            }
         }
     }
     None
 }
+
+fn after_name(rest: &str, end: usize) -> &str {
+    &rest[end..]
+}
+
+/// `t` with the insides of string literals blanked (`'A' | 'B'` names no type `A`).
+fn without_literals(t: &str) -> String {
+    let mut out = String::with_capacity(t.len());
+    let mut quote = None;
+    for c in t.chars() {
+        match (quote, c) {
+            (None, '\'' | '"' | '`') => {
+                quote = Some(c);
+                out.push(' ');
+            }
+            (Some(q), c) if c == q => {
+                quote = None;
+                out.push(' ');
+            }
+            (Some(_), _) => out.push(' '),
+            (None, c) => out.push(c),
+        }
+    }
+    out
+}
+
+/// Types a bridge carries as data though they are not declared in the project.
+const DATA_TYPES: &[&str] = &[
+    "Array",
+    "ReadonlyArray",
+    "Record",
+    "Partial",
+    "Required",
+    "Readonly",
+    "Pick",
+    "Omit",
+    "NonNullable",
+    "Exclude",
+    "Extract",
+    "Promise",
+    "Awaited",
+    "Map",
+    "Set",
+    "ReadonlyMap",
+    "ReadonlySet",
+    "Date",
+    "Uint8Array",
+    "Uint8ClampedArray",
+    "Int8Array",
+    "Int16Array",
+    "Uint16Array",
+    "Int32Array",
+    "Uint32Array",
+    "Float32Array",
+    "Float64Array",
+    "BigInt64Array",
+    "BigUint64Array",
+    "ArrayBuffer",
+    "Buffer",
+    "Error",
+    "Object",
+    "String",
+    "Number",
+    "Boolean",
+    "BigInt",
+    "NaN",
+    "Infinity",
+    "Uppercase",
+    "Lowercase",
+    "Capitalize",
+    "Uncapitalize",
+];
 
 /// For each of a unit's functions, why it reaches state the original owns: it takes or returns an
 /// object of a class, or calls a function of the unit that does, directly or through others
