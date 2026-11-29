@@ -59,16 +59,41 @@ aarch64, not speed. `scripts/pi-bench.sh` measures time, peak RAM and output equ
 
 Source maps (`--source-map`, the `sourceMap` option, an input map through `content`, `includeSources`,
 `root`, `filename`, `url=inline`) are ported (`core/src/sourcemap.rs`, the printer's mapping hooks in
-`output.rs`) and checked against Terser's map byte for byte (below). Not ported: an input map in `sections`
-or with sources, names or `sourcesContent` that are not strings (refused after everything else has run),
-`-p acorn`,
-`-p spidermonkey` and the spidermonkey output formats, TypeScript parsing (an experimental option
-that is off). Known differences: Terser crashes on some BigInt expressions where Rust keeps them;
-`Math.pow` can differ by one ulp in about 1.7% of inexact folds; `localeCompare`, non-ASCII
-`normalize` and `matchAll` are not folded; regular expressions with named groups, look-behind,
-`\p{..}` or the `v` flag are never evaluated; Rust compresses left-leaning chains deeper than Node
-accepts; the scope graph keeps its `Rc` cycles, so a process that compresses thousands of inputs
-grows (the CLI exits after one).
+`output.rs`) and checked against Terser's own CLI, code and `.map` file byte for byte: 1,383 JavaScript files
+(Terser's `node_modules` and `test/input`) under 4 option sets (`--source-map`; `-c -m`; `-b` with
+`includeSources,url=inline`; `-c passes=2 -m --toplevel` with `root`/`filename`; the first three re-run on the final code), and each of them minified again
+with its own map as `content` (a file and `content=inline`, plain and `-c -m`, 4 x 1,383 runs), plus 10 hand-made
+input maps in 12 option combinations each (`sourceRoot` with `..`, `file:` and `//` sources, unsorted segments,
+out-of-range sources and names); 0 differences. `cargo test` re-checks 41 of these command lines and 1,764 `sourceRoot`/source
+resolutions. Not ported: an input map in `sections` or with sources, names or `sourcesContent` that are not
+strings (refused after everything else has run).
+
+SpiderMonkey trees (`-p spidermonkey`, `-o spidermonkey`, `format.spidermonkey`; `core/src/mozilla.rs`, a
+port of `lib/mozilla-ast.js`) in both directions: `-o spidermonkey` prints the same JSON as Terser for 1,383
+files under two option sets (plain and `-c -m`), and `-p spidermonkey` fed with acorn's tree of each file
+writes the same code (the files acorn accepts, two option sets); `cargo test` re-checks 17 snippets
+(78 runs). Terser 5.51.4's tokens have no end position, so `loc.end` is always `null` and `range` is never
+written, and the port reproduces that. Terser throws `Cannot read properties of null (reading 'definition')`
+for an anonymous `export default class {}` under `-m`; the port does not.
+
+`-p acorn`: acorn is not ported. The option parses each file with Terser's own parser, converts the tree to
+ESTree and back (the tree acorn gives for the same code), and the output of 1,383 files under three option
+sets is identical to Node's where acorn accepts the file (it parses scripts unless `--module`). Syntax errors
+are Terser's own messages, not acorn's, and code that acorn rejects but Terser accepts is accepted.
+
+TypeScript parsing (an experimental option that is off) is not ported. Known differences: Terser crashes on
+some BigInt expressions where Rust keeps them, and on `RegExp.$1` with `unsafe` (`Cannot read properties of
+undefined (reading '$1')`, as in `debug/src/browser.js`), which the port compresses. `Math.pow` matched V8 bit for bit on 1,350,000 random and
+special cases (`scripts/check-coverage/covbi/mathgen.mjs`, Node 22, V8 12.4, Linux; the older "1 ulp in 1.7%"
+figure no longer holds). Probes of the folds this list used to name (`localeCompare`, `normalize`,
+`matchAll`, `exec`, look-behind, named groups, `\\p{..}`, the `v` flag) give the same output as Node's with
+`unsafe`: Terser folds none of them except `localeCompare`'s ASCII cases and `String.prototype.match`, whose
+results now carry `index`, `input` and `groups` here too (`"abc".match(/b/).index` folded in Node and not in
+the port). Rust compresses left-leaning
+chains deeper than Node accepts. The scope graph is made of `Rc` cycles, which the JavaScript leaves to its
+garbage collector: `minify` now takes it apart once the code is printed (also what the compressor dropped),
+so a process that minifies many inputs stays flat (`cargo test` runs 18 inputs of 80 KB and allows 20 MB of
+growth; before, one 15 KB file cost about 1 MB per run). The command line skips that cleanup, it exits.
 
 ```sh
 cd core && cargo build --release           # core/target/release/terser

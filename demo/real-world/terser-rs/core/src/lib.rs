@@ -13,6 +13,7 @@ pub mod compress;
 pub mod deps;
 pub mod domprops;
 pub mod equivalent_to;
+pub mod mozilla;
 pub mod parse;
 pub mod propmangle;
 pub mod scope;

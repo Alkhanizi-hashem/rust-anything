@@ -3,7 +3,7 @@
 //! compressor's own option type.
 use super::{Options, defaults, keep_name_fn};
 use crate::node::Node;
-use crate::output::{self, OutputOptions};
+use crate::output;
 use crate::parse::{self, ParseOptions};
 use crate::scope::{JsError, KeepName, MangleOptions};
 use crate::val::Val;
@@ -35,7 +35,14 @@ pub fn parse_expression(code: &str) -> Result<Node, JsError> {
 
 /// `node.print_to_string()`.
 pub fn print_to_string(node: &Node) -> String {
-    output::print_to_string(node, &OutputOptions::default()).unwrap_or_default()
+    // `OutputStream()` with no options is a readonly stream: no comments are printed
+    match output::OutputStream::new(None) {
+        Ok(mut out) => {
+            node.print(&mut out, false);
+            out.get()
+        }
+        Err(_) => String::new(),
+    }
 }
 
 /// `AST_BlockStatement.prototype._codegen.call(fun, fun, OutputStream())`, then `code.get()`: the

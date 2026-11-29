@@ -415,6 +415,9 @@ pub fn own_property(obj: &Ev, key: &str) -> Option<Ev> {
             if key == "length" {
                 return Some(Ev::Num(a.borrow().len() as f64));
             }
+            if let Some(v) = match_property(a, key) {
+                return Some(v);
+            }
             let i = array_index(key)?;
             a.borrow()
                 .get(i)
@@ -555,8 +558,20 @@ fn regexp_exec(
     })
 }
 
+thread_local! {
+    /// `index`, `input` and `groups` of the arrays `String.prototype.match` returned, by the address of
+    /// the array (which the entry keeps alive until [`forget_match_properties`]).
+    static MATCH_PROPERTIES: RefCell<std::collections::HashMap<usize, (ArrayRef, f64, Ev)>> =
+        RefCell::new(std::collections::HashMap::new());
+}
+
+/// Forgets the properties of the match arrays made so far.
+pub fn forget_match_properties() {
+    MATCH_PROPERTIES.with(|m| m.borrow_mut().clear());
+}
+
 fn match_to_array(m: &crate::js_regex::Match, input: &[u16]) -> Ev {
-    Ev::array(
+    let array = Ev::array(
         m.caps
             .iter()
             .map(|c| match c {
@@ -564,7 +579,31 @@ fn match_to_array(m: &crate::js_regex::Match, input: &[u16]) -> Ev {
                 None => Ev::Undef,
             })
             .collect(),
-    )
+    );
+    if let Ev::Array(a) = &array {
+        let index = m.caps[0].map_or(0.0, |(s, _)| s as f64);
+        MATCH_PROPERTIES.with(|p| {
+            p.borrow_mut().insert(
+                Rc::as_ptr(a) as usize,
+                (a.clone(), index, str_of(input)),
+            )
+        });
+    }
+    array
+}
+
+/// `index`, `input` and `groups` of a match array (no named groups here: `groups` is `undefined`).
+fn match_property(a: &ArrayRef, key: &str) -> Option<Ev> {
+    MATCH_PROPERTIES.with(|p| {
+        let p = p.borrow();
+        let (_, index, input) = p.get(&(Rc::as_ptr(a) as usize))?;
+        match key {
+            "index" => Some(Ev::Num(*index)),
+            "input" => Some(input.clone()),
+            "groups" => Some(Ev::Undef),
+            _ => None,
+        }
+    })
 }
 
 fn advance(input: &[u16], i: usize, unicode: bool) -> usize {

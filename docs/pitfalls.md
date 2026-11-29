@@ -339,6 +339,24 @@ map made with an input map and with odd option values, not only the plain case.
 both outputs, and it also changed a corpus file that contains `.min.js.map` in its own code (two false
 `CODE` differences). Give both sides the same `url=` and compare the files as they are.
 
+**A node printed to a string kept its comments.** The compressor's `print_to_string()` (and the ESTree
+`raw` of a directive) is `OutputStream()` with no options, a readonly stream that prints no comments; the port
+passed the default options, so a `/*! ... */` before `"use strict"` came out inside `raw`. A `None` options
+argument is a different stream from the default options; check it in anything that prints a node to text.
+
+**A cleanup that walks the final tree misses what the printer empties.** The printer's `_destroy_ast` empties a
+function's body and arguments once it is printed, so a walk of the toplevel afterwards finds none of the
+symbols inside functions, and the scope graph's `Rc` cycles (symbol.scope, def.orig, label.thedef) stayed:
+a 15 KB file leaked about 1 MB per run. Release the links of a function's contents before the printer
+empties it, and register what the compressor can detach (scopes, labels, definitions) to cut their cycles
+too. Test a leak by running `minify` in a loop and reading the resident size (`tests/leak.rs`), once per
+construct: labels, closures and objects each leaked in a different way.
+
+**A corpus run listed a failure that was Terser's own crash.** `RegExp.$1` with `unsafe` throws in Terser
+(`global_objs.RegExp` is not there, `debug/src/browser.js`), so the port compressing the file showed up as
+`EXIT 1/0`. Read the original's error before treating a difference as the port's bug, and record it in the
+README as Terser's own failure.
+
 ## Numbers and claims
 
 **Benchmarks taken while other builds ran were off by a wide margin.** Run `bench` on a quiet

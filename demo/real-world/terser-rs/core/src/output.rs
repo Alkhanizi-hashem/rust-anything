@@ -1582,6 +1582,12 @@ impl OutputStream {
         if self.options.destroy_ast {
             for p in [Prop::body, Prop::argnames] {
                 if let Val::List(l) = scope.get(p) {
+                    // the printed function is not read again: cut the cycles of its symbols
+                    if crate::scope::release_enabled() {
+                        for n in l.borrow().iter().filter_map(Val::as_node) {
+                            crate::scope::release_links(&n);
+                        }
+                    }
                     l.borrow_mut().clear();
                 }
             }

@@ -779,6 +779,12 @@ pub fn mangle_properties(
     Ok(r)
 }
 
+/// What the JavaScript leaves to its garbage collector: see [`crate::scope::release_links`]. Run it on
+/// a tree nobody will use again, after it is printed.
+pub fn release_scopes(toplevel: &Node) {
+    crate::scope::release_links(toplevel);
+}
+
 /// The `walk(toplevel, ...)` of `minify` that drops `variables`, `enclosed` and `parent_scope`.
 pub fn destroy_scopes(toplevel: &Node) {
     crate::utils::walk(toplevel, |node| {

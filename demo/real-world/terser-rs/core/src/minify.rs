@@ -59,6 +59,8 @@ pub struct MinifyResult {
     /// The map as JSON text. With `asObject`, Terser's `map` is the object itself: that is `map_object`.
     pub map: Option<String>,
     pub map_object: Option<JsValue>,
+    /// `result.ast` with `format.spidermonkey`: the tree as ESTree.
+    pub moz_ast: Option<JsValue>,
     pub ast: Option<Node>,
     /// `result.timings`, in order: phase and seconds.
     pub timings: Option<Vec<(&'static str, f64)>>,
@@ -543,6 +545,14 @@ fn base64_encode(bytes: &[u8]) -> String {
     out
 }
 
+/// A tree built by `from_mozilla_ast` as the value `options.parse.toplevel` holds.
+fn node_value(v: &crate::val::Val) -> JsValue {
+    match v {
+        crate::val::Val::Node(n) => JsValue::Node(n.clone()),
+        _ => JsValue::Null,
+    }
+}
+
 fn refuse_source_map<T>() -> Result<T, MinifyError> {
     Err(MinifyError::NotPorted(
         "source maps are not supported by terser-rs".into(),
@@ -667,6 +677,8 @@ fn minify_inner(
         dump(&options.to_object(), &node_src)
     ));
 
+    crate::scope::forget_defs();
+    crate::js_builtins::forget_match_properties();
     // -- Parse phase --
     mark(&mut timings, "parse");
     let mut toplevel: Node;
@@ -680,12 +692,14 @@ fn minify_inner(
             options.parse = or(options.parse.clone(), JsValue::empty_obj());
             options.parse.set_prop("toplevel", JsValue::Null)?;
             let names = JsValue::Obj(sources.clone()).own_keys();
-            if options.parse.get_prop("spidermonkey")?.truthy() {
-                // `files = [files]` puts the whole object where `from_mozilla_ast` expects a tree
-                return Err(Thrown::type_error("MOZ_TO_ME[node.type] is not a function").into());
-            }
+            let spidermonkey = options.parse.get_prop("spidermonkey")?.truthy();
             options.parse.delete_prop("spidermonkey");
-            for name in &names {
+            if spidermonkey {
+                // `files = [files]` puts the whole object where `from_mozilla_ast` expects a tree
+                let tree = crate::mozilla::from_mozilla_ast(&JsValue::Obj(sources.clone()))?;
+                options.parse.set_prop("toplevel", node_value(&tree))?;
+            }
+            for name in names.iter().filter(|_| !spidermonkey) {
                 options.parse.set_prop("filename", JsValue::str(name))?;
                 let text = sources.borrow().at(name);
                 let text = text
@@ -792,8 +806,12 @@ fn minify_inner(
     if format.get_prop("ast")?.truthy() {
         result.ast = Some(toplevel.clone());
     }
-    // `format.spidermonkey` builds a SpiderMonkey tree for `result.ast`, which no stage here reads
+    if format.get_prop("spidermonkey")?.truthy() {
+        result.ast = None;
+        result.moz_ast = Some(crate::mozilla::to_mozilla_ast(&toplevel)?);
+    }
     let mut format_source_map = false;
+    let mut release_after_print = false;
     let mut sink: Option<Rc<RefCell<SourceMap>>> = None;
     let mut refuse_at_end = false;
     let has_code = matches!(&format, JsValue::Obj(o) if o.borrow().has("code"));
@@ -814,6 +832,7 @@ fn minify_inner(
             // Destroy stuff to save RAM. (unless the deprecated `ast` option is on)
             format_options.set_prop("_destroy_ast", JsValue::Bool(true))?;
             deps::destroy_scopes(&toplevel);
+            release_after_print = true;
         }
         if options.source_map.truthy() {
             if options.source_map.get_prop("includeSources")?.truthy() && files_were_tree {
@@ -892,6 +911,13 @@ fn minify_inner(
             result.map = Some(text);
         }
         result.code = Some(code);
+        if release_after_print && crate::scope::release_enabled() {
+            // nothing reads the scope graph once the code is printed: cut its cycles
+            deps::release_scopes(&toplevel);
+            crate::scope::release_all_defs();
+        } else {
+            crate::scope::forget_defs();
+        }
     }
     if options.name_cache.truthy() && options.mangle.truthy() {
         let cache = options.mangle.get_prop("cache")?;

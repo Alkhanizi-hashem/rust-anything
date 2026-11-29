@@ -126,6 +126,10 @@ impl Node {
             .cloned()
             .unwrap_or(Val::Undef)
     }
+    /// Drops every property a module added to the node (`fixed`, `_squeezed`...).
+    pub fn clear_extra(&self) {
+        self.0.extra.borrow_mut().clear();
+    }
     pub fn set_x(&self, name: &'static str, v: Val) {
         self.0.extra.borrow_mut().insert(name, v);
     }

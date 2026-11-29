@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Terser port: `-p spidermonkey`, `-o spidermonkey` and `format.spidermonkey` (a port of `lib/mozilla-ast.js`, same
+  ESTree JSON and same code as Terser on 1,383 files); `-p acorn` runs Terser's own parser and the ESTree round
+  trip, since acorn itself is not ported (identical output to Node's where acorn accepts the file). `minify` takes the
+  scope graph apart once the code is printed, so a process that minifies many inputs no longer grows (one 15 KB file
+  cost about 1 MB per run); the `terser` binary skips that, it exits. `String.prototype.match` results carry `index`,
+  `input` and `groups` when the compressor folds them. `node.print_to_string()` in the compressor is a readonly
+  stream, as in Terser: comments are not printed.
 - Terser port: source maps. `--source-map` and the `sourceMap` option produce Terser's map (`includeSources`,
   `root`, `filename`, `url`, `url=inline`) and an input map (`content`, a file or `inline`) is read as
   `@jridgewell/trace-mapping` reads it, with its `sourceRoot` resolved as `resolve-uri` does. A map in

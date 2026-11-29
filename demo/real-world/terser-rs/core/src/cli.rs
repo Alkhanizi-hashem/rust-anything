@@ -977,25 +977,80 @@ fn run_cli_inner(io: &Rc<Io>, args: &[String]) -> CResult<()> {
         options.set_prop("timings", JsValue::Bool(true))?;
     }
 
+    let mut converted: Option<Node> = None;
     if pv("parse").truthy() {
         let p = pv("parse");
-        if p.get_prop("acorn")?.truthy() {
-            return cli.fatal("ERROR: terser-rs: the acorn parser option is not supported");
-        } else if p.get_prop("spidermonkey")?.truthy() {
-            // each file is read as a SpiderMonkey tree first: `JSON.parse(files[name])`
+        let acorn = p.get_prop("acorn")?.truthy();
+        if acorn || p.get_prop("spidermonkey")?.truthy() {
+            // each file becomes a SpiderMonkey tree, the bodies are joined into the first, and the
+            // tree is converted before `minify` runs. `spidermonkey` reads `JSON.parse(files[name])`;
+            // `acorn` is not ported, so a file is parsed by Terser's own parser and converted to the
+            // tree acorn would give for it.
+            let module = options.get_prop("module")?.truthy() || p.get_prop("module")?.truthy();
+            let mut tree: Option<JsValue> = None;
             for name in files.keys() {
-                if let Err(t) = json_parse(&files.at(&name).to_js_string()) {
-                    return cli.fatal_error(&t);
+                let text = files.at(&name).to_js_string();
+                let parsed = if acorn {
+                    let mut o = Obj::new();
+                    o.define("filename", JsValue::str(&name));
+                    o.define("module", JsValue::Bool(module));
+                    match deps::parse_program(&text, &JsValue::obj(o)) {
+                        Ok(top) => match crate::mozilla::to_mozilla_ast(&top) {
+                            Ok(v) => v,
+                            Err(t) => return cli.fatal_error(&t),
+                        },
+                        Err(DepsError::Syntax(e)) => {
+                            return cli.fatal(&format!("ERROR: {}", e.message));
+                        }
+                        Err(DepsError::Thrown(t)) => return cli.fatal_error(&t),
+                        Err(DepsError::NotPorted(m)) => {
+                            return cli.fatal(&format!("ERROR: terser-rs: {m}"));
+                        }
+                    }
+                } else {
+                    match json_parse(&text) {
+                        Ok(v) => v,
+                        Err(t) => return cli.fatal_error(&t),
+                    }
+                };
+                match &tree {
+                    None => tree = Some(parsed),
+                    Some(top) => {
+                        let mut body = match top.get_prop("body") {
+                            Ok(JsValue::Arr(a)) => a.borrow().clone(),
+                            Ok(other) => {
+                                return cli.fatal_error(&Thrown::type_error(format!(
+                                    "toplevel.body.concat is not a function ({})",
+                                    other.to_js_string()
+                                )));
+                            }
+                            Err(t) => return cli.fatal_error(&t),
+                        };
+                        match parsed.get_prop("body") {
+                            Ok(JsValue::Arr(a)) => body.extend(a.borrow().iter().cloned()),
+                            Ok(other) => body.push(other),
+                            Err(t) => return cli.fatal_error(&t),
+                        }
+                        if let Err(t) = top.set_prop("body", JsValue::arr(body)) {
+                            return cli.fatal_error(&t);
+                        }
+                    }
                 }
             }
-            return cli.fatal(
-                "ERROR: terser-rs: spidermonkey AST input/output is not supported by terser-rs",
-            );
+            match crate::mozilla::from_mozilla_ast(&tree.unwrap_or(JsValue::Null)) {
+                Ok(Val::Node(n)) => converted = Some(n),
+                Ok(_) => {}
+                Err(t) => return cli.fatal_error(&t),
+            }
         }
     }
 
     let files_ref = files.clone().into_ref();
-    let result = minify::minify(Files::Sources(files_ref.clone()), &options, true);
+    let input = match &converted {
+        Some(n) => Files::Toplevel(n.clone()),
+        None => Files::Sources(files_ref.clone()),
+    };
+    let result = minify::minify(input, &options, true);
     for warning in &result.warnings {
         cli.print_error(warning);
     }
@@ -1113,12 +1168,34 @@ fn run_cli_inner(io: &Rc<Io>, args: &[String]) -> CResult<()> {
         }
     } else if output_is("spidermonkey") {
         // the second `minify(result.code, ...)` has nothing to parse without code
-        let Some(_code) = &result.code else {
+        let Some(code) = &result.code else {
             return cli.fatal("ERROR: no source file given");
         };
-        return cli.fatal(
-            "ERROR: terser-rs: spidermonkey AST input/output is not supported by terser-rs",
-        );
+        // `minify(result.code, { compress: false, mangle: false, format: { ast: true, code: false } })`
+        let mut second = Obj::new();
+        second.define("0", JsValue::str(code));
+        let second_options =
+            json_parse(r#"{"compress":false,"mangle":false,"format":{"ast":true,"code":false}}"#)?;
+        let again = minify::minify(Files::Sources(second.into_ref()), &second_options, true);
+        let ast = match (&again.error, &again.ast) {
+            (None, Some(ast)) => ast.clone(),
+            (Some(MinifyError::Thrown(t)), _) => return cli.fatal_error(t),
+            (Some(MinifyError::Syntax(ex)), _) => {
+                return cli.fatal(&format!("ERROR: {}", ex.message));
+            }
+            (Some(MinifyError::NotPorted(m)), _) => {
+                return cli.fatal(&format!("ERROR: terser-rs: {m}"));
+            }
+            (None, None) => {
+                return Err(Abort::Throw(Thrown::type_error(
+                    "Cannot read properties of undefined (reading 'to_mozilla_ast')",
+                )));
+            }
+        };
+        match crate::mozilla::to_mozilla_ast(&ast) {
+            Ok(moz) => io.log(&json_stringify(&moz, 2).unwrap_or_default()),
+            Err(t) => return cli.fatal_error(&t),
+        }
     } else if output.truthy() {
         let out = output.to_js_string();
         let dir = path::dirname(&out);

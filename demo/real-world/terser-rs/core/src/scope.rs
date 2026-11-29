@@ -194,6 +194,131 @@ impl<V> OMap<V> {
 
 /// A shared, mutable `SymbolDef` (JS objects are references).
 pub type Def = Rc<RefCell<SymbolDef>>;
+
+thread_local! {
+    static RELEASE: Cell<bool> = const { Cell::new(true) };
+}
+
+/// Whether trees are taken apart once they are printed (the default). A process that exits right after
+/// one `minify`, such as the command line, turns it off: the walks cost about a fifth of the time and
+/// the memory is freed by the exit.
+pub fn set_release_enabled(on: bool) {
+    RELEASE.with(|r| r.set(on));
+}
+
+pub fn release_enabled() -> bool {
+    RELEASE.with(|r| r.get())
+}
+
+/// Forgets the definitions made so far (a tree that is kept owns them from here on).
+pub fn forget_defs() {
+    ALL_DEFS.with(|a| a.borrow_mut().clear());
+    ALL_SCOPES.with(|a| a.borrow_mut().clear());
+}
+
+/// [`release_links`] for every definition made since [`forget_defs`], which also reaches the ones only
+/// removed nodes use (code the compressor dropped): their symbols and scopes form cycles that no
+/// walk of the final tree can find.
+pub fn release_all_defs() {
+    let scopes: Vec<_> = ALL_SCOPES.with(|a| std::mem::take(&mut *a.borrow_mut()));
+    for scope in scopes.iter().filter_map(std::rc::Weak::upgrade).map(Node) {
+        for p in [
+            Prop::variables,
+            Prop::enclosed,
+            Prop::parent_scope,
+            Prop::globals,
+            Prop::thedef,
+            Prop::scope,
+            Prop::references,
+        ] {
+            if scope.has(p) {
+                scope.set(p, Val::Undef);
+            }
+        }
+        scope.clear_extra();
+        // what is left under a scope that nothing reaches any more (code the compressor dropped)
+        release_links_in(&scope, true);
+    }
+    let defs: Vec<_> = ALL_DEFS.with(|a| std::mem::take(&mut *a.borrow_mut()));
+    for def in defs.iter().filter_map(std::rc::Weak::upgrade) {
+        let scope = {
+            let mut d = def.borrow_mut();
+            d.orig.clear();
+            d.references.clear();
+            d.init = Val::Undef;
+            d.should_replace = Val::Undef;
+            d.fixed = Fixed::False;
+            d.scope.clone()
+        };
+        for p in [
+            Prop::variables,
+            Prop::enclosed,
+            Prop::parent_scope,
+            Prop::globals,
+        ] {
+            if scope.has(p) {
+                scope.set(p, Val::Undef);
+            }
+        }
+        scope.clear_extra();
+    }
+}
+
+/// The scope graph is made of cycles (a symbol holds its definition and scope, the definition holds
+/// its symbols and scope), which the JavaScript leaves to its garbage collector and reference counting
+/// never frees: a process that minified many inputs grew by about 1 MB for every 15 KB of source.
+/// Cuts every link of the subtree under `root`, and of the definitions it reaches, so nothing
+/// keeps the tree alive. For a tree that will not be used again (printed, or being emptied by the
+/// printer's `gc_scope`).
+pub fn release_links(root: &Node) {
+    release_links_in(root, false);
+}
+
+/// [`release_links`]; with `own_only`, the scopes nested under `root` are left to their own call.
+fn release_links_in(root: &Node, own_only: bool) {
+    let clear_def = |def: &Def| {
+        let mut d = def.borrow_mut();
+        d.orig.clear();
+        d.references.clear();
+        d.init = Val::Undef;
+        d.should_replace = Val::Undef;
+        d.fixed = Fixed::False;
+    };
+    crate::utils::walk(root, |node| {
+        if own_only && !node.same(root) && node.is(Kind::Scope) {
+            // a registered scope: cleared on its own
+            return crate::utils::WalkAction::SkipChildren;
+        }
+        let mut scopes = vec![node.clone()];
+        if let Val::Node(bs) = node.get(Prop::block_scope) {
+            scopes.push(bs);
+        }
+        for s in &scopes {
+            if let Some(vars) = s.variables() {
+                vars.borrow().values().for_each(clear_def);
+            }
+            if let Some(vars) = s.globals() {
+                vars.borrow().values().for_each(clear_def);
+            }
+            if let Some(enclosed) = s.enclosed() {
+                enclosed.borrow().iter().for_each(clear_def);
+            }
+        }
+        if let Some(def) = node.definition() {
+            clear_def(&def);
+        }
+        for p in [Prop::thedef, Prop::scope, Prop::globals, Prop::references] {
+            if node.has(p) {
+                node.set(p, Val::Undef);
+            }
+        }
+        node.clear_extra();
+        if let Val::Node(bs) = node.get(Prop::block_scope) {
+            bs.clear_extra();
+        }
+        crate::utils::WalkAction::Continue
+    });
+}
 /// `scope.variables` / `toplevel.globals`: a `Map` of name to definition.
 pub type DefMap = OMap<Def>;
 pub type Variables = Rc<RefCell<DefMap>>;
@@ -250,6 +375,10 @@ impl SingleUse {
 }
 
 thread_local! {
+    /// Every `SymbolDef` made since the last [`forget_defs`]: see [`release_all_defs`].
+    static ALL_DEFS: RefCell<Vec<std::rc::Weak<RefCell<SymbolDef>>>> = const { RefCell::new(Vec::new()) };
+    /// Every scope given its variables since the last [`forget_defs`].
+    static ALL_SCOPES: RefCell<Vec<std::rc::Weak<crate::node::NodeData>>> = const { RefCell::new(Vec::new()) };
     static NEXT_ID: Cell<u64> = const { Cell::new(1) };
     static FUNCTION_DEFS: RefCell<Option<HashSet<u64>>> = const { RefCell::new(None) };
     static UNMANGLEABLE_NAMES: RefCell<Option<HashSet<Rc<str>>>> = const { RefCell::new(None) };
@@ -288,7 +417,7 @@ impl SymbolDef {
             c.set(v + 1);
             v
         });
-        Rc::new(RefCell::new(SymbolDef {
+        let def = Rc::new(RefCell::new(SymbolDef {
             name: orig
                 .str(Prop::name)
                 .unwrap_or_else(|| Rc::from("undefined")),
@@ -311,7 +440,11 @@ impl SymbolDef {
             should_replace: Val::Undef,
             single_use: SingleUse::False,
             fixed: Fixed::False,
-        }))
+        }));
+        if release_enabled() {
+            ALL_DEFS.with(|a| a.borrow_mut().push(Rc::downgrade(&def)));
+        }
+        def
     }
 
     /// `SymbolDef.next_id = 1`: the JavaScript counter is global to the process; tests that compare
@@ -474,6 +607,9 @@ impl Node {
                 self.set(p, v)
             }
         };
+        if release_enabled() {
+            ALL_SCOPES.with(|a| a.borrow_mut().push(Rc::downgrade(&self.0)));
+        }
         set(Prop::variables, Val::Any(new_variables()));
         set(Prop::uses_with, Val::Bool(false));
         set(Prop::uses_eval, Val::Bool(false));
@@ -957,6 +1093,10 @@ fn fos_pass1(tw: &mut TreeWalker<'_, Fos>, node: &Node, descend: Descend<'_>) ->
     if node.is(Kind::Label) {
         node.set(Prop::thedef, Val::Node(node.clone()));
         node.set(Prop::references, Val::list(Vec::new()));
+        // a label is its own definition: a cycle even when the compressor drops its statement
+        if release_enabled() {
+            ALL_SCOPES.with(|a| a.borrow_mut().push(Rc::downgrade(&node.0)));
+        }
     }
     let defun = tw.user.defun.clone();
     if node.is(Kind::SymbolLambda) {

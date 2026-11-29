@@ -9,6 +9,8 @@ fn main() {
     let child = std::thread::Builder::new()
         .stack_size(512 * 1024 * 1024)
         .spawn(|| {
+            // the process exits when the command is done: no need to take the trees apart
+            terser_core::scope::set_release_enabled(false);
             if std::env::var_os("TERSER_RS_TRACE_FILE").is_some() {
                 terser_core::jsvalue::trace_start();
             }
