@@ -77,3 +77,28 @@ for mode in original rust; do
   java -Drust-anything.lib.stringutil_rs="$crate/target/release/libstringutil_rs.so" \
     -cp "$work/s-$mode:$cp" org.junit.runner.JUnitCore com.google.devtools.build.lib.util.StringUtilTest
 done
+
+# ShellEscaper and GccParamFileEscaper (lib/util): escapeString only; their own tests run with the
+# repository's classes on the source path (the files import Bazel's ThreadSafety annotations).
+for unit in ShellEscaper:shellescaper-rs:shellescaper_rs GccParamFileEscaper:gccparamfileescaper-rs:gccparamfileescaper_rs; do
+  IFS=: read -r cls name lib <<<"$unit"
+  crate="$dest/rust/$name"
+  rust-anything record "$crate" --inputs "$crate/inputs.jsonl"
+  rust-anything build "$crate"
+  rust-anything diff "$crate"
+  rust-anything gate "$crate"
+  for seed in 5 6 7; do rust-anything fuzz "$crate" --seed "$seed"; done
+  for mode in original rust; do
+    mkdir -p "$work/$cls-$mode"
+    if [ "$mode" = original ]; then
+      src=("$dest/src/main/java/com/google/devtools/build/lib/util/$cls.java")
+    else
+      src=("$crate/java/com/google/devtools/build/lib/util/$cls.java" "$crate"/java/rustanything/*.java)
+    fi
+    javac -nowarn -encoding UTF-8 -cp "$cp" -sourcepath "$dest/src/main/java" -d "$work/$cls-$mode" \
+      "$here/shim/com/google/common/truth/Truth.java" "${src[@]}" "$dest/src/test/java/com/google/devtools/build/lib/util/${cls}Test.java"
+    echo "== ${cls}Test on the $mode implementation"
+    java -Drust-anything.lib.$lib="$crate/target/release/lib$lib.so" \
+      -cp "$work/$cls-$mode:$cp" org.junit.runner.JUnitCore "com.google.devtools.build.lib.util.${cls}Test"
+  done
+done

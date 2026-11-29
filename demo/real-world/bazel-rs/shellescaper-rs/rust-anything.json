@@ -1,0 +1,46 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "<the original sources; see demo/real-world/README.md>",
+  "unit": "src/main/java/com/google/devtools/build/lib/util/ShellEscaper.java",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "shellescaper-rs",
+  "exports": [
+    {
+      "name": "escapeString",
+      "file": "src/main/java/com/google/devtools/build/lib/util/ShellEscaper.java",
+      "line": 113,
+      "params": [
+        {
+          "name": "unescaped",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "com.google.devtools.build.lib.util.ShellEscaper.escapeString(String unescaped)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "escapeAll",
+      "file": "src/main/java/com/google/devtools/build/lib/util/ShellEscaper.java",
+      "line": 121,
+      "reason": "returns a lazy view"
+    },
+    {
+      "name": "escapeJoinAll",
+      "file": "src/main/java/com/google/devtools/build/lib/util/ShellEscaper.java",
+      "line": 137,
+      "reason": "overloaded: one name, several signatures"
+    }
+  ]
+}

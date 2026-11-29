@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The Java harness compiles the Rust side with the unit's source roots on the source path too: a wrapper that is the original file (a class with kept functions) imports the repository's other classes. Found porting Bazel's `ShellEscaper` (`demo/real-world/bazel-rs`).
 - A Java class with functions kept in Java (an overload) now gets a wrapper that is the original file with the ported bodies replaced, so the kept functions, fields and imports are still there; before, the wrapper held only the ported methods and callers of the kept ones did not compile. Found porting Bazel's `StringUtilities` (`demo/real-world/bazel-rs/stringutilities-rs`, 20,071/20,071).
 - `analyze` on a Java repository no longer skips folders named `build` (and `out`, `bin`, `target`) under a `src` folder: Bazel's `com/google/devtools/build/...` was missing, so 1,117 of its 5,889 Java files were planned (74 units); it is now 4,192 source files, 277 units.
 - The MCP `bridge` tool takes `lang`, as `bridge --lang` does.

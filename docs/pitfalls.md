@@ -142,6 +142,11 @@ replacement `StringUtilities` class with only the five ported methods, so Bazel'
 against it. A class with kept functions is now the original file with the ported bodies replaced
 (`lang::java::replace_bodies`); run the project's own test on the Rust-backed class, not only `diff`.
 
+**The Rust-side compile could not see the repository's other classes.** A wrapper that is the original file
+keeps its imports (`ShellEscaper` imports Bazel's `ThreadSafety`), and only the original side compiled with
+the source path, so `diff` failed on a class it had recorded. Both sides use the source roots of the unit's
+files; a unit that compiles in `record` must compile in `diff`.
+
 ## Recording
 
 **Capture code tripped the project's coverage threshold.** Code `record --from-tests` appends to

@@ -5,7 +5,7 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use rust_anything::harness::{self, RecordOptions};
+use rust_anything::harness::{self, DiffOptions, RecordOptions};
 use rust_anything::lang::Lang;
 use rust_anything::{analyze, bridge};
 
@@ -189,5 +189,77 @@ fn a_class_that_keeps_an_overload_still_has_it_in_the_wrapper() {
         !wrapper.contains("s.toUpperCase()"),
         "the ported body is gone: {wrapper}"
     );
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_wrapper_that_imports_another_class_of_the_repository_is_diffed() {
+    if !common::have("javac") || !common::have("cargo") {
+        return;
+    }
+    let root = fresh("wrapper-imports");
+    write(
+        &root,
+        "src/main/java/p/Marks.java",
+        "package p;\npublic final class Marks { public static final String QUOTE = \"'\"; }\n",
+    );
+    write(
+        &root,
+        "src/main/java/p/Text.java",
+        "package p;\n\
+         import p.Marks;\n\
+         public final class Text {\n\
+           private Text() {}\n\
+           public static String pad(String s) { return Marks.QUOTE + s; }\n\
+           public static String pad(String s, int n) { return Marks.QUOTE.repeat(n) + s; }\n\
+           public static String upper(String s) { return s.toUpperCase(); }\n\
+         }\n",
+    );
+    let out = root.join("port");
+    bridge::bridge(&bridge::Options {
+        root: &root,
+        unit: "src/main/java/p/Text.java",
+        kind: None,
+        out: Some(out.clone()),
+        name: Some("text-rs".into()),
+        force: false,
+        keep: Vec::new(),
+        lang: Some(Lang::Java),
+        batch: Vec::new(),
+        as_json: Vec::new(),
+        allocator: Default::default(),
+    })
+    .unwrap();
+    let port = out.join("src/port.rs");
+    let text = std::fs::read_to_string(&port).unwrap();
+    let start = text.find("pub fn upper").unwrap();
+    let mut rewritten = text[..start].to_string();
+    rewritten.push_str(
+        "pub fn upper(s: String) -> Result<String, String> {\n    Ok(s.to_uppercase())\n}\n",
+    );
+    std::fs::write(&port, rewritten).unwrap();
+    let cases = root.join("inputs.jsonl");
+    std::fs::write(&cases, "{\"fn\":\"upper\",\"args\":[\"abc\"]}\n").unwrap();
+    harness::record(&RecordOptions {
+        crate_dir: &out,
+        count: 1,
+        inputs: Some(&cases),
+        module: None,
+        resolve_from: None,
+        node_args: &[],
+        sandbox: false,
+    })
+    .unwrap();
+    harness::build(&out).unwrap();
+    // `Text.java` of the crate imports `p.Marks`, which is only in the repository.
+    let outcome = harness::diff(&DiffOptions {
+        crate_dir: &out,
+        module: None,
+        ignore_key_order: false,
+        node_args: &[],
+        float_tolerance: None,
+    })
+    .unwrap();
+    assert!(outcome.mismatches.is_empty(), "{:?}", outcome.mismatches);
     std::fs::remove_dir_all(&root).unwrap();
 }

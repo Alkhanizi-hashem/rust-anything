@@ -104,15 +104,26 @@ fn compile(crate_dir: &Path, m: &Manifest, rust: bool) -> Result<PathBuf> {
             },
         )
     };
-    let result = match lazy {
-        // The unit's files, and only the classes they use: a repository's other modules may not
-        // build here (Bazel's need a newer JDK than most machines have).
-        Some((files, path)) => compile_with(&files, Some(&path)).or_else(|_| {
-            let _ =
-                std::fs::remove_dir_all(&classes).and_then(|()| std::fs::create_dir_all(&classes));
-            compile_with(&sources, None)
-        }),
-        None => compile_with(&sources, None),
+    // The wrapper of a class that keeps functions is the original file, with its imports of the
+    // repository's other classes: they are found on the source path, as the original's are.
+    let rust_roots = if rust {
+        lazy_sources(m, &[]).map(|(_, path)| path)
+    } else {
+        None
+    };
+    let result = if let Some(path) = &rust_roots {
+        compile_with(&sources, Some(path)).or_else(|_| compile_with(&sources, None))
+    } else {
+        match lazy {
+            // The unit's files, and only the classes they use: a repository's other modules may not
+            // build here (Bazel's need a newer JDK than most machines have).
+            Some((files, path)) => compile_with(&files, Some(&path)).or_else(|_| {
+                let _ = std::fs::remove_dir_all(&classes)
+                    .and_then(|()| std::fs::create_dir_all(&classes));
+                compile_with(&sources, None)
+            }),
+            None => compile_with(&sources, None),
+        }
     };
     result.map_err(|e| {
         let text = format!("{e:#}");

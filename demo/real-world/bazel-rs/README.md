@@ -1,9 +1,9 @@
 # bazel-rs
 
 A first slice of [Bazel](https://github.com/bazelbuild/bazel) (Apache-2.0) in Rust, through
-rust-anything, three units: `net.starlark.java.spelling.SpellChecker`, the "did you mean 'x'?" suggester of
+rust-anything, five units: `net.starlark.java.spelling.SpellChecker`, the "did you mean 'x'?" suggester of
 Starlark's error messages (56 lines, three static functions), and `lib/util/StringUtilities` (five of
-its six functions; `joinLines` is overloaded and stays in Java). This is three units, not a port of
+its six functions; `joinLines` is overloaded and stays in Java). This is five units, not a port of
 Bazel (546k lines of Java and tests).
 
 ## What was run
@@ -40,7 +40,7 @@ recorded `null` cases match.
 | `fuzz` seeds 7919, 15838, 23757 | 481/481, 472/472, 467/467 fresh cases match |
 | `gate` | passes |
 | Break the port once | rounding the display value with `round()` instead of `{:.1}` fails 600 of 20,071, first at `bytesCountToDisplayString(1280)` (`1.2 KiB` expected) |
-| Bazel's own `StringUtilitiesTest` (7 tests) | passes on the Java original and on the Rust-backed class (the generated class is Bazel's file with the five bodies replaced, so `joinLines` and its Guava joiner are still there); Truth is shimmed for `isEqualTo`/`isEmpty` |
+| Bazel's own `StringUtilitiesTest` (7 tests) | passes on the Java original and on the Rust-backed class (the generated class is Bazel's file with the five bodies replaced, so `joinLines` and its Guava joiner are still there); Truth is shimmed for `isEqualTo`/`isEmpty`/`containsExactly` |
 
 The `capitalize("")` message is JDK 21's (`Range [0, 1) out of bounds for length 0`); JDK 17 words it
 differently. No speed number: the bridge crosses JNI on every call, and nothing was timed.
@@ -62,6 +62,25 @@ differently. No speed number: the bridge crosses JNI on every call, and nothing 
 Java's `@Nullable String childMessage` is `Option<String>` in the port (the port's signature decides;
 the generated Java passes `null` through the JSON wire). `strip`, `isBlank` and `indent` use
 `Character.isWhitespace`, which differs from Rust's `char::is_whitespace`.
+
+### `ShellEscaper` and `GccParamFileEscaper` (`shellescaper-rs`, `gccparamfileescaper-rs`)
+
+2026-11-29, same setup. One function each, `escapeString`; `escapeAll` (a lazy `Iterables.transform` view,
+kept with `--keep`), `escapeJoinAll` (overloaded) and the instance `escape` methods stay in Java.
+
+| Step | ShellEscaper | GccParamFileEscaper |
+| --- | --- | --- |
+| `record` | 4,993 cases (every safe and unsafe ASCII character, `~` first and not first, quotes, non-ASCII, NUL) | 4,983 cases (each of the nine escaped characters, empty string, non-ASCII) |
+| `diff` | 4,993/4,993 | 4,983/4,983 |
+| `fuzz` seeds 5, 6, 7 | 140, 138, 137 fresh cases match | 140, 138, 137 fresh cases match |
+| `gate` | passes | passes |
+| Break the port once | allowing a leading `~`: 24 of 4,993 fail (`"~"`) | not escaping `\u000b`: 552 of 4,983 fail |
+| Bazel's own test | `ShellEscaperTest` (6) passes on both | `GccParamFileEscaperTest` (2) passes on both |
+
+The generated class is Bazel's file with the `escapeString` body replaced, so the Java in these
+files that calls `INSTANCE.escape(...)` (`escapeJoinAll`, `escapeAll`) still runs the Java
+implementation; only direct callers of `escapeString` reach Rust. `bridge` took about a minute here:
+it analyzes all 4,192 source files each time.
 
 ## Not done
 
