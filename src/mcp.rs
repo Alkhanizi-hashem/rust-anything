@@ -159,7 +159,7 @@ fn verdict_failed(name: &str, value: &Value) -> Option<bool> {
         "app_drift" => value["drifted"] == true,
         "go" => matches!(
             value["stage"].as_str(),
-            Some("mismatch" | "gate_failed" | "slower")
+            Some("mismatch" | "gate_failed" | "slower" | "thin")
         ),
         _ => return None,
     })
@@ -629,15 +629,16 @@ fn tool_schemas() -> Value {
         },
         {
             "name": "go",
-            "description": "The hot-path loop in one call: profile the workload, pick the top portable function (the outermost loop; batched where profile says so), bridge it into `rust/<function>-rs`, record generated cases plus the calls the workload makes, write TASK.md, hand the port to `agent` (claude, codex, or a command reading the prompt on stdin), then build, diff and gate, and switch the unit on with `enable` only when every case matches, gate passes and `bench` shows it is not slower as its callers call it. Without `agent` it stops at `waiting_for_port`: port src/port.rs as TASK.md says and call go again; finished steps are kept. Returns the stage (waiting_for_port, mismatch, gate_failed, slower, on, passed), the speedup, the pick, the steps and what to do next. TASK.md includes the repository's port rules (`rules`).",
+            "description": "The hot-path loop in one call: profile the workload, pick the top portable function (the outermost loop; batched where profile says so), bridge it into `rust/<function>-rs`, record generated cases plus the calls the workload makes, write TASK.md, hand the port to `agent` (claude, codex, or a command reading the prompt on stdin), then build, diff and gate, and switch the unit on with `enable` only when every case matches, gate passes and `bench` shows it is not slower as its callers call it. Without `agent` it stops at `waiting_for_port`: port src/port.rs as TASK.md says and call go again; finished steps are kept. Returns the stage (waiting_for_port, thin, mismatch, gate_failed, slower, on, passed), where `thin` means too few recorded cases to trust a port against and cases accepted through known-diffs.jsonl stop it at gate_failed;, the speedup, the pick, the steps and what to do next. TASK.md includes the repository's port rules (`rules`).",
             "inputSchema": { "type": "object", "properties": {
                 "root": { "type": "string", "description": "Repository root." },
                 "command": { "type": "array", "items": { "type": "string" }, "description": "The workload, run in root: [\"python3\", \"app.py\"]." },
                 "agent": { "type": "string", "description": "claude, codex, or a command that reads a prompt on stdin. Omit to port it yourself." },
                 "function": { "type": "string", "description": "Port this hot function instead of the profile's pick." },
                 "lang": { "type": "string", "enum": ["ts", "python", "go", "java", "ruby"], "description": "Detected from the repository when omitted." },
-                "count": { "type": "integer", "description": "Generated cases per function (default 200)." },
+                "count": { "type": "integer", "description": "Generated cases per function (default 200); fewer come out for untyped parameters, and the outcome says how many were generated and how many captured." },
                 "rounds": { "type": "integer", "description": "Agent turns: the port, then one per failing diff or gate (default 3)." },
+                "min_cases": { "type": "integer", "description": "Recorded cases that did not throw in the original, at least, before the port goes to the agent or is switched on (default 20); the stage is `thin` below it." },
             }, "required": ["root", "command"] },
         },
         {
@@ -1302,6 +1303,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
             let root = path("root")?;
             let count = opt_usize(args, "count")?.unwrap_or(200);
             let rounds = opt_usize(args, "rounds")?;
+            let min_cases = opt_usize(args, "min_cases")?.unwrap_or(crate::go::DEFAULT_MIN_CASES);
             let agent = opt_string(args, "agent")?;
             let function = opt_string(args, "function")?;
             serde_json::to_value(crate::go::go(&crate::go::Options {
@@ -1312,6 +1314,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 function: function.as_deref(),
                 count,
                 rounds,
+                min_cases,
             })?)?
         }
         "enable" => {

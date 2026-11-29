@@ -333,6 +333,10 @@ enum Cmd {
         /// Agent turns: the port, then one more per failing diff or gate (default: 3).
         #[arg(long)]
         rounds: Option<usize>,
+        /// Recorded cases that did not throw in the original, at least, before the port goes to
+        /// an agent or is switched on. Lower it for a function with few possible inputs.
+        #[arg(long, default_value_t = rust_anything::go::DEFAULT_MIN_CASES)]
+        min_cases: usize,
         /// Print the machine-readable report as JSON.
         #[arg(long)]
         json: bool,
@@ -1533,6 +1537,7 @@ fn run() -> Result<ExitCode> {
             lang,
             count,
             rounds,
+            min_cases,
             json,
             command,
         } => {
@@ -1545,6 +1550,7 @@ fn run() -> Result<ExitCode> {
                 function: function.as_deref(),
                 count,
                 rounds,
+                min_cases,
             })?;
             if json {
                 say!("{}", serde_json::to_string_pretty(&outcome)?);
@@ -1557,7 +1563,9 @@ fn run() -> Result<ExitCode> {
             use rust_anything::go::Stage;
             return Ok(match outcome.stage {
                 Stage::On | Stage::Passed | Stage::WaitingForPort => ExitCode::SUCCESS,
-                Stage::Mismatch | Stage::GateFailed | Stage::Slower => ExitCode::FAILURE,
+                Stage::Mismatch | Stage::GateFailed | Stage::Slower | Stage::Thin => {
+                    ExitCode::FAILURE
+                }
             });
         }
         Cmd::Enable {
@@ -1895,7 +1903,7 @@ fn run() -> Result<ExitCode> {
                     rust_anything::port_map::markdown_with(&map, &repo, false)
                 );
             }
-            if check && map.changed() > 0 {
+            if check && (map.changed() > 0 || map.untrusted() > 0) {
                 return Ok(ExitCode::FAILURE);
             }
         }
