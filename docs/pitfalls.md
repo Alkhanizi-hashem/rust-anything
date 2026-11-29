@@ -135,6 +135,60 @@ result JSON cannot hold (a PHP string that is not UTF-8). The only `html_entity_
 After writing inputs for a behavior, check that `cases.jsonl` holds them, and break the port once
 to see `diff` fail.
 
+**A check that could not run counted as a pass.** `stale` and `cases_tampered` returned `None`
+("nothing to compare") when `recorded-from.json` was missing or had no fingerprint, so deleting the
+file switched both off, and an agent could then delete the failing lines of `cases.jsonl` and gate
+green; `diff`, `enable`, `report` and `go` never asked at all. Every command that trusts the
+recording calls `recording::verify`, and a recording it cannot verify fails with what to run. A
+recording made before fingerprints is accepted only with `"legacy_recording": true` in the
+manifest, and every verdict then says so. Test the missing file, the missing hash and the edited
+line through the command, not only through the helper.
+
+**Known differences and a float tolerance turned failures into matches without a word.** The
+`behavior` check passed on `failed == 0`, and accepted cases and the saved tolerance only reached a
+detail line, so `go` printed "13/13 cases match" over eight wrong ones and the card said "same
+result on all". Gate fails when known-diffs entries were added since the last passing gate (or,
+with no baseline, at all) or cover more than a tenth of the cases, unless the caller names the
+number with `--accept-known-diffs`; every verdict prints `comparison: exact` or what it loosened
+in its first line, and counts accepted cases apart from matches. A tolerance above 1e-6 needs
+`--allow-large-tolerance`, and `recorded-from.json` keeps the setting it was recorded under.
+
+**`enable` switched a unit on without the checks `gate` runs.** It built, diffed and edited the
+source, so a stale recording, an edited one or a port that returns the recorded table was switched
+on. `enable` runs the recording and cheat-guard checks before it edits anything; `--force` prints
+every check it went past and writes them to the audit log. A switch-on must not be easier to get
+than a passing gate.
+
+**The cheat guard stopped reading where a heuristic said to.** `src/.ignore` or a hidden folder hid
+a file from the walk, the first `#[cfg(test)]` (a `use`, a helper) ended the scan, `-12345.678`,
+`0xDEADBEEF` and `["hel", "lo"].concat()` were not the recorded value, nothing looked for
+`Command::new`, `include_bytes!` of a copy of the recording, a `build.rs` or a path dependency, and
+`// recorded-literal:` could mark every row of a table. The guard walks every `.rs` file of the
+crate, leaves out only the item under `#[cfg(test)]` or `#[test]`, reads negative, hex and joined
+literals, fails a port that starts a program or includes what it should compute, caps and counts
+the escape-hatch comments (a reason is required) and prints the count. When you add a way to hide
+code from the guard, add the test that hides a three-entry table that way.
+
+**`enable` said "On" for a module that did not load.** The block falls back to the original on any
+load error, by design, so a unit shipped without its `.node`, or on a Node without
+`process.getBuiltinModule`, ran the original everywhere while the card said "Switched on". `enable`
+loads the module the way the block will, and checks it provides each function it rebinds, before it
+edits a file.
+
+**The fingerprint included the block `enable` wrote.** Every enabled unit then looked stale: `gate`
+failed on `recording` and `go` could not run twice. The fingerprint is of the file without the
+marked block.
+
+**A shadow never compared the calls where the original threw.** The original ran outside any
+`try`, so its exception left the shadow before Rust ran and `calls` stayed 0 for validation
+failures, the likeliest place for a port to differ. The shadow runs Rust after an exception too,
+compares the error messages and re-raises the original's exception.
+
+**An MCP tool answered "failed verdict" with `isError: false`.** A client that reads the flag saw
+a failed gate, a stale diff or a mismatching `go` as success. `tool_result` sets `isError` and
+`verdict` from the result of every tool that gives one; add a tool with a verdict to
+`verdict_failed`.
+
 ## Numbers and claims
 
 **Benchmarks taken while other builds ran were off by a wide margin.** Run `bench` on a quiet
