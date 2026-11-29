@@ -747,6 +747,10 @@ fn collect(
         if out.iter().any(|f: &ExportedFn| f.name == name) {
             blocker = Some(super::OVERLOADED.into());
         }
+        if blocker.is_none() {
+            let names: Vec<&str> = params.iter().map(|p| p.name.as_str()).collect();
+            blocker = super::effects::reason(super::Lang::Kotlin, &names, text(function, source));
+        }
         out.push(ExportedFn {
             name,
             file: path.to_string(),
