@@ -38,17 +38,19 @@ ported and not re-run since (28,604 identical, 908 stopped at those then unporte
 the debug log's AST JSON, and a crash inside Terser 5.51.4) and 60,976 `jsvalue.rs` operations (0 differ).
 100% is not claimed; what is left is listed in `scripts/check-coverage/*/`.
 
-Speed and memory, `terser -c -m` on one file from stdin, best of 5, this machine (4 cores, Node 22.23.5):
+Speed and memory, `terser -c -m` on one file, best of 5 (peak RSS from `wait4`), this machine (4 cores,
+Node 22.23.5), measured 2026-11-29 with the release profile (`lto = "fat"`, `codegen-units = 1`):
 
 | Input | Node | Rust | Peak RSS Node / Rust | Output |
 | --- | --- | --- | --- | --- |
-| moment.js (183 KB) | 0.48 s | 0.19 s | 110 / 22 MB | identical |
-| lodash.js (546 KB) | 0.71 s | 0.29 s | 120 / 31 MB | identical |
-| d3.js (595 KB) | 1.75 s | 1.36 s | 188 / 96 MB | identical |
+| moment.js (183 KB) | 0.51 s | 0.19 s | 110 / 23 MB | identical |
+| lodash.js (546 KB) | 0.70 s | 0.35 s | 120 / 32 MB | identical |
+| d3.js (595 KB) | 1.76 s | 1.22 s | 191 / 97 MB | identical |
 
-Node's figure includes about 90 ms of start-up. The AST is a dynamic property layer that mirrors
+The whole-program profile is worth 0 to 20% between runs on this noisy machine (the same binary's lodash time
+ranged 0.28 to 0.36 s over three sessions); nothing else was tuned. Node's figure includes about 90 ms of start-up. The AST is a dynamic property layer that mirrors
 Terser's classes, which keeps the port line-for-line comparable and is not tuned: on d3.js the
-gain is 1.3x. Nothing was measured on a Raspberry Pi.
+gain is 1.4x. Nothing was measured on a Raspberry Pi.
 
 For a Raspberry Pi 4 (or any aarch64 Linux), cross-compile a static binary with
 `rustup target add aarch64-unknown-linux-musl` and
@@ -94,6 +96,11 @@ chains deeper than Node accepts. The scope graph is made of `Rc` cycles, which t
 garbage collector: `minify` now takes it apart once the code is printed (also what the compressor dropped),
 so a process that minifies many inputs stays flat (`cargo test` runs 18 inputs of 80 KB and allows 20 MB of
 growth; before, one 15 KB file cost about 1 MB per run). The command line skips that cleanup, it exits.
+
+As an npm command: `package/pack.mjs` lays out `terser-rs` (a launcher that installs the `terser` command) and
+one `terser-rs-<platform>` package per binary, and `.github/workflows/terser-rs-npm.yml` builds the five
+platforms and packs them (never publishes). The Linux x64 packages were installed into a clean project here and
+`npx terser a.js -c -m --source-map url=inline` ran; the other platforms were not built or run.
 
 ```sh
 cd core && cargo build --release           # core/target/release/terser

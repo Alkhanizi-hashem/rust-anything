@@ -9,3 +9,7 @@ description = "A Rust port of Terser, checked against recorded behavior of the o
 serde_json = { version = "1", features = ["float_roundtrip", "unbounded_depth"] }
 
 [workspace]
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
