@@ -20,6 +20,8 @@ pub const SCHEMA: &str = "rust-anything/analyze@1";
 const SAMPLES_PER_RISK: usize = 3;
 /// Units smaller than this are not suggested as a first port.
 const MIN_CANDIDATE_LOC: usize = 20;
+/// A unit with more high-severity risk hits than this is `caution`, not `ready`.
+const MAX_READY_HIGH_HITS: usize = 25;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -190,6 +192,9 @@ pub struct UnitReport {
     /// Exported functions and classes, and how many of them can cross a bridge unchanged.
     pub exports: usize,
     pub bridgeable: usize,
+    /// Files of the unit with a syntax error, or that are not valid UTF-8: the export list above
+    /// may be missing functions that follow the error, so `bridge` refuses it without `--force`.
+    pub parse_errors: usize,
     pub notes: Vec<String>,
     /// The notes that explain `status` when it is blocked or keep, for `map`.
     #[serde(skip)]
@@ -294,11 +299,15 @@ pub fn analyze_opts(root: &Path, requested_lang: Option<Lang>) -> Result<Report>
         Lang::Ts => discover::discover(root)?,
         _ => crate::lang::discover(lang, root)?,
     };
-    let facts: Vec<Option<FileFacts>> = ws
+    let not_utf8 = std::cell::RefCell::new(Vec::<String>::new());
+    let mut facts: Vec<Option<FileFacts>> = ws
         .files
         .iter()
         .map(|file| {
-            let text = std::fs::read_to_string(root.join(&file.path)).ok()?;
+            let (text, lossy) = read_source(&root.join(&file.path))?;
+            if lossy {
+                not_utf8.borrow_mut().push(file.path.clone());
+            }
             if lang == Lang::C {
                 let mut facts = crate::lang::scan(lang, &file.path, &text);
                 if let Some(header) = own_header(root, &file.path) {
@@ -319,7 +328,34 @@ pub fn analyze_opts(root: &Path, requested_lang: Option<Lang>) -> Result<Report>
             Some(scan::scan(parse_as, &code))
         })
         .collect();
+    // A file read with replacement characters is a file the scan may have misread: count it as
+    // a parse error, so its unit is `caution` and says the results are partial.
+    let not_utf8 = not_utf8.into_inner();
+    for (file, f) in ws.files.iter().zip(&mut facts) {
+        if let Some(f) = f
+            && not_utf8.contains(&file.path)
+        {
+            f.parse_errors += 1;
+        }
+    }
     let mut report = build(root, &ws, &facts, lang, requested_lang);
+    if !not_utf8.is_empty() {
+        let (what, them) = if not_utf8.len() == 1 {
+            ("1 source file is", "it")
+        } else {
+            ("source files are", "them")
+        };
+        let what = if not_utf8.len() == 1 {
+            what.to_string()
+        } else {
+            format!("{} {what}", not_utf8.len())
+        };
+        report.warnings.push(format!(
+            "{what} not valid UTF-8 and read with replacement characters (results for their \
+             units are partial): {}. Save {them} as UTF-8 to analyze {them}.",
+            not_utf8.join(", "),
+        ));
+    }
     // A language the folder does not hold (a typo, or code in a subfolder) would read like a
     // finished plan with nothing to do. Any file of the language counts, UI and tests included,
     // and the warnings (files hidden by ignore rules) say why the plan would have been empty.
@@ -336,6 +372,41 @@ pub fn analyze_opts(root: &Path, requested_lang: Option<Lang>) -> Result<Report>
     }
     check_bridgeable(root, &mut report, lang);
     Ok(report)
+}
+
+/// A source file's text. A file that is not UTF-8 (Latin-1 Java, UTF-16 PowerShell saved from the
+/// ISE) is decoded rather than skipped: UTF-16 by its byte-order mark, anything else with
+/// replacement characters. The flag says the text may not be what the file holds.
+pub fn read_source(path: &Path) -> Option<(String, bool)> {
+    let bytes = std::fs::read(path).ok()?;
+    match String::from_utf8(bytes) {
+        Ok(text) => Some((text, false)),
+        Err(e) => {
+            let bytes = e.into_bytes();
+            let utf16 = |le: bool| {
+                let units: Vec<u16> = bytes[2..]
+                    .chunks_exact(2)
+                    .map(|p| {
+                        if le {
+                            u16::from_le_bytes([p[0], p[1]])
+                        } else {
+                            u16::from_be_bytes([p[0], p[1]])
+                        }
+                    })
+                    .collect();
+                String::from_utf16(&units).ok()
+            };
+            let decoded = match bytes.get(..2) {
+                Some([0xff, 0xfe]) => utf16(true),
+                Some([0xfe, 0xff]) => utf16(false),
+                _ => None,
+            };
+            match decoded {
+                Some(text) => Some((text, false)),
+                None => Some((String::from_utf8_lossy(&bytes).into_owned(), true)),
+            }
+        }
+    }
 }
 
 fn own_header(root: &Path, unit: &str) -> Option<(String, String)> {
@@ -360,7 +431,7 @@ fn check_bridgeable(root: &Path, report: &mut Report, lang: Lang) {
         let (mut exports, mut bridgeable) = (0, 0);
         let mut foreign = Vec::new();
         for file in &unit.files {
-            let Ok(text) = std::fs::read_to_string(root.join(file)) else {
+            let Some((text, _)) = read_source(&root.join(file)) else {
                 continue;
             };
             let types = crate::bridge::types_in_scope_cached(root, file, &text, &mut type_cache);
@@ -429,6 +500,22 @@ fn check_bridgeable(root: &Path, report: &mut Report, lang: Lang) {
         }
     }
     report.start_here = start_here(&report.units);
+    note_caution_starts(&mut report.units, &report.start_here);
+}
+
+/// A `caution` unit is listed in `start_here` only when too few are ready; the report's table has
+/// no status column, so the unit says it itself.
+fn note_caution_starts(units: &mut [UnitReport], start: &[String]) {
+    for u in units
+        .iter_mut()
+        .filter(|u| u.status == Status::Caution && start.contains(&u.id))
+    {
+        u.notes.push(
+            "Status caution: listed under start here only because fewer than three units are \
+             ready. Read its risks before you pick it."
+                .into(),
+        );
+    }
 }
 
 fn build(
@@ -657,6 +744,7 @@ fn build(
     summary.units = reports.len();
 
     let start_here = start_here(&reports);
+    note_caution_starts(&mut reports, &start_here);
     let packages = package_reports(ws, &reports, &package_tests, &node_packages);
     let dependencies = dependency_reports(&reports, lang);
     let mut warnings = Vec::new();
@@ -753,6 +841,14 @@ fn score(u: usize, ctx: &Ctx) -> UnitReport {
         .iter()
         .map(|(risk, (count, _))| risk.severity().weight() * (1.0 + *count as f64).ln())
         .sum();
+    // Readiness is a logarithm of each risk's count, so a hundred string slices cost little more
+    // than ten: a unit with that many high-severity hits is not "ready" however short it is.
+    let high_hits: usize = unit
+        .risks
+        .iter()
+        .filter(|(risk, _)| risk.severity() == Severity::High)
+        .map(|(_, (count, _))| *count)
+        .sum();
     let size_penalty = unit.loc as f64 / 40.0;
     let fan_in_penalty = (unit.fan_in as f64 * 1.5).min(15.0);
     let dep_penalty = blocking_deps.len() as f64 * 12.0 + unknown_deps as f64 * 4.0;
@@ -792,7 +888,13 @@ fn score(u: usize, ctx: &Ctx) -> UnitReport {
             );
         }
         Status::Blocked
-    } else if readiness < 50.0 || unit.parse_errors > 0 {
+    } else if readiness < 50.0 || unit.parse_errors > 0 || high_hits > MAX_READY_HIGH_HITS {
+        if high_hits > MAX_READY_HIGH_HITS && readiness >= 50.0 && unit.parse_errors == 0 {
+            notes.push(format!(
+                "{high_hits} places use constructs of high risk (string offsets, regex features, \
+                 hash order, ...): port it with care, or in smaller pieces."
+            ));
+        }
         Status::Caution
     } else {
         Status::Ready
@@ -878,11 +980,17 @@ fn score(u: usize, ctx: &Ctx) -> UnitReport {
     }
 
     let string_ops = unit.risks.get(&Risk::StringOffsets).map_or(0, |r| r.0);
-    let density = if unit.loc == 0 {
-        0.0
-    } else {
-        ((unit.loops + string_ops) as f64 * 100.0 / unit.loc as f64 * 10.0).round() / 10.0
+    let per_100_lines = |n: usize| {
+        if unit.loc == 0 {
+            0.0
+        } else {
+            (n as f64 * 100.0 / unit.loc as f64 * 10.0).round() / 10.0
+        }
     };
+    let density = per_100_lines(unit.loops + string_ops);
+    // What a port would speed up is loops. String offsets are counted in `density` for what they
+    // say about the code, but they are also a penalised risk: they must not buy priority.
+    let compute_density = per_100_lines(unit.loops);
     let bridge = if keep {
         Bridge::KeepInJs
     } else if ctx.lang != Lang::Ts {
@@ -938,13 +1046,14 @@ fn score(u: usize, ctx: &Ctx) -> UnitReport {
         density,
         priority: priority(
             readiness,
-            density,
+            compute_density,
             unit.loc,
             unit.direct_tests,
             package_tests,
         ),
         exports: 0,
         bridgeable: 0,
+        parse_errors: unit.parse_errors,
         notes,
         reasons,
     }
