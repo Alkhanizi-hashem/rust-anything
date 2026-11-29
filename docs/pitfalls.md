@@ -441,6 +441,26 @@ panicking (DECISIONS M14). The test ran only where `swiftc` exists, so it did no
 sandbox. Before tightening a comparison, read the decision and the doc row for that language, and
 look for tests that only run with a toolchain the machine lacks.
 
+**Recording mutation and output made the old rule too wide, then a language was relaxed on
+trust.** `effects::observes` lists the languages whose driver keeps the arguments after the call
+and the standard output, and `diff` compares them; a language joins it only with a test that
+bridges a mutator and a printer, plants a no-op port and expects `diff` to fail
+(`tests/post_call_state.rs`, and a build for real in `tests/native.rs`). Judging which
+parameters are `&mut` from the text of the function is a guess; the recording is the check, so a
+miss fails `diff` instead of passing.
+
+**A port that printed with `println!` looked like one that printed nothing.** The capture sees
+`process.stdout`/`sys.stdout`, not file descriptor 1, so the port writes to `stdout: &mut String`
+and the binding prints it from the caller's side.
+
+**A copied-back argument lost its identity.** Writing the changed arguments back by replacing the
+caller's list or object (`xs = fresh`) changes nothing for the caller. The wrapper writes into the
+same object (`xs.length = n`, `xs[:] = ...`, `d.clear()` then fill) and keeps nested containers
+where the shape did not change.
+
+**The shadow ran Rust on what the original had already changed.** `sort` hid it and `push`
+did not. Rust gets copies taken before the original runs, with its output held back.
+
 **A scan that read only exact text said "ready".** `from re import sub`, `import re as regex`,
 `java.util.*`, `.sort()` and `\d` in a regex were not seen, and a unit with many traps scored 99.
 Test a risk with the same code written the other common ways, and keep the table in the docs
