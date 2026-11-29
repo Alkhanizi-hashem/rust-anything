@@ -282,6 +282,12 @@ pub fn discover(lang: Lang, root: &Path) -> anyhow::Result<crate::ts::discover::
 }
 
 pub fn scan(lang: Lang, _path: &str, text: &str) -> crate::ts::scan::FileFacts {
+    let mut facts = scan_syntax(lang, text);
+    effects::scan_risks(lang, text, &mut facts);
+    facts
+}
+
+fn scan_syntax(lang: Lang, text: &str) -> crate::ts::scan::FileFacts {
     match lang {
         Lang::Python => python::scan(text),
         Lang::C => c::scan(text),

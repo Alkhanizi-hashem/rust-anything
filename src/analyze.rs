@@ -20,6 +20,8 @@ pub const SCHEMA: &str = "rust-anything/analyze@1";
 const SAMPLES_PER_RISK: usize = 3;
 /// Units smaller than this are not suggested as a first port.
 const MIN_CANDIDATE_LOC: usize = 20;
+/// A unit with more high-severity risk hits than this is `caution`, not `ready`.
+const MAX_READY_HIGH_HITS: usize = 25;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -429,6 +431,22 @@ fn check_bridgeable(root: &Path, report: &mut Report, lang: Lang) {
         }
     }
     report.start_here = start_here(&report.units);
+    note_caution_starts(&mut report.units, &report.start_here);
+}
+
+/// A `caution` unit is listed in `start_here` only when too few are ready; the report's table has
+/// no status column, so the unit says it itself.
+fn note_caution_starts(units: &mut [UnitReport], start: &[String]) {
+    for u in units
+        .iter_mut()
+        .filter(|u| u.status == Status::Caution && start.contains(&u.id))
+    {
+        u.notes.push(
+            "Status caution: listed under start here only because fewer than three units are \
+             ready. Read its risks before you pick it."
+                .into(),
+        );
+    }
 }
 
 fn build(
@@ -657,6 +675,7 @@ fn build(
     summary.units = reports.len();
 
     let start_here = start_here(&reports);
+    note_caution_starts(&mut reports, &start_here);
     let packages = package_reports(ws, &reports, &package_tests, &node_packages);
     let dependencies = dependency_reports(&reports, lang);
     let mut warnings = Vec::new();
@@ -753,6 +772,14 @@ fn score(u: usize, ctx: &Ctx) -> UnitReport {
         .iter()
         .map(|(risk, (count, _))| risk.severity().weight() * (1.0 + *count as f64).ln())
         .sum();
+    // Readiness is a logarithm of each risk's count, so a hundred string slices cost little more
+    // than ten: a unit with that many high-severity hits is not "ready" however short it is.
+    let high_hits: usize = unit
+        .risks
+        .iter()
+        .filter(|(risk, _)| risk.severity() == Severity::High)
+        .map(|(_, (count, _))| *count)
+        .sum();
     let size_penalty = unit.loc as f64 / 40.0;
     let fan_in_penalty = (unit.fan_in as f64 * 1.5).min(15.0);
     let dep_penalty = blocking_deps.len() as f64 * 12.0 + unknown_deps as f64 * 4.0;
@@ -792,7 +819,13 @@ fn score(u: usize, ctx: &Ctx) -> UnitReport {
             );
         }
         Status::Blocked
-    } else if readiness < 50.0 || unit.parse_errors > 0 {
+    } else if readiness < 50.0 || unit.parse_errors > 0 || high_hits > MAX_READY_HIGH_HITS {
+        if high_hits > MAX_READY_HIGH_HITS && readiness >= 50.0 && unit.parse_errors == 0 {
+            notes.push(format!(
+                "{high_hits} places use constructs of high risk (string offsets, regex features, \
+                 hash order, ...): port it with care, or in smaller pieces."
+            ));
+        }
         Status::Caution
     } else {
         Status::Ready
@@ -878,11 +911,17 @@ fn score(u: usize, ctx: &Ctx) -> UnitReport {
     }
 
     let string_ops = unit.risks.get(&Risk::StringOffsets).map_or(0, |r| r.0);
-    let density = if unit.loc == 0 {
-        0.0
-    } else {
-        ((unit.loops + string_ops) as f64 * 100.0 / unit.loc as f64 * 10.0).round() / 10.0
+    let per_100_lines = |n: usize| {
+        if unit.loc == 0 {
+            0.0
+        } else {
+            (n as f64 * 100.0 / unit.loc as f64 * 10.0).round() / 10.0
+        }
     };
+    let density = per_100_lines(unit.loops + string_ops);
+    // What a port would speed up is loops. String offsets are counted in `density` for what they
+    // say about the code, but they are also a penalised risk: they must not buy priority.
+    let compute_density = per_100_lines(unit.loops);
     let bridge = if keep {
         Bridge::KeepInJs
     } else if ctx.lang != Lang::Ts {
@@ -938,7 +977,7 @@ fn score(u: usize, ctx: &Ctx) -> UnitReport {
         density,
         priority: priority(
             readiness,
-            density,
+            compute_density,
             unit.loc,
             unit.direct_tests,
             package_tests,

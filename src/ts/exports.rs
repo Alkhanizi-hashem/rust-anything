@@ -334,54 +334,55 @@ fn functions(path: &str, source: &str, declarations: bool) -> Vec<ExportedFn> {
             ..Default::default()
         })
     };
-    let declarator_entry =
-        |declarator: &oxc_ast::ast::VariableDeclarator, doc: &JsDoc, exported: Option<String>| {
-            let name = binding_name(&declarator.id)?;
-            let type_names =
-                |tp: Option<&oxc_ast::ast::TSTypeParameterDeclaration>| type_params_of(tp, &text);
-            let (fn_params, returns, is_async, is_generator, span, type_params) =
-                match &declarator.init {
-                    Some(Expression::ArrowFunctionExpression(f)) => (
-                        &f.params,
-                        f.return_type.as_deref(),
-                        f.r#async,
-                        false,
-                        f.span,
-                        type_names(f.type_parameters.as_deref()),
-                    ),
-                    Some(Expression::FunctionExpression(f)) => (
-                        &f.params,
-                        f.return_type.as_deref(),
-                        f.r#async,
-                        f.generator,
-                        f.span,
-                        type_names(f.type_parameters.as_deref()),
-                    ),
-                    _ => return None,
-                };
-            let params = params(fn_params, doc);
-            let code = text(span);
-            let block_body = !matches!(
-                declarator.init,
-                Some(Expression::ArrowFunctionExpression(_))
-            ) || code
-                .split_once("=>")
-                .is_some_and(|(_, body)| body.trim_start().starts_with('{'));
-            let returns = inferred_returns(returns_of(returns, doc), &code, is_generator, block_body);
-            Some(ExportedFn {
-                name: exported.unwrap_or(name),
-                file: path.to_string(),
-                line: line(span.start),
-                blocker: effect_blocker(&params, &code),
-                params,
-                returns,
-                is_async,
-                is_generator,
-                type_params,
-                uses_instanceof: uses_instanceof(&code),
-                ..Default::default()
-            })
+    let declarator_entry = |declarator: &oxc_ast::ast::VariableDeclarator,
+                            doc: &JsDoc,
+                            exported: Option<String>| {
+        let name = binding_name(&declarator.id)?;
+        let type_names =
+            |tp: Option<&oxc_ast::ast::TSTypeParameterDeclaration>| type_params_of(tp, &text);
+        let (fn_params, returns, is_async, is_generator, span, type_params) = match &declarator.init
+        {
+            Some(Expression::ArrowFunctionExpression(f)) => (
+                &f.params,
+                f.return_type.as_deref(),
+                f.r#async,
+                false,
+                f.span,
+                type_names(f.type_parameters.as_deref()),
+            ),
+            Some(Expression::FunctionExpression(f)) => (
+                &f.params,
+                f.return_type.as_deref(),
+                f.r#async,
+                f.generator,
+                f.span,
+                type_names(f.type_parameters.as_deref()),
+            ),
+            _ => return None,
         };
+        let params = params(fn_params, doc);
+        let code = text(span);
+        let block_body = !matches!(
+            declarator.init,
+            Some(Expression::ArrowFunctionExpression(_))
+        ) || code
+            .split_once("=>")
+            .is_some_and(|(_, body)| body.trim_start().starts_with('{'));
+        let returns = inferred_returns(returns_of(returns, doc), &code, is_generator, block_body);
+        Some(ExportedFn {
+            name: exported.unwrap_or(name),
+            file: path.to_string(),
+            line: line(span.start),
+            blocker: effect_blocker(&params, &code),
+            params,
+            returns,
+            is_async,
+            is_generator,
+            type_params,
+            uses_instanceof: uses_instanceof(&code),
+            ..Default::default()
+        })
+    };
 
     let mut out = Vec::new();
     let mut local = std::collections::HashMap::new();
@@ -664,7 +665,13 @@ mod tests {
              export class Ok { run(a: number[]): number { return a.length } }\n",
         );
         let by = |n: &str| classes.iter().find(|c| c.name == n).unwrap();
-        assert!(by("Joiner").blocker.as_deref().unwrap().contains("rest parameter"));
+        assert!(
+            by("Joiner")
+                .blocker
+                .as_deref()
+                .unwrap()
+                .contains("rest parameter")
+        );
         assert!(
             crate::bridge::class_reason(by("Sorter"), &[], true)
                 .unwrap()

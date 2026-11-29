@@ -165,6 +165,39 @@ pub fn scan(source: &str) -> FileFacts {
             .or_default()
             .push(syntax::line(node))
     };
+    // Names declared with a map type: `m := map[..]..{}`, `make(map[..]..)`, `var m map[..]..`,
+    // a parameter or struct field of type `map[..]..`.
+    let mut maps: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let map_value = |t: &str| {
+        let t = t.trim();
+        t.starts_with("map[") || t.starts_with("make(map[") || t.starts_with("maps.")
+    };
+    syntax::walk(root, |node| match node.kind() {
+        "short_var_declaration" => {
+            if let (Some(l), Some(r)) = (
+                node.child_by_field_name("left"),
+                node.child_by_field_name("right"),
+            ) && map_value(text(r, source))
+            {
+                maps.extend(text(l, source).split(',').map(|n| n.trim().to_string()));
+            }
+        }
+        "var_spec" | "parameter_declaration" | "field_declaration" => {
+            let typed = node
+                .child_by_field_name("type")
+                .is_some_and(|t| map_value(text(t, source)));
+            let valued = node
+                .child_by_field_name("value")
+                .is_some_and(|v| map_value(text(v, source)));
+            if typed || valued {
+                let mut cursor = node.walk();
+                for name in node.children_by_field_name("name", &mut cursor) {
+                    maps.insert(text(name, source).to_string());
+                }
+            }
+        }
+        _ => {}
+    });
     syntax::walk(root, |node| match node.kind() {
         "import_spec" => {
             if let Some(path) = node.child_by_field_name("path") {
@@ -222,10 +255,13 @@ pub fn scan(source: &str) -> FileFacts {
         "defer_statement" => add(&mut facts, Risk::Exceptions, node),
         "range_clause" => {
             facts.loops += 1;
-            if node
-                .child_by_field_name("right")
-                .is_some_and(|r| text(r, source).contains("map"))
-            {
+            // `range counts` where `counts := map[string]int{}`: the text of the operand does not
+            // say "map", the name's declaration does. `range s.items` names the field.
+            if node.child_by_field_name("right").is_some_and(|r| {
+                let r = text(r, source);
+                let last = r.rsplit('.').next().unwrap_or(r).trim();
+                r.contains("map") || maps.contains(last)
+            }) {
                 add(&mut facts, Risk::UnorderedIteration, node);
             }
         }

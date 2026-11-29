@@ -241,6 +241,16 @@ pub fn scan(source: &str) -> FileFacts {
                 dynamic: false,
             });
         }
+        // `new HashMap<>()` however it was imported (`java.util.*`, a full name).
+        "object_creation_expression"
+            if node.child_by_field_name("type").is_some_and(|t| {
+                let t = text(t, source);
+                let t = t.rsplit('.').next().unwrap_or(t);
+                t.starts_with("HashMap") || t.starts_with("HashSet") || t.starts_with("Hashtable")
+            }) =>
+        {
+            add(&mut facts, Risk::UnorderedIteration, node)
+        }
         "synchronized_statement" => add(&mut facts, Risk::Concurrency, node),
         "modifiers"
             if text(node, source).contains("synchronized")
@@ -282,10 +292,17 @@ pub fn scan(source: &str) -> FileFacts {
                         .child_by_field_name("arguments")
                         .and_then(|a| named_children(a).into_iter().next())
                         .map(|a| text(a, source).to_string());
+                    // `"[" + chars + "]"` starts with a quote, but it is not a literal.
+                    let literal = node
+                        .child_by_field_name("arguments")
+                        .and_then(|a| named_children(a).into_iter().next())
+                        .is_some_and(|a| a.kind() == "string_literal");
                     match pattern {
-                        Some(p) if p.starts_with('"') => {
+                        Some(p) if literal => {
                             let unescaped = p.trim_matches('"').replace("\\\\", "\\");
-                            if regex_needs_fancy(&unescaped, "") {
+                            if regex_needs_fancy(&unescaped, "")
+                                || crate::risks::regex_classes_differ(&unescaped)
+                            {
                                 add(&mut facts, Risk::RegexSyntax, node);
                             }
                         }
