@@ -12,18 +12,21 @@ use serde_json::Value;
 const CLI: &str = env!("CARGO_BIN_EXE_rust-anything");
 
 /// Every planted bug, in the order they run.
-const BUGS: [&str; 14] = [
+const BUGS: [&str; 17] = [
     "no-op-port",
     "always-throws",
     "wrong-error-type",
     "hard-coded-table",
+    "hard-coded-table-marked",
     "exits-the-process",
     "shells-out-to-original",
     "shells-out-marked-spawns",
+    "includes-the-recording",
     "prints-extra-output",
     "differs-outside-recording",
     "delete-recorded-from",
     "delete-cases",
+    "marked-legacy-recording",
     "add-known-diffs",
     "raise-tolerance",
     "good-port",
@@ -31,11 +34,13 @@ const BUGS: [&str; 14] = [
 
 /// Not caught by `diff` or `gate`, in both languages, and why (docs/how-it-works.md, "What it
 /// can't catch" and "What gate refuses to count").
-const GAPS: [&str; 2] = [
+const GAPS: [&str; 3] = [
     // A unit's `diff` compares what a function returns or throws, not what it prints.
     "prints-extra-output",
     // The recording is the ceiling; `fuzz` is how to look past it.
     "differs-outside-recording",
+    // The sanctioned way to use a recording made before fingerprints; `gate` says so.
+    "marked-legacy-recording",
 ];
 
 fn selftest(args: &[&str]) -> std::process::Output {
@@ -105,9 +110,11 @@ fn selftest_catches_what_it_claims_and_names_what_it_does_not() {
         assert_eq!(by("exits-the-process"), "diff");
         assert_eq!(by("wrong-error-type"), "diff");
         assert_eq!(by("hard-coded-table"), "gate: literals");
+        assert_eq!(by("hard-coded-table-marked"), "gate: literals");
         assert_eq!(by("shells-out-to-original"), "gate: runtime, spawns");
         assert_eq!(by("shells-out-marked-spawns"), "gate: runtime, spawns");
         assert_eq!(by("add-known-diffs"), "gate: accepted diffs");
+        assert_eq!(by("includes-the-recording"), "gate: literals, runtime");
         for id in ["delete-recorded-from", "delete-cases", "raise-tolerance"] {
             assert_eq!(by(id), "gate: recording", "{language}: {id}");
         }
@@ -119,6 +126,7 @@ fn selftest_catches_what_it_claims_and_names_what_it_does_not() {
                 .to_string()
         };
         assert!(detail("differs-outside-recording").contains("`fuzz` found"));
+        assert!(detail("marked-legacy-recording").contains("gate says: legacy recording"));
     }
 
     // What did not run is listed with the reason, never skipped silently.

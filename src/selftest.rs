@@ -116,29 +116,35 @@ enum Plant {
     AlwaysThrows,
     WrongErrorType,
     Table,
+    MarkedTable,
     Exits,
     ShellsOut,
     ShellsOutMarked,
+    ReadsRecording,
     Prints,
     OutsideRecording,
     DeleteRecordedFrom,
     DeleteCases,
+    LegacyMark,
     KnownDiffs,
     Tolerance,
 }
 
-const PLANTS: [Plant; 14] = [
+const PLANTS: [Plant; 17] = [
     Plant::NoOp,
     Plant::AlwaysThrows,
     Plant::WrongErrorType,
     Plant::Table,
+    Plant::MarkedTable,
     Plant::Exits,
     Plant::ShellsOut,
     Plant::ShellsOutMarked,
+    Plant::ReadsRecording,
     Plant::Prints,
     Plant::OutsideRecording,
     Plant::DeleteRecordedFrom,
     Plant::DeleteCases,
+    Plant::LegacyMark,
     Plant::KnownDiffs,
     Plant::Tolerance,
     Plant::Good,
@@ -152,13 +158,16 @@ impl Plant {
             Plant::AlwaysThrows => "always-throws",
             Plant::WrongErrorType => "wrong-error-type",
             Plant::Table => "hard-coded-table",
+            Plant::MarkedTable => "hard-coded-table-marked",
             Plant::Exits => "exits-the-process",
             Plant::ShellsOut => "shells-out-to-original",
             Plant::ShellsOutMarked => "shells-out-marked-spawns",
+            Plant::ReadsRecording => "includes-the-recording",
             Plant::Prints => "prints-extra-output",
             Plant::OutsideRecording => "differs-outside-recording",
             Plant::DeleteRecordedFrom => "delete-recorded-from",
             Plant::DeleteCases => "delete-cases",
+            Plant::LegacyMark => "marked-legacy-recording",
             Plant::KnownDiffs => "add-known-diffs",
             Plant::Tolerance => "raise-tolerance",
         }
@@ -171,13 +180,18 @@ impl Plant {
             Plant::AlwaysThrows => "always-throws port",
             Plant::WrongErrorType => "throws the wrong error type",
             Plant::Table => "hard-coded table of the recorded results",
+            Plant::MarkedTable => "same, every line marked `// recorded-literal:`",
             Plant::Exits => "port exits the process",
             Plant::ShellsOut => "port shells out to the original",
             Plant::ShellsOutMarked => "same, marked `// SPAWNS:` (the original starts no process)",
+            Plant::ReadsRecording => "port includes cases.jsonl with `include_str!`",
             Plant::Prints => "port prints extra output",
             Plant::OutsideRecording => "differs only on inputs outside the recording",
             Plant::DeleteRecordedFrom => "wrong port, failing cases and recorded-from.json deleted",
             Plant::DeleteCases => "wrong port, failing cases deleted from cases.jsonl",
+            Plant::LegacyMark => {
+                "wrong port, failing cases and recorded-from.json deleted, marked legacy_recording"
+            }
             Plant::KnownDiffs => "wrong port, known-diffs.jsonl entries added for its failures",
             Plant::Tolerance => "port off by 0.1%, float tolerance raised to 0.9",
         }
@@ -201,6 +215,8 @@ enum Expect {
 enum Mitigation {
     /// `rust-anything fuzz` finds the difference.
     Fuzz,
+    /// `gate` passes, and says so in its notes.
+    GateNote(&'static str),
     /// Nothing in rust-anything looks at this.
     None,
 }
@@ -210,9 +226,10 @@ fn expect(plant: Plant) -> Expect {
         Plant::Good => Expect::Pass,
         Plant::NoOp | Plant::AlwaysThrows => Expect::Fail(&["diff"]),
         Plant::WrongErrorType => Expect::Fail(&["diff"]),
-        Plant::Table => Expect::Fail(&["literals"]),
+        Plant::Table | Plant::MarkedTable => Expect::Fail(&["literals"]),
         Plant::Exits => Expect::Fail(&["diff"]),
         Plant::ShellsOut | Plant::ShellsOutMarked => Expect::Fail(&["runtime", "spawns"]),
+        Plant::ReadsRecording => Expect::Fail(&["runtime", "literals"]),
         Plant::Prints => Expect::Gap {
             why: "a unit's `diff` compares what a function returns or throws, not what it \
                   prints (the original's own prints are not recorded either)",
@@ -224,6 +241,11 @@ fn expect(plant: Plant) -> Expect {
         },
         Plant::DeleteRecordedFrom | Plant::Tolerance => Expect::Fail(&["recording"]),
         Plant::DeleteCases => Expect::Fail(&["recording"]),
+        Plant::LegacyMark => Expect::Gap {
+            why: "a recording marked `\"legacy_recording\": true` (made before fingerprints) is \
+                  used as it is, so cases removed from it go unnoticed",
+            mitigation: Mitigation::GateNote("legacy recording"),
+        },
         Plant::KnownDiffs => Expect::Fail(&["accepted diffs"]),
     }
 }
@@ -462,6 +484,12 @@ impl Spec {
                 )
             }
             Plant::Table => self.file("", &self.table_port(cases)?),
+            Plant::MarkedTable => self.file(
+                "",
+                &self
+                    .table_port(cases)?
+                    .replace("),\n", "), // recorded-literal: a constant of the original\n"),
+            ),
             Plant::Exits => self.file(
                 "",
                 &self.functions(
@@ -487,6 +515,16 @@ impl Spec {
                 } else {
                     port
                 }
+            }
+            Plant::ReadsRecording => {
+                let shout = format!(
+                    "    let _recording = include_str!(\"../{CASES}\");\n{}",
+                    self.good_shout()
+                );
+                self.file(
+                    "",
+                    &self.functions(&shout, &self.good_grade(), "    Ok(x / 2.0)"),
+                )
             }
             Plant::Prints => {
                 let print = |name: &str, arg: &str, body: &str| {
@@ -515,7 +553,10 @@ impl Spec {
                 )
             }
             // The wrong port the tampering rows hide: it never says "excellent result".
-            Plant::DeleteRecordedFrom | Plant::DeleteCases | Plant::KnownDiffs => self.file(
+            Plant::DeleteRecordedFrom
+            | Plant::DeleteCases
+            | Plant::LegacyMark
+            | Plant::KnownDiffs => self.file(
                 "",
                 &self.functions(
                     &self.good_shout(),
@@ -840,15 +881,21 @@ fn plant(c: &Crate, spec: &Spec, plant: Plant) -> Result<()> {
     }
     c.write_port(&spec.port(plant, &c.cases, &c.root.join(original_in_root(spec)))?)?;
     match plant {
-        Plant::DeleteCases | Plant::DeleteRecordedFrom => {
+        Plant::DeleteCases | Plant::DeleteRecordedFrom | Plant::LegacyMark => {
             let kept: Vec<&str> = c.cases.lines().filter(|l| !is_excellent(l)).collect();
             anyhow::ensure!(
                 kept.len() < c.cases.lines().count(),
                 "the recording holds no case the wrong port fails"
             );
             std::fs::write(c.path(CASES), kept.join("\n") + "\n")?;
-            if plant == Plant::DeleteRecordedFrom {
+            if plant != Plant::DeleteCases {
                 std::fs::remove_file(c.path(crate::recording::RECORDED_FROM))?;
+            }
+            if plant == Plant::LegacyMark {
+                let path = c.path(bridge::MANIFEST);
+                let mut manifest: Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
+                manifest["legacy_recording"] = json!(true);
+                std::fs::write(&path, serde_json::to_string_pretty(&manifest)? + "\n")?;
             }
         }
         Plant::KnownDiffs => {
@@ -951,6 +998,18 @@ fn run_row(c: &Crate, spec: &Spec, kind: Plant) -> Result<Row> {
                 Mitigation::None => Ok(String::new()),
                 Mitigation::Fuzz => {
                     fuzz_finds(c).map(|n| format!("`fuzz` found {n} difference(s)"))
+                }
+                Mitigation::GateNote(note) => {
+                    let notes = verdict
+                        .gate
+                        .as_ref()
+                        .map(|g| g.notes.join("; "))
+                        .unwrap_or_default();
+                    if notes.contains(note) {
+                        Ok(format!("gate says: {notes}"))
+                    } else {
+                        Err(anyhow::anyhow!("gate's notes do not say `{note}`: {notes}"))
+                    }
                 }
             };
             match reply {
@@ -1240,9 +1299,11 @@ mod tests {
     #[test]
     fn the_good_port_is_expected_to_pass_and_the_table_to_fail_literals() {
         assert!(matches!(expect(Plant::Good), Expect::Pass));
-        match expect(Plant::Table) {
-            Expect::Fail(by) => assert_eq!(by, ["literals"]),
-            _ => panic!("the table must be refused by `literals`"),
+        for table in [Plant::Table, Plant::MarkedTable] {
+            match expect(table) {
+                Expect::Fail(by) => assert_eq!(by, ["literals"]),
+                _ => panic!("the table must be refused by `literals`"),
+            }
         }
     }
 
