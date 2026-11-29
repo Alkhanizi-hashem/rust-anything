@@ -1706,6 +1706,17 @@ pub fn bridge(opts: &Options) -> Result<Outcome> {
             unit.notes.first().map_or("", String::as_str)
         );
     }
+    // A syntax error can hide the functions after it, or mangle one: the export list below would
+    // be shorter than the file's, and nothing else says so.
+    if unit.parse_errors > 0 && !opts.force {
+        bail!(
+            "unit `{}` has {} (a syntax error, or a file that is not UTF-8): its export list may \
+             miss functions that follow the error. Fix the syntax or save the file as UTF-8 (run \
+             `rust-anything analyze` to see where), or pass --force to bridge only what was read.",
+            unit.id,
+            crate::report::count(unit.parse_errors, "parse error"),
+        );
+    }
     if let Some(k @ (Kind::Napi | Kind::Wasm)) = opts.kind
         && lang != crate::lang::Lang::Ts
     {
@@ -2035,6 +2046,13 @@ pub fn bridge(opts: &Options) -> Result<Outcome> {
         "Port each function in src/port.rs, then: rust-anything record {0} && rust-anything build {0} && rust-anything diff {0}",
         crate_dir.display()
     )];
+    if unit.parse_errors > 0 {
+        notes.push(format!(
+            "Warning: this unit has {}, so the exports above are only the ones that were read: \
+             functions after the error may be missing.",
+            crate::report::count(unit.parse_errors, "parse error")
+        ));
+    }
     if utf16 {
         notes.push("The unit works with string offsets: src/utf16.rs has UTF-16 helpers that match JS indexing. A substring that can cut a surrogate pair goes back to JS as a `serde_json::Value` built by `js::utf16_string(utf16::slice_units(..))`, not a `String` (run `refresh` after changing the signature).".into());
     }

@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 
 /// `title -> severity` from the `title()` and `severity()` match arms of `src/risks.rs`.
 fn code_titles() -> BTreeMap<String, String> {
-    let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/risks.rs")).unwrap();
+    let src =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/risks.rs")).unwrap();
     // `Self::Name => "Title"` inside `pub fn title`.
     let titles_part = src
         .split("pub fn title(self)")
@@ -20,7 +21,10 @@ fn code_titles() -> BTreeMap<String, String> {
         {
             names_to_titles.insert(
                 name.to_string(),
-                title.trim_end_matches(',').trim_end_matches('"').to_string(),
+                title
+                    .trim_end_matches(',')
+                    .trim_end_matches('"')
+                    .to_string(),
             );
         }
     }
@@ -85,8 +89,9 @@ fn the_risk_table_and_src_risks_agree_on_titles_and_severities() {
         );
     }
     // The prose gives the count.
-    let prose = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/how-it-works.md"))
-        .unwrap();
+    let prose =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/how-it-works.md"))
+            .unwrap();
     assert!(
         prose.contains(&format!("the same {} titles", code.len())),
         "the paragraph under the table must say `the same {} titles`",
