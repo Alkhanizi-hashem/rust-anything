@@ -613,7 +613,7 @@ const DRIVER_CS: &str = r#"namespace RustAnything.Driver
             var result = new Result();
             var before = DriverCodec.Serialize(args);
             var old = Console.Out;
-            var sw = new StringWriter();
+            var sw = new StringWriter { NewLine = "\n" };
             Console.SetOut(sw);
             try
             {

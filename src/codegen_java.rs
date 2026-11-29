@@ -856,7 +856,7 @@ public final class RustAnythingDriver {
         if (!after.equals(before)) {
             fx.put("args_after", RustAnythingJson.parse(after));
         }
-        String printed = new String(buffer.toByteArray(), StandardCharsets.UTF_8);
+        String printed = new String(buffer.toByteArray(), StandardCharsets.UTF_8).replace(System.lineSeparator(), "\n");
         if (!printed.isEmpty()) {
             fx.put("stdout", printed);
         }

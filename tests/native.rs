@@ -1760,6 +1760,12 @@ fn pyo3_extension_changes_the_callers_arguments_and_prints_through_the_caller() 
 
 #[test]
 fn magnus_extension_changes_the_callers_arguments_and_prints_through_the_caller() {
+    if cfg!(windows) {
+        eprintln!(
+            "skipped: RubyInstaller's Ruby is built with MinGW, and an MSVC Rust extension cannot load into it"
+        );
+        return;
+    }
     if !common::have_ruby_3() {
         return;
     }
