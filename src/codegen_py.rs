@@ -263,7 +263,7 @@ fn error(message: String) -> PyErr {
             }
             let (module, name) = kind.rsplit_once('.').unwrap_or(("builtins", kind));
             let target_mod = if module == "builtins" {
-                py.import("builtins").ok()?
+                py.import("builtins").ok()?.into_any()
             } else {
                 let sys_modules = py.import("sys").ok()?.getattr("modules").ok()?;
                 sys_modules.get_item(module).ok()?
