@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+- A recording can no longer be weakened without a word. A missing or unreadable
+  `recorded-from.json` fails `gate`, `diff`, `enable`, `report`, `go` and `map --check` (only
+  `"legacy_recording": true` skips it, and the verdict says so); `record` fails and keeps the old
+  recording when inputs it generated could not be recorded (`--allow-dropped N`; `gate` then needs
+  `--accept-dropped N`), and a recording that shrank fails `gate` (`--accept-smaller-recording`).
+  `diff` reads a fresh result file per run, so a port that exits 0 cannot reuse an earlier green
+  one. The recording's fingerprint covers the files the unit imports (TS/JS, Python, Ruby).
+- `known-diffs.jsonl` entries added since the last passing gate, or covering more than a tenth of
+  the cases, fail `gate` and `enable` until `--accept-known-diffs N`. `--float-tolerance` above
+  `1e-6` needs `--allow-large-tolerance`, and what a verdict loosens (tolerance, key order, known
+  differences) is its first line in `diff`, `gate`, `enable`, `report` and the card. `go` has
+  `--min-cases` (default 20) and never switches a port on over accepted differences.
+- `enable` runs `gate`'s recording, known-differences and cheat checks before it edits a file,
+  loads the module first, and prints and logs each check `--force` skipped. `gate` reads every
+  `.rs` file of the crate for hard-coded results (hidden folders, `lib.rs` and code after the
+  first `#[cfg(test)]` included), has a `runtime` check for a port that spawns a process, embeds
+  the original, includes files from outside the crate or has a `build.rs`, and counts
+  `// recorded-literal:` and `// INFALLIBLE:` marks (a marker excuses at most two values). A
+  `"lifted": true` flag no longer skips the checks.
+- Errors: `diff` requires the recorded error's type (TS/JS class, Python exception class) and a
+  Rust panic never matches one, including a wasm `RuntimeError` and a Go panic on the JSON path.
+  Recordings made before the type was saved still pass, with a counted note.
+- `app lift` scans the front door for process spawns, embedded interpreters and paths into the
+  original, and runs its final replay with the original's files moved aside; it no longer prints a
+  fallback rate it did not measure. `app replay` compares bytes exactly (trailing newline, CRLF),
+  a literal `[..]` or `...` in the original's output is no longer a wildcard (the cases file lists
+  which fields are), files the build writes beyond the original's are compared, and skipped,
+  edited or removed cases fail. `app record` fails and keeps the old cases when a case timed out
+  or none were recorded. `package` replays the recorded cases through the written package with no
+  fallback to the original, and refuses a stub crate or a stale binary.
+- MCP results set `isError` for a failed verdict, and `diff` reports a stale or altered recording
+  as the CLI does. The `record` tool takes `allow_dropped`.
 - `bridge`, `analyze` and `profile` keep in the original every export whose effects `record`
   cannot see, with the reason: it returns nothing, prints, changes an argument in place, reads the
   environment or module state, or (with no arguments) reads the clock. The rule is one function

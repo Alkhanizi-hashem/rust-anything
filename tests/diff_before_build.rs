@@ -492,9 +492,10 @@ fn diff_refuses_a_library_older_than_the_port_for_every_kind() {
     }
 }
 
-/// A fuzz run that tested no input must not look like a pass: it is an error, exit status and all.
+/// A fuzz run whose inputs the original could not be recorded on tested nothing, and is an error;
+/// a run with nothing new to try says so instead (`main` prints "No fresh cases", exit 0).
 #[test]
-fn a_fuzz_run_that_compared_nothing_is_an_error() {
+fn a_fuzz_run_that_compared_nothing_is_not_reported_as_a_pass() {
     if !common::have("node") {
         return;
     }
@@ -525,9 +526,13 @@ fn a_fuzz_run_that_compared_nothing_is_an_error() {
     // Nothing is kept, so the same seed finds the same fresh cases, and they are all new.
     let first = fuzz(Some(fuzz::Keep::All)).unwrap();
     assert!(first.cases > 0 && first.failed == 0, "{first:?}");
-    // The cases it kept are now in the recording: nothing is left to try.
-    let error = fuzz(None).unwrap_err().to_string();
-    assert!(error.contains("no fresh cases were run"), "{error}");
-    assert!(error.contains("another --seed"), "{error}");
+    // The cases it kept are now in the recording: nothing is left to try. That is an honest
+    // "no fresh cases" (cases == 0, nothing dropped), never a "0/0 match" pass.
+    let again = fuzz(None).unwrap();
+    assert_eq!(
+        (again.cases, again.failed, again.dropped),
+        (0, 0, 0),
+        "{again:?}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

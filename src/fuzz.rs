@@ -271,17 +271,15 @@ pub fn fuzz(opts: &FuzzOptions) -> Result<FuzzOutcome> {
         }
     }
     let _ = std::fs::remove_dir_all(crate_dir.join(WORK_DIR).join("coverage"));
-    // A run that compared nothing is not a pass: it tested no input the recording lacked.
-    if outcome.cases == 0 {
+    // Inputs were generated but none could be recorded and compared: nothing was verified, and
+    // that is a failure of the run, not "nothing new to try" (which `main` reports as such).
+    if outcome.cases == 0 && outcome.dropped > 0 {
         bail!(
-            "no fresh cases were run ({} round{}{}): every input it generated is already in the              recording, or none could be recorded. Try a larger --cases or another --seed",
-            outcome.rounds,
-            if outcome.rounds == 1 { "" } else { "s" },
-            if outcome.dropped > 0 {
-                format!("; {} could not be recorded", outcome.dropped)
-            } else {
-                String::new()
-            },
+            "no fresh cases were compared: {} generated input{} could not be recorded (the \
+             original's result could not be encoded, or it ended the run). Check the original \
+             on those inputs, or try another --seed",
+            outcome.dropped,
+            if outcome.dropped == 1 { "" } else { "s" },
         );
     }
     append_kept(&recording, original, &keep, harness::unicode_env())?;

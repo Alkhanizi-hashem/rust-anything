@@ -1784,7 +1784,7 @@ pub struct RecordOptions<'a> {
     /// Servers: a request that says the app is ready once it answers, e.g. `GET /health`; kept from
     /// the last recording when `None`.
     pub ready_request: Option<&'a str>,
-    /// Run the original with no network, the repository read-only and CPU and memory limits
+    /// Run the original with no network, the repository read-only and a CPU limit and, on Linux only, a memory limit
     /// ([`crate::process::Sandbox`]); loopback stays open for a server and effect sinks where
     /// the sandbox allows it (macOS).
     pub sandbox: bool,

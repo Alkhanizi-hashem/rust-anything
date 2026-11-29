@@ -146,7 +146,7 @@ pub struct RecordOptions<'a> {
     /// Resolve npm packages the original imports from this folder's `node_modules`.
     pub resolve_from: Option<&'a Path>,
     pub node_args: &'a [String],
-    /// Run the original with no network, its repository read-only and CPU and memory limits
+    /// Run the original with no network, its repository read-only and a CPU limit and, on Linux only, a memory limit
     /// ([`crate::process::Sandbox`]).
     pub sandbox: bool,
 }
@@ -1822,6 +1822,13 @@ pub(crate) fn diff_exact(opts: &DiffOptions) -> Result<DiffOutcome> {
         .arg(flag);
     crate::pin::apply(&mut cmd, opts.crate_dir)?;
     crate::enable::original_only(&mut cmd, &Manifest::load(opts.crate_dir)?);
+    if opts.module.is_some() {
+        // A package's loader falls back to the original JS when its native module will not load;
+        // `new` makes it throw instead, so a diff through a package never passes without Rust
+        // running. Set after `original_only`, which removes the variable, and harmless to the
+        // original's side: an enabled unit there is switched off by its own `UNIT` variable.
+        cmd.env("RUST_ANYTHING_MODE", "new");
+    }
     run(&mut cmd, "node")?;
     read_result(opts.crate_dir, &out, "node")
 }

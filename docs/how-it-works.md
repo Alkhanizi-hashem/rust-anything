@@ -39,7 +39,7 @@ analyze --whole-app ──> app record ──> app front-door ──> per unit: 
 | 3. Fuzz | `rust-anything fuzz <crate>` | Fresh inputs from a new seed (`--seed`, `--cases`, `--time`) through the original and Rust; reports what the recording missed, and `--keep` adds those cases to it |
 | 3. Bench | `rust-anything bench <crate>` | Times the recorded cases on the original and on Rust, bridge included |
 | 4. Shadow | `rust-anything shadow <crate>` | Drop-in that runs both, returns the original's result, reports mismatches; `RUST_ANYTHING_MODE=old\|shadow\|new`. Not for PHP, C#, PowerShell and Swift: `shadow` refuses them and says what to do instead |
-| 5. Gate | `rust-anything gate <crate>` | fmt, clippy `-D warnings`, tests, `unsafe` audit, nothing unported, a recorded failing case for every error path of the original, no `unwrap`/`expect`/`panic!` where the original returns an error (unless marked `// INFALLIBLE: <why>`), build, API, behavior (no `known-diffs.jsonl` entry that no longer differs), a recording that is neither stale (the original changed since `record`) nor altered (a recorded case edited or removed; cases `fuzz --keep` appended are fine), size (no more than 3x the original's lines plus 50), and the [cheat guard](#what-gate-refuses-to-count). It also reports coverage (how many of the original's lines the recorded cases ran), and only warns, without failing, about a missing or out-of-date `Cargo.lock` and about advisories from `cargo deny` or `cargo audit` when one is installed |
+| 5. Gate | `rust-anything gate <crate>` | fmt, clippy `-D warnings`, tests, `unsafe` audit, nothing unported, a recorded failing case for every error path of the original, no `unwrap`/`expect`/`panic!` where the original returns an error (unless marked `// INFALLIBLE: <why>`), build, API, behavior (no `known-diffs.jsonl` entry that no longer differs), a recording that is neither stale (the original or a file it imports changed since `record`) nor altered (a recorded case edited or removed; cases `fuzz --keep` appended are fine), nor missing its `recorded-from.json` (that fails closed), nor smaller than at the last passing gate, nor short of inputs `record` could not record, `accepted diffs` (known differences added since the last pass, or more than a tenth of the cases), `runtime` (the port runs, loads or links something outside itself), size (no more than 3x the original's lines plus 50), and the [cheat guard](#what-gate-refuses-to-count). It also reports coverage (how many of the original's lines the recorded cases ran), and only warns, without failing, about a missing or out-of-date `Cargo.lock` and about advisories from `cargo deny` or `cargo audit` when one is installed |
 | 6. Switch | `rust-anything enable <crate>` / `disable <crate>` | Turns a gated TS/JS, Python or PowerShell port on for every caller, and off again byte for byte ([Switch a port on and off](#switch-a-port-on-and-off)) |
 | 7. Report | `rust-anything report <crate>` | `report/REPORT.md` and `report/card.svg` for a pull request: recorded cases matched, speedup from `bench`, fallback rate, on or off, the machine and its cores |
 | Cache | `rust-anything clean` | Removes the build folder every port and bridge shares ([One build cache](#one-build-cache)) |
@@ -251,13 +251,41 @@ the tests that fail, or edit `cases.jsonl` until it agrees. `gate` checks for ea
   named and pass; three or more fail, and so does any mention of `cases.jsonl`,
   `known-diffs.jsonl` or `recorded-from.json`. Powers of two and ten and the float limits are
   never counted. A constant the original really takes from a library stays with a
-  `// recorded-literal: <reason>` comment on its line.
+  `// recorded-literal: <reason>` comment on its line; a marker needs a reason, excuses at most
+  two values (a table of results does not become a library constant by being marked), and every
+  marker, like every `// INFALLIBLE:`, is counted in the gate output and the audit log.
 - **`tests`**: the crate's `#[test]` functions, assertions and `#[ignore]`s (in `src/` and
   `tests/`) are saved to `.rust-anything/tests.json` each time `gate` passes. Fewer tests or
   assertions, or more ignored, fail the next run; when the change is intended, delete that file.
 - **`recording`**: `record` saves the number of lines in `cases.jsonl` and their hash in
-  `recorded-from.json`. A recorded line edited or removed fails; cases appended after them
-  (`fuzz --keep`) are fine.
+  `recorded-from.json`, with how many inputs it generated and how many it could not record. A
+  recorded line edited or removed fails; cases appended after them (`fuzz --keep`) are fine. A
+  missing or unreadable `recorded-from.json` fails too, so deleting it cannot switch the checks
+  off; only a manifest that says `"legacy_recording": true` skips it, and the verdict says so.
+  `diff`, `enable`, `report`, `go` and `map --check` run the same check, not only `gate`.
+- **`runtime`**: the port may not start a process (`Command::new`), load a library or embed the
+  original at run time, include files from outside the crate or the recording files, use a
+  `build.rs`, or depend on a path crate: it would answer the recorded cases by running the
+  original. The scan reads every `.rs` file of the crate, hidden folders and `lib.rs` included.
+- **`accepted diffs`**: `known-diffs.jsonl` entries added since the last passing gate, or
+  covering more than a tenth of the recorded cases, fail until you read them and pass
+  `--accept-known-diffs <N>`.
+
+## What loosens a verdict
+
+Some flags make a green result weaker than an exact match. None is silent: the first line of
+`diff`, `gate`, `enable`, `report` and the card (and `comparison` in `--json` and MCP results)
+says which are in force.
+
+| What | How | Why it needs asking |
+| --- | --- | --- |
+| Floats match within a share | `record --float-tolerance X`; above `1e-6` also `--allow-large-tolerance` | A tolerance of 0.9 passes a port that is 50% off |
+| Key order ignored | `record --ignore-key-order` | Output that depends on order passes |
+| Known differences | lines in `known-diffs.jsonl`; `gate --accept-known-diffs N` for new ones | Every failing case could be listed as "known" |
+| Inputs `record` could not record | `record --allow-dropped N`; `gate --accept-dropped N` | A case whose result cannot be encoded (a byte-slicing trap) is not tested |
+| A smaller recording | `gate --accept-smaller-recording` | Re-recording fewer cases passes more easily |
+| Past `enable`'s checks | `enable --force` | Printed and written to `rust/audit.jsonl` with each check it skipped |
+| Few recorded cases | `go --min-cases N` (default 20 cases where the original did not throw) | A thin recording proves little |
 
 ## Port rules
 
