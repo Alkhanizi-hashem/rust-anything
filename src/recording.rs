@@ -467,7 +467,9 @@ pub fn verify(crate_dir: &Path, m: &Manifest, opts: VerifyOptions) -> Verificati
                 }
             } else {
                 match fingerprint(m) {
-                    None if m.root.join(&m.unit).exists() => v.problems.push(format!(
+                    // `try_exists`: a parent folder that denies access makes `exists()` say
+                    // false, which would read as an absent unit; only `Ok(false)` is absent.
+                    None if !matches!(m.root.join(&m.unit).try_exists(), Ok(false)) => v.problems.push(format!(
                         "the original unit {} exists but could not be read, so the stale-recording \
                          check could not run",
                         m.unit
