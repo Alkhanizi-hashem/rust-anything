@@ -1,9 +1,9 @@
 # bazel-rs
 
 A first slice of [Bazel](https://github.com/bazelbuild/bazel) (Apache-2.0) in Rust, through
-rust-anything, seven units: `net.starlark.java.spelling.SpellChecker`, the "did you mean 'x'?" suggester of
+rust-anything, eight units: `net.starlark.java.spelling.SpellChecker`, the "did you mean 'x'?" suggester of
 Starlark's error messages (56 lines, three static functions), and `lib/util/StringUtilities` (five of
-its six functions; `joinLines` is overloaded and stays in Java). This is seven units, not a port of
+its six functions; `joinLines` is overloaded and stays in Java). This is eight units, not a port of
 Bazel (546k lines of Java and tests).
 
 ## What was run
@@ -164,6 +164,23 @@ Not the same: a deeply nested input overflows the Java parser's stack, which it 
 Not done for the parser: it is not behind Bazel's `StarlarkFile.parse`. Reading the dump back would mean building about forty node classes from text
 (their constructors are package-private), so Bazel's own `ParserTest` and `ResolverTest` do not run on it. The evidence is the comparison above.
 `Resolver` (1,485 lines), the type checker and the evaluator are not ported.
+
+### The node printer (`nodeprinter-rs`, `net.starlark.java.syntax.NodePrinter`)
+
+2026-11-29. The adapter `NodePrinterDump` writes `prettyPrint()` of every top-level statement and `toString()` of every expression
+that is a direct child of a statement (`P` and `T` lines), then the parse errors. The Rust port (`printer.rs`: the printer, and
+the `toString` overrides of binary, unary, call, list, type-application, cast and isinstance nodes, with their 32-unit
+abbreviation of long lists) reads the parser port's lexer, parser and tree, included by path from `../parser-rs`. The resolver
+needs it: its "cannot assign to '...'" messages quote a node's `toString`.
+
+| Step | Result |
+| --- | --- |
+| `record` (committed set) | 4,341 cases: the parser's hand-written statements and token soup (file mode), with the printing cases added for it: long argument lists, control characters in strings, tuples, type aliases and annotations, every assignment target kind |
+| `diff` | 4,341/4,341 match |
+| Corpus | 7,116/7,116 match: the Starlark files of the clone, mutated copies, and the string literals of Bazel's tests |
+| `fuzz` seeds 11, 22, 33 | 85/85 each |
+| `gate` | passes (633 lines of Rust for 503 of Java, counting `NodePrinter.java`) |
+| Break the port once | eleven one-line breaks (the 32-unit and 4-element abbreviations, `\x1f` escape bound, one-element tuple comma, `\r`, type-alias parentheses, load alias form, `*` argument, parameter separators, `->`, `cast(`): each fails 3 to 250 cases |
 
 ## Not done
 

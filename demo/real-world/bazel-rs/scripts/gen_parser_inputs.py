@@ -75,6 +75,17 @@ stmts += [
     "if x:\n  pass\n  y = 1,\n  z = 2,\n" * 4, "f(x for x in y)\n" * 8, "assert x\ndel y\nraise z\ntry\nwhile q\nis r\nclass A\n", "a == b == c\n" * 8,
     "x = 1 if 2\n" * 8, "{1: 2,,}\n" * 3, "x: int\n" + "x: int += 1\n" * 8, "def f(x,):\n  pass\n" * 2 + "x = (1,\n" * 6,
 ]
+# printing (NodePrinter and toString): abbreviation of long argument lists, control characters, tuples
+stmts += [
+    "f(1, 2, 3, 4, 5, 6)\n", "f(aaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbb, c)\n", "f(1, 2, 3, 4, 5)\n", "f(1, 2, 3, 4)\n", "[1,2,3,4,5,6,7]\n", "(1,2,3,4,5)\n", "[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, b]\n",
+    "x = (1,)\n", "(1,)\n", "[1]\n", "()\n", "((1,),)\n", "1 = x\n", "f(x) = 1\n", "[a, f(x)] = y\n", "a + b = c\n", "-a = b\n", "not a = b\n", "a.b = 1\n", "(a, 1) = x\n",
+    "'\x1f' = 1\n", "'\x01\x02' + x = 1\n", "'a\\tb\\n' = 1\n", "'\"' = 1\n", "\"\\\\\" = 1\n", "'\r' = 1\n", "'\t' = 1\n", "'é😀' = 1\n", "r'\\n' = 1\n",
+    "type X = int | str\n", "type X[T] = A | B[T]\n", "type X = List[int | str]\n", "x: int | str = 1\n", "def f(a: int | str, b: List[int] = [], *c: int, **d: str) -> int | None:\n  pass\n",
+    "cast(int | str, a + b) = 1\n", "isinstance(a, b | c) = 1\n", "lambda a, b=1, *c, **d: a = 1\n", "lambda: (1, 2) = 1\n", "[x for x in y if z] = 1\n", "{k: v for k, v in x if y} = 1\n", "{1: 2, 3: 4} = 1\n",
+    "x[1:2:3] = 1\n", "x[:] = 1\n", "x[::2] = 1\n", "(a if b else c) = 1\n", "x.y.z = 1\n", "x[1][2] = 1\n", "f(a, *b, c=1, **d) = 1\n", "f(a=1) = 2\n", "... = 1\n", "1.5 = 1\n", "1e10 = 1\n", "123456789012345678901234567890 = 1\n", "-5 = 1\n",
+    "load('a', x='b', y='y')\n", "if a:\n  pass\nelif b:\n  pass\nelif c:\n  pass\nelse:\n  pass\n", "if a:\n  pass\nelse:\n  if b:\n    pass\n", "for x, y in z:\n  break\n  continue\n", "def f[T, U](x: T) -> U:\n  return\n  return 1, 2\n",
+    "x: int\n", "x += 1\n", "x <<= 1\n", "x: int = 1\n",
+]
 exprs = ["1", "x", "x + y", "x, y", "x,", "(x, y)", "f(x)", "[1, 2]", "x if y else z", "lambda: x", "not x", "-1", "x for x in y", "", " ", "\n", "#c\nx", "x\n", "x\n\n", "x y", "x)", "(x", "1 +", "...", "x:", "cast(int, x)", "x\n#: doc\n", "#: doc\nx\n"]
 types = ["int", "List[int]", "int | str", "Dict[str, List[int]]", "list[int]", "x", "", "1", "[int]", "{'a': int}", "()", "...", "int |", "int | 1", "List[", "List[int", "List[int,]", "List[]", "'a'", "x.y", "x[1]", "int,", "int, str", "(int)", "lambda: x", "a b", "A[B[C]]", "A[[B, C], D]", "A[{'k': B}]", "A[(), B]", "A[..., B]", "A['s', B]", "A[1]", "Callable[[int], str]"]
 

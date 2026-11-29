@@ -144,3 +144,18 @@ rust-anything record "$crate" --count 50 --inputs "$work/parser-inputs/inputs-co
 rust-anything diff "$crate"
 rust-anything record "$crate" --inputs "$crate/inputs.jsonl"   # back to the committed set
 unset JDK_JAVAC_OPTIONS JDK_JAVA_OPTIONS
+
+# NodePrinter (net.starlark.java.syntax): prettyPrint of the statements and toString of the expressions of the
+# parser's inputs. The crate includes the parser port's lexer, parser and tree by path (../parser-rs).
+crate="$dest/rust/nodeprinter-rs"
+export JDK_JAVAC_OPTIONS="--release 21 --enable-preview" JDK_JAVA_OPTIONS="--enable-preview"
+python3 "$here/gen_from_parser_inputs.py" printer "$work/parser-inputs" "$work/printer-inputs"
+rust-anything record "$crate" --inputs "$crate/inputs.jsonl"
+rust-anything build "$crate"
+rust-anything diff "$crate"
+rust-anything gate "$crate"
+for seed in 11 22 33; do rust-anything fuzz "$crate" --seed "$seed"; done
+rust-anything record "$crate" --count 50 --inputs "$work/printer-inputs/inputs-corpus.jsonl"
+rust-anything diff "$crate"
+rust-anything record "$crate" --inputs "$crate/inputs.jsonl"   # back to the committed set
+unset JDK_JAVAC_OPTIONS JDK_JAVA_OPTIONS

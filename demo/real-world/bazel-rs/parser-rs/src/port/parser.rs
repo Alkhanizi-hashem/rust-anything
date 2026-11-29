@@ -71,7 +71,7 @@ fn augmented(kind: &str) -> Option<&'static str> {
 }
 
 /// `Double.toString`, for a token's value in an error message.
-fn java_double(x: f64) -> String {
+pub fn java_double(x: f64) -> String {
     if x.is_nan() {
         return "NaN".into();
     }

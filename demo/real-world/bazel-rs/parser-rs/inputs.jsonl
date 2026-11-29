@@ -1786,6 +1786,258 @@
 {"fn": "parse", "args": ["def f(x,):\n  pass\ndef f(x,):\n  pass\nx = (1,\nx = (1,\nx = (1,\nx = (1,\nx = (1,\nx = (1,\n", true, true, false, 0]}
 {"fn": "parse", "args": ["def f(x,):\n  pass\ndef f(x,):\n  pass\nx = (1,\nx = (1,\nx = (1,\nx = (1,\nx = (1,\nx = (1,\n", false, false, false, 0]}
 {"fn": "parse", "args": ["def f(x,):\n  pass\ndef f(x,):\n  pass\nx = (1,\nx = (1,\nx = (1,\nx = (1,\nx = (1,\nx = (1,\n", false, true, true, 0]}
+{"fn": "parse", "args": ["f(1, 2, 3, 4, 5, 6)\n", false, true, false, 0]}
+{"fn": "parse", "args": ["f(1, 2, 3, 4, 5, 6)\n", true, true, false, 0]}
+{"fn": "parse", "args": ["f(1, 2, 3, 4, 5, 6)\n", false, false, false, 0]}
+{"fn": "parse", "args": ["f(1, 2, 3, 4, 5, 6)\n", false, true, true, 0]}
+{"fn": "parse", "args": ["f(aaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbb, c)\n", false, true, false, 0]}
+{"fn": "parse", "args": ["f(aaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbb, c)\n", true, true, false, 0]}
+{"fn": "parse", "args": ["f(aaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbb, c)\n", false, false, false, 0]}
+{"fn": "parse", "args": ["f(aaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbb, c)\n", false, true, true, 0]}
+{"fn": "parse", "args": ["f(1, 2, 3, 4, 5)\n", false, true, false, 0]}
+{"fn": "parse", "args": ["f(1, 2, 3, 4, 5)\n", true, true, false, 0]}
+{"fn": "parse", "args": ["f(1, 2, 3, 4, 5)\n", false, false, false, 0]}
+{"fn": "parse", "args": ["f(1, 2, 3, 4, 5)\n", false, true, true, 0]}
+{"fn": "parse", "args": ["f(1, 2, 3, 4)\n", false, true, false, 0]}
+{"fn": "parse", "args": ["f(1, 2, 3, 4)\n", true, true, false, 0]}
+{"fn": "parse", "args": ["f(1, 2, 3, 4)\n", false, false, false, 0]}
+{"fn": "parse", "args": ["f(1, 2, 3, 4)\n", false, true, true, 0]}
+{"fn": "parse", "args": ["[1,2,3,4,5,6,7]\n", false, true, false, 0]}
+{"fn": "parse", "args": ["[1,2,3,4,5,6,7]\n", true, true, false, 0]}
+{"fn": "parse", "args": ["[1,2,3,4,5,6,7]\n", false, false, false, 0]}
+{"fn": "parse", "args": ["[1,2,3,4,5,6,7]\n", false, true, true, 0]}
+{"fn": "parse", "args": ["(1,2,3,4,5)\n", false, true, false, 0]}
+{"fn": "parse", "args": ["(1,2,3,4,5)\n", true, true, false, 0]}
+{"fn": "parse", "args": ["(1,2,3,4,5)\n", false, false, false, 0]}
+{"fn": "parse", "args": ["(1,2,3,4,5)\n", false, true, true, 0]}
+{"fn": "parse", "args": ["[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, b]\n", false, true, false, 0]}
+{"fn": "parse", "args": ["[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, b]\n", true, true, false, 0]}
+{"fn": "parse", "args": ["[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, b]\n", false, false, false, 0]}
+{"fn": "parse", "args": ["[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, b]\n", false, true, true, 0]}
+{"fn": "parse", "args": ["x = (1,)\n", false, true, false, 0]}
+{"fn": "parse", "args": ["x = (1,)\n", true, true, false, 0]}
+{"fn": "parse", "args": ["x = (1,)\n", false, false, false, 0]}
+{"fn": "parse", "args": ["x = (1,)\n", false, true, true, 0]}
+{"fn": "parse", "args": ["(1,)\n", false, true, false, 0]}
+{"fn": "parse", "args": ["(1,)\n", true, true, false, 0]}
+{"fn": "parse", "args": ["(1,)\n", false, false, false, 0]}
+{"fn": "parse", "args": ["(1,)\n", false, true, true, 0]}
+{"fn": "parse", "args": ["[1]\n", false, true, false, 0]}
+{"fn": "parse", "args": ["[1]\n", true, true, false, 0]}
+{"fn": "parse", "args": ["[1]\n", false, false, false, 0]}
+{"fn": "parse", "args": ["[1]\n", false, true, true, 0]}
+{"fn": "parse", "args": ["()\n", false, true, false, 0]}
+{"fn": "parse", "args": ["()\n", true, true, false, 0]}
+{"fn": "parse", "args": ["()\n", false, false, false, 0]}
+{"fn": "parse", "args": ["()\n", false, true, true, 0]}
+{"fn": "parse", "args": ["((1,),)\n", false, true, false, 0]}
+{"fn": "parse", "args": ["((1,),)\n", true, true, false, 0]}
+{"fn": "parse", "args": ["((1,),)\n", false, false, false, 0]}
+{"fn": "parse", "args": ["((1,),)\n", false, true, true, 0]}
+{"fn": "parse", "args": ["1 = x\n", false, true, false, 0]}
+{"fn": "parse", "args": ["1 = x\n", true, true, false, 0]}
+{"fn": "parse", "args": ["1 = x\n", false, false, false, 0]}
+{"fn": "parse", "args": ["1 = x\n", false, true, true, 0]}
+{"fn": "parse", "args": ["f(x) = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["f(x) = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["f(x) = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["f(x) = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["[a, f(x)] = y\n", false, true, false, 0]}
+{"fn": "parse", "args": ["[a, f(x)] = y\n", true, true, false, 0]}
+{"fn": "parse", "args": ["[a, f(x)] = y\n", false, false, false, 0]}
+{"fn": "parse", "args": ["[a, f(x)] = y\n", false, true, true, 0]}
+{"fn": "parse", "args": ["a + b = c\n", false, true, false, 0]}
+{"fn": "parse", "args": ["a + b = c\n", true, true, false, 0]}
+{"fn": "parse", "args": ["a + b = c\n", false, false, false, 0]}
+{"fn": "parse", "args": ["a + b = c\n", false, true, true, 0]}
+{"fn": "parse", "args": ["-a = b\n", false, true, false, 0]}
+{"fn": "parse", "args": ["-a = b\n", true, true, false, 0]}
+{"fn": "parse", "args": ["-a = b\n", false, false, false, 0]}
+{"fn": "parse", "args": ["-a = b\n", false, true, true, 0]}
+{"fn": "parse", "args": ["not a = b\n", false, true, false, 0]}
+{"fn": "parse", "args": ["not a = b\n", true, true, false, 0]}
+{"fn": "parse", "args": ["not a = b\n", false, false, false, 0]}
+{"fn": "parse", "args": ["not a = b\n", false, true, true, 0]}
+{"fn": "parse", "args": ["a.b = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["a.b = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["a.b = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["a.b = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["(a, 1) = x\n", false, true, false, 0]}
+{"fn": "parse", "args": ["(a, 1) = x\n", true, true, false, 0]}
+{"fn": "parse", "args": ["(a, 1) = x\n", false, false, false, 0]}
+{"fn": "parse", "args": ["(a, 1) = x\n", false, true, true, 0]}
+{"fn": "parse", "args": ["'\u001f' = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["'\u001f' = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["'\u001f' = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["'\u001f' = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["'\u0001\u0002' + x = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["'\u0001\u0002' + x = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["'\u0001\u0002' + x = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["'\u0001\u0002' + x = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["'a\\tb\\n' = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["'a\\tb\\n' = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["'a\\tb\\n' = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["'a\\tb\\n' = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["'\"' = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["'\"' = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["'\"' = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["'\"' = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["\"\\\\\" = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["\"\\\\\" = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["\"\\\\\" = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["\"\\\\\" = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["'\r' = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["'\r' = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["'\r' = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["'\r' = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["'\t' = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["'\t' = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["'\t' = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["'\t' = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["'é😀' = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["'é😀' = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["'é😀' = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["'é😀' = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["r'\\n' = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["r'\\n' = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["r'\\n' = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["r'\\n' = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["type X = int | str\n", false, true, false, 0]}
+{"fn": "parse", "args": ["type X = int | str\n", true, true, false, 0]}
+{"fn": "parse", "args": ["type X = int | str\n", false, false, false, 0]}
+{"fn": "parse", "args": ["type X = int | str\n", false, true, true, 0]}
+{"fn": "parse", "args": ["type X[T] = A | B[T]\n", false, true, false, 0]}
+{"fn": "parse", "args": ["type X[T] = A | B[T]\n", true, true, false, 0]}
+{"fn": "parse", "args": ["type X[T] = A | B[T]\n", false, false, false, 0]}
+{"fn": "parse", "args": ["type X[T] = A | B[T]\n", false, true, true, 0]}
+{"fn": "parse", "args": ["type X = List[int | str]\n", false, true, false, 0]}
+{"fn": "parse", "args": ["type X = List[int | str]\n", true, true, false, 0]}
+{"fn": "parse", "args": ["type X = List[int | str]\n", false, false, false, 0]}
+{"fn": "parse", "args": ["type X = List[int | str]\n", false, true, true, 0]}
+{"fn": "parse", "args": ["x: int | str = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["x: int | str = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["x: int | str = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["x: int | str = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["def f(a: int | str, b: List[int] = [], *c: int, **d: str) -> int | None:\n  pass\n", false, true, false, 0]}
+{"fn": "parse", "args": ["def f(a: int | str, b: List[int] = [], *c: int, **d: str) -> int | None:\n  pass\n", true, true, false, 0]}
+{"fn": "parse", "args": ["def f(a: int | str, b: List[int] = [], *c: int, **d: str) -> int | None:\n  pass\n", false, false, false, 0]}
+{"fn": "parse", "args": ["def f(a: int | str, b: List[int] = [], *c: int, **d: str) -> int | None:\n  pass\n", false, true, true, 0]}
+{"fn": "parse", "args": ["cast(int | str, a + b) = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["cast(int | str, a + b) = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["cast(int | str, a + b) = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["cast(int | str, a + b) = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["isinstance(a, b | c) = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["isinstance(a, b | c) = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["isinstance(a, b | c) = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["isinstance(a, b | c) = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["lambda a, b=1, *c, **d: a = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["lambda a, b=1, *c, **d: a = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["lambda a, b=1, *c, **d: a = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["lambda a, b=1, *c, **d: a = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["lambda: (1, 2) = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["lambda: (1, 2) = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["lambda: (1, 2) = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["lambda: (1, 2) = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["[x for x in y if z] = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["[x for x in y if z] = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["[x for x in y if z] = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["[x for x in y if z] = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["{k: v for k, v in x if y} = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["{k: v for k, v in x if y} = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["{k: v for k, v in x if y} = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["{k: v for k, v in x if y} = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["{1: 2, 3: 4} = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["{1: 2, 3: 4} = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["{1: 2, 3: 4} = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["{1: 2, 3: 4} = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["x[1:2:3] = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["x[1:2:3] = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["x[1:2:3] = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["x[1:2:3] = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["x[:] = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["x[:] = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["x[:] = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["x[:] = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["x[::2] = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["x[::2] = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["x[::2] = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["x[::2] = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["(a if b else c) = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["(a if b else c) = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["(a if b else c) = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["(a if b else c) = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["x.y.z = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["x.y.z = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["x.y.z = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["x.y.z = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["x[1][2] = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["x[1][2] = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["x[1][2] = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["x[1][2] = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["f(a, *b, c=1, **d) = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["f(a, *b, c=1, **d) = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["f(a, *b, c=1, **d) = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["f(a, *b, c=1, **d) = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["f(a=1) = 2\n", false, true, false, 0]}
+{"fn": "parse", "args": ["f(a=1) = 2\n", true, true, false, 0]}
+{"fn": "parse", "args": ["f(a=1) = 2\n", false, false, false, 0]}
+{"fn": "parse", "args": ["f(a=1) = 2\n", false, true, true, 0]}
+{"fn": "parse", "args": ["... = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["... = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["... = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["... = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["1.5 = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["1.5 = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["1.5 = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["1.5 = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["1e10 = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["1e10 = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["1e10 = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["1e10 = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["123456789012345678901234567890 = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["123456789012345678901234567890 = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["123456789012345678901234567890 = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["123456789012345678901234567890 = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["-5 = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["-5 = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["-5 = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["-5 = 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["load('a', x='b', y='y')\n", false, true, false, 0]}
+{"fn": "parse", "args": ["load('a', x='b', y='y')\n", true, true, false, 0]}
+{"fn": "parse", "args": ["load('a', x='b', y='y')\n", false, false, false, 0]}
+{"fn": "parse", "args": ["load('a', x='b', y='y')\n", false, true, true, 0]}
+{"fn": "parse", "args": ["if a:\n  pass\nelif b:\n  pass\nelif c:\n  pass\nelse:\n  pass\n", false, true, false, 0]}
+{"fn": "parse", "args": ["if a:\n  pass\nelif b:\n  pass\nelif c:\n  pass\nelse:\n  pass\n", true, true, false, 0]}
+{"fn": "parse", "args": ["if a:\n  pass\nelif b:\n  pass\nelif c:\n  pass\nelse:\n  pass\n", false, false, false, 0]}
+{"fn": "parse", "args": ["if a:\n  pass\nelif b:\n  pass\nelif c:\n  pass\nelse:\n  pass\n", false, true, true, 0]}
+{"fn": "parse", "args": ["if a:\n  pass\nelse:\n  if b:\n    pass\n", false, true, false, 0]}
+{"fn": "parse", "args": ["if a:\n  pass\nelse:\n  if b:\n    pass\n", true, true, false, 0]}
+{"fn": "parse", "args": ["if a:\n  pass\nelse:\n  if b:\n    pass\n", false, false, false, 0]}
+{"fn": "parse", "args": ["if a:\n  pass\nelse:\n  if b:\n    pass\n", false, true, true, 0]}
+{"fn": "parse", "args": ["for x, y in z:\n  break\n  continue\n", false, true, false, 0]}
+{"fn": "parse", "args": ["for x, y in z:\n  break\n  continue\n", true, true, false, 0]}
+{"fn": "parse", "args": ["for x, y in z:\n  break\n  continue\n", false, false, false, 0]}
+{"fn": "parse", "args": ["for x, y in z:\n  break\n  continue\n", false, true, true, 0]}
+{"fn": "parse", "args": ["def f[T, U](x: T) -> U:\n  return\n  return 1, 2\n", false, true, false, 0]}
+{"fn": "parse", "args": ["def f[T, U](x: T) -> U:\n  return\n  return 1, 2\n", true, true, false, 0]}
+{"fn": "parse", "args": ["def f[T, U](x: T) -> U:\n  return\n  return 1, 2\n", false, false, false, 0]}
+{"fn": "parse", "args": ["def f[T, U](x: T) -> U:\n  return\n  return 1, 2\n", false, true, true, 0]}
+{"fn": "parse", "args": ["x: int\n", false, true, false, 0]}
+{"fn": "parse", "args": ["x: int\n", true, true, false, 0]}
+{"fn": "parse", "args": ["x: int\n", false, false, false, 0]}
+{"fn": "parse", "args": ["x: int\n", false, true, true, 0]}
+{"fn": "parse", "args": ["x += 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["x += 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["x += 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["x += 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["x <<= 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["x <<= 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["x <<= 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["x <<= 1\n", false, true, true, 0]}
+{"fn": "parse", "args": ["x: int = 1\n", false, true, false, 0]}
+{"fn": "parse", "args": ["x: int = 1\n", true, true, false, 0]}
+{"fn": "parse", "args": ["x: int = 1\n", false, false, false, 0]}
+{"fn": "parse", "args": ["x: int = 1\n", false, true, true, 0]}
 {"fn": "parse", "args": ["1", false, true, false, 1]}
 {"fn": "parse", "args": ["1", false, true, true, 1]}
 {"fn": "parse", "args": ["1", false, false, false, 1]}

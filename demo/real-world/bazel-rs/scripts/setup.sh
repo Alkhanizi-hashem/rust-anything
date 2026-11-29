@@ -11,7 +11,7 @@ fi
 git -C "$dest" fetch --depth 1 origin 24c5dcf 2>/dev/null || true
 echo "Bazel at $(git -C "$dest" rev-parse --short HEAD): $dest"
 mkdir -p "$dest/rust"
-for crate in spelling-rs stringutilities-rs stringutil-rs shellescaper-rs gccparamfileescaper-rs lexer-rs parser-rs; do
+for crate in spelling-rs stringutilities-rs stringutil-rs shellescaper-rs gccparamfileescaper-rs lexer-rs parser-rs nodeprinter-rs; do
   (cd "$here/$crate" && tar cf - --exclude=./target --exclude=./.rust-anything .) | (mkdir -p "$dest/rust/$crate" && cd "$dest/rust/$crate" && tar xf -)
   # Point the manifest at the clone.
   python3 - "$dest" "$crate" <<'PY'
@@ -25,6 +25,7 @@ done
 # The lexer unit goes through an adapter that is not in Bazel: a text dump of what Lexer produces.
 cp "$here/lexer-rs/adapter/LexerDump.java" "$dest/src/main/java/net/starlark/java/syntax/LexerDump.java"
 cp "$here/parser-rs/adapter/ParserDump.java" "$dest/src/main/java/net/starlark/java/syntax/ParserDump.java"
+cp "$here/nodeprinter-rs/adapter/NodePrinterDump.java" "$dest/src/main/java/net/starlark/java/syntax/NodePrinterDump.java"
 # Lexer can take its tokens from the Rust port (off unless -Drust-anything.lexer=rust): a 30-line patch and
 # the class that reads the dump.
 cp "$here/lexer-rs/integration/RustLexerTokens.java" "$dest/src/main/java/net/starlark/java/syntax/RustLexerTokens.java"
