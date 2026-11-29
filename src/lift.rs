@@ -840,6 +840,7 @@ impl<'a> EscapeScan<'a> {
             r"\bprocess::Command::new\b|\btokio::process\b|\bCommandExt\b|\.exec\(\)|\blibc::(?:exec\w*|system|popen|posix_spawn\w*|fork)\b",
         )
         .expect("valid regex");
+        let plain_new = Regex::new(r"\bCommand::new\b").expect("valid regex");
         let import =
             Regex::new(r"(?s)process::(?:Command\b|\{[^}]*\bCommand\b)").expect("valid regex");
         let literal = Regex::new(r#"Command::new\(\s*&?\s*"([^"]*)""#).expect("valid regex");
@@ -890,12 +891,7 @@ impl<'a> EscapeScan<'a> {
                 // in the standard library's `Command`.
                 let imports_process = import.is_match(&text);
                 for (n, line) in all.iter().enumerate() {
-                    if spawn.is_match(line)
-                        || (imports_process
-                            && Regex::new(r"\bCommand::new\b")
-                                .expect("valid regex")
-                                .is_match(line))
-                    {
+                    if spawn.is_match(line) || (imports_process && plain_new.is_match(line)) {
                         spawns.push((n + 1, all[n..all.len().min(n + 3)].join(" ")));
                     }
                 }
