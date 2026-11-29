@@ -434,6 +434,22 @@ decoded the case's own arguments, so `s << "!"` changed the case that was writte
 decoder hands back the same object needs the same care; record a function that changes a string in
 place and read the `args` of its line.
 
+**PHP's mutation is by reference, and the scan said otherwise.** `sort($xs)` on a by-value
+array changes a copy, so flagging it kept harmless functions, while the parameters that do change
+the caller (`array &$xs`) were kept for another reason. For PHP the plugin lists the by-reference
+parameters, and the text scan is not used for mutation. Ask what the language lets a call change
+before reusing another language's rule.
+
+**A fully qualified call hid a printer.** `System.out.println` was seen, `System.Console.WriteLine`
+was not (a name preceded by `.` is a method of something else), so the function was bridged without
+a `stdout` sink and `diff` caught it on the first case. The recording is the check; write the
+scan's tests with `using` and the short name.
+
+**A language was added to the list without its toolchain.** PowerShell and Swift stay out of
+`effects::observes`: the rule is a test that plants a no-op port and watches `diff` fail, and that
+needs the runtime. Downloaded tarballs were not run in the container; the Ubuntu packages of .NET
+and Kotlin were.
+
 **A port that printed with `println!` looked like one that printed nothing.** The capture sees
 `process.stdout`/`sys.stdout`, not file descriptor 1, so the port writes to `stdout: &mut String`
 and the binding prints it from the caller's side.

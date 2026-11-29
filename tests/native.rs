@@ -1798,3 +1798,200 @@ fn magnus_extension_changes_the_callers_arguments_and_prints_through_the_caller(
     );
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn go_cgo_library_changes_the_callers_slice_and_prints_through_the_caller() {
+    if !common::have("go") {
+        return;
+    }
+    let root = project(
+        "go-effects",
+        &[
+            ("go.mod", "module example.com/fx\n\ngo 1.22\n"),
+            (
+                "fx/fx.go",
+                "package fx\n\nimport (\n\t\"fmt\"\n\t\"sort\"\n)\n\n\
+                 func SortInPlace(xs []int) { sort.Ints(xs) }\n\n\
+                 func Say(s string) int {\n\tfmt.Println(s)\n\treturn len(s)\n}\n",
+            ),
+        ],
+    );
+    let port = |sort: &str, say: &str| {
+        format!(
+            "#![forbid(unsafe_code)]\n\n/// Port of `SortInPlace` (`fx.go:9`).\n\
+             pub fn sort_in_place(xs: &mut Vec<i64>) -> Result<(), String> {{\n    {sort}\n    Ok(())\n}}\n\n\
+             /// Port of `Say` (`fx.go:11`).\npub fn say(s: String, stdout: &mut String) -> Result<i64, String> {{\n    {say}\n    \
+             Ok(s.len() as i64)\n}}\n"
+        )
+    };
+    let faithful = port("xs.sort();", "stdout.push_str(&s); stdout.push('\\n');");
+    let no_op = port("let _ = xs;", "let _ = stdout;");
+    let ok = build_and_diff(&root, "fx/", Kind::Ffi, &faithful);
+    assert_eq!(ok.failed, 0, "{:#?}", ok.mismatches);
+    let bad = build_and_diff(&root, "fx/", Kind::Ffi, &no_op);
+    assert_eq!(
+        names_failing(&bad),
+        ["Say", "SortInPlace"],
+        "{:#?}",
+        bad.mismatches
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn jni_library_changes_the_callers_collection_and_prints_through_the_caller() {
+    if !common::have("java") || !common::have("javac") {
+        return;
+    }
+    let root = project(
+        "java-effects",
+        &[
+            (
+                "pom.xml",
+                "<project><modelVersion>4.0.0</modelVersion><groupId>com.acme</groupId><artifactId>fx</artifactId><version>1</version></project>",
+            ),
+            (
+                "src/main/java/com/acme/Fx.java",
+                "package com.acme;\n\nimport java.util.*;\n\npublic final class Fx {\n    \
+                 public static void sortInPlace(List<Integer> xs) { Collections.sort(xs); }\n    \
+                 public static int say(String s) { System.out.println(s); return s.length(); }\n}\n",
+            ),
+        ],
+    );
+    let port = |sort: &str, say: &str| {
+        format!(
+            "#![forbid(unsafe_code)]\n\n/// Port of `sortInPlace` (`Fx.java:5`).\n\
+             pub fn sort_in_place(xs: &mut Vec<i64>) -> Result<(), String> {{\n    {sort}\n    Ok(())\n}}\n\n\
+             /// Port of `say` (`Fx.java:6`).\npub fn say(s: String, stdout: &mut String) -> Result<i64, String> {{\n    {say}\n    \
+             Ok(s.encode_utf16().count() as i64)\n}}\n"
+        )
+    };
+    let faithful = port("xs.sort();", "stdout.push_str(&s); stdout.push('\\n');");
+    let no_op = port("let _ = xs;", "let _ = stdout;");
+    let unit = "src/main/java/com/acme/Fx.java";
+    let ok = build_and_diff(&root, unit, Kind::Ffi, &faithful);
+    assert_eq!(ok.failed, 0, "{:#?}", ok.mismatches);
+    let bad = build_and_diff(&root, unit, Kind::Ffi, &no_op);
+    assert_eq!(
+        names_failing(&bad),
+        ["say", "sortInPlace"],
+        "{:#?}",
+        bad.mismatches
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn php_ffi_library_changes_the_callers_reference_and_prints_through_the_caller() {
+    if !common::have_with(
+        "php",
+        &[
+            "-d",
+            "ffi.enable=1",
+            "-r",
+            "exit(class_exists('FFI') ? 0 : 1);",
+        ],
+        "is missing or has no FFI extension",
+    ) {
+        return;
+    }
+    let root = project(
+        "php-effects",
+        &[(
+            "fx.php",
+            "<?php\n\n/**\n * @param int[] $xs\n */\nfunction sort_in_place(array &$xs): void\n{\n    sort($xs);\n}\n\n\
+             function say(string $s): int\n{\n    echo $s, \"\\n\";\n    return strlen($s);\n}\n",
+        )],
+    );
+    let port = |sort: &str, say: &str| {
+        format!(
+            "#![forbid(unsafe_code)]\n\n/// Port of `sort_in_place` (`fx.php:6`).\n\
+             pub fn sort_in_place(xs: &mut Vec<i64>) -> Result<(), String> {{\n    {sort}\n    Ok(())\n}}\n\n\
+             /// Port of `say` (`fx.php:11`).\npub fn say(s: String, stdout: &mut String) -> Result<i64, String> {{\n    {say}\n    \
+             Ok(s.len() as i64)\n}}\n"
+        )
+    };
+    let faithful = port("xs.sort();", "stdout.push_str(&s); stdout.push('\\n');");
+    let no_op = port("let _ = xs;", "let _ = stdout;");
+    let ok = build_and_diff(&root, "fx.php", Kind::Ffi, &faithful);
+    assert_eq!(ok.failed, 0, "{:#?}", ok.mismatches);
+    let bad = build_and_diff(&root, "fx.php", Kind::Ffi, &no_op);
+    assert_eq!(
+        names_failing(&bad),
+        ["say", "sort_in_place"],
+        "{:#?}",
+        bad.mismatches
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn csharp_pinvoke_library_changes_the_callers_list_and_prints_through_the_caller() {
+    if !common::have("dotnet") {
+        return;
+    }
+    let root = project(
+        "csharp-effects",
+        &[(
+            "Fx.cs",
+            "using System;\nusing System.Collections.Generic;\n\nnamespace Acme\n{\n    public static class Fx\n    {\n        \
+             public static void SortInPlace(List<int> xs) { xs.Sort(); }\n        \
+             public static int Say(string s) { Console.WriteLine(s); return s.Length; }\n    }\n}\n",
+        )],
+    );
+    let port = |sort: &str, say: &str| {
+        format!(
+            "#![forbid(unsafe_code)]\n\n/// Port of `SortInPlace` (`Fx.cs:7`).\n\
+             pub fn sort_in_place(xs: &mut Vec<i64>) -> Result<(), String> {{\n    {sort}\n    Ok(())\n}}\n\n\
+             /// Port of `Say` (`Fx.cs:8`).\npub fn say(s: String, stdout: &mut String) -> Result<i64, String> {{\n    {say}\n    \
+             Ok(s.encode_utf16().count() as i64)\n}}\n"
+        )
+    };
+    let faithful = port("xs.sort();", "stdout.push_str(&s); stdout.push('\\n');");
+    let no_op = port("let _ = xs;", "let _ = stdout;");
+    let ok = build_and_diff(&root, "Fx.cs", Kind::Ffi, &faithful);
+    assert_eq!(ok.failed, 0, "{:#?}", ok.mismatches);
+    let bad = build_and_diff(&root, "Fx.cs", Kind::Ffi, &no_op);
+    assert_eq!(
+        names_failing(&bad),
+        ["Say", "SortInPlace"],
+        "{:#?}",
+        bad.mismatches
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn kotlin_jni_library_changes_the_callers_list_and_prints_through_the_caller() {
+    if !common::have("kotlinc") || !common::have("java") {
+        return;
+    }
+    let root = project(
+        "kotlin-effects",
+        &[(
+            "Fx.kt",
+            "package acme\n\nfun sortInPlace(xs: MutableList<Int>) { xs.sort() }\n\n\
+             fun say(s: String): Int {\n    println(s)\n    return s.length\n}\n",
+        )],
+    );
+    let port = |sort: &str, say: &str| {
+        format!(
+            "#![forbid(unsafe_code)]\n\n/// Port of `sortInPlace` (`Fx.kt:3`).\n\
+             pub fn sort_in_place(xs: &mut Vec<i64>) -> Result<(), String> {{\n    {sort}\n    Ok(())\n}}\n\n\
+             /// Port of `say` (`Fx.kt:5`).\npub fn say(s: String, stdout: &mut String) -> Result<i64, String> {{\n    {say}\n    \
+             Ok(s.encode_utf16().count() as i64)\n}}\n"
+        )
+    };
+    let faithful = port("xs.sort();", "stdout.push_str(&s); stdout.push('\\n');");
+    let no_op = port("let _ = xs;", "let _ = stdout;");
+    let ok = build_and_diff(&root, "Fx.kt", Kind::Ffi, &faithful);
+    assert_eq!(ok.failed, 0, "{:#?}", ok.mismatches);
+    let bad = build_and_diff(&root, "Fx.kt", Kind::Ffi, &no_op);
+    assert_eq!(
+        names_failing(&bad),
+        ["say", "sortInPlace"],
+        "{:#?}",
+        bad.mismatches
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}

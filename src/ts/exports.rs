@@ -574,6 +574,62 @@ pub fn observed_effects(
             // A Ruby string changes in place (`s << "!"`); in the others it is a value.
             let value = if lang == crate::lang::Lang::Ruby {
                 matches!(p.ts_type.as_str(), "number" | "boolean")
+            } else if lang == crate::lang::Lang::Csharp {
+                // Arrays and collections change under the caller; a string, a number and a struct
+                // do not.
+                !p.native_type.as_deref().is_some_and(|t| {
+                    t.ends_with("[]")
+                        || [
+                            "List",
+                            "IList",
+                            "ICollection",
+                            "Dictionary",
+                            "IDictionary",
+                            "HashSet",
+                            "ISet",
+                            "Queue",
+                            "Stack",
+                            "LinkedList",
+                            "SortedDictionary",
+                            "SortedList",
+                            "SortedSet",
+                        ]
+                        .iter()
+                        .any(|c| t.split('<').next() == Some(*c))
+                })
+            } else if matches!(lang, crate::lang::Lang::Java | crate::lang::Lang::Kotlin) {
+                // Arrays and collections change under the caller; a String, a boxed number and
+                // a primitive do not.
+                !p.native_type.as_deref().is_some_and(|t| {
+                    t.ends_with("[]")
+                        || [
+                            "List",
+                            "ArrayList",
+                            "LinkedList",
+                            "Map",
+                            "HashMap",
+                            "TreeMap",
+                            "LinkedHashMap",
+                            "Set",
+                            "HashSet",
+                            "TreeSet",
+                            "LinkedHashSet",
+                            "Collection",
+                            "Deque",
+                            "ArrayDeque",
+                            "Queue",
+                            "SortedMap",
+                            "SortedSet",
+                        ]
+                        .iter()
+                        .any(|c| t.split('<').next() == Some(*c))
+                })
+            } else if lang == crate::lang::Lang::Go {
+                // A slice's elements and a map change under the caller; an array, a struct and a
+                // scalar are copies.
+                !p.native_type
+                    .as_deref()
+                    .is_some_and(|t| t.starts_with("[]") || t.starts_with("map["))
             } else {
                 matches!(
                     p.ts_type.as_str(),

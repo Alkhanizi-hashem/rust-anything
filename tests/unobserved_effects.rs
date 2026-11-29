@@ -152,73 +152,106 @@ fn a_method_that_changes_an_argument_or_prints_stays_with_its_class() {
 }
 
 #[test]
-fn go_keeps_mutators_but_a_function_returning_only_an_error_is_observed() {
-    assert_split(
+fn go_bridges_slice_mutators_and_printers_and_keeps_what_it_cannot_see() {
+    let (exports, kept) = bridge_one(
         Lang::Go,
         "m.go",
-        "package m\n\nimport \"sort\"\n\n\
+        "package m\n\nimport (\n\t\"fmt\"\n\t\"log\"\n\t\"sort\"\n)\n\n\
          func SortInPlace(xs []int) { sort.Ints(xs) }\n\n\
          func Fill(xs []int) int { xs[0] = 1; return len(xs) }\n\n\
+         func Say(s string) int { fmt.Println(s); return len(s) }\n\n\
+         func Warn(s string) int { log.Println(s); return len(s) }\n\n\
          func Total(xs []int) int { t := 0; for _, x := range xs { t += x }; return t }\n",
-        "Total",
-        &[
-            ("SortInPlace", "mutates its argument"),
-            ("Fill", "mutates its argument `xs`"),
-        ],
+    );
+    for bridged in ["SortInPlace", "Fill", "Say", "Total"] {
+        assert!(
+            exports.contains(&bridged.to_string()),
+            "{bridged}: {exports:?} / {kept:?}"
+        );
+    }
+    assert!(
+        kept.iter()
+            .any(|k| k.starts_with("Warn: ") && k.contains("prints")),
+        "{kept:?}"
     );
 }
 
 #[test]
-fn java_keeps_mutators_printers_and_voids() {
-    assert_split(
+fn java_bridges_collection_mutators_and_printers_and_keeps_what_it_cannot_see() {
+    let (exports, kept) = bridge_one(
         Lang::Java,
         "M.java",
         "package com.example;\nimport java.util.*;\npublic final class M {\n\
          public static void sortInPlace(List<Integer> xs) { Collections.sort(xs); }\n\
          public static int grow(List<Integer> xs) { xs.add(1); return xs.size(); }\n\
          public static int shout(int n) { System.out.println(n); return n; }\n\
+         public static int warn(int n) { System.err.println(n); return n; }\n\
          public static int twice(int n) { return n * 2; }\n}\n",
-        "twice",
-        &[
-            ("sortInPlace", "mutates its argument"),
-            ("grow", "mutates its argument `xs`"),
-            ("shout", "prints"),
-        ],
+    );
+    for bridged in ["sortInPlace", "grow", "shout", "twice"] {
+        assert!(
+            exports.contains(&bridged.to_string()),
+            "{bridged}: {exports:?} / {kept:?}"
+        );
+    }
+    assert!(
+        kept.iter()
+            .any(|k| k.starts_with("warn: ") && k.contains("prints")),
+        "{kept:?}"
     );
 }
 
 #[test]
-fn kotlin_keeps_mutators_and_units() {
-    assert_split(
+fn kotlin_bridges_collection_mutators_and_printers_and_keeps_what_it_cannot_see() {
+    let (exports, kept) = bridge_one(
         Lang::Kotlin,
         "M.kt",
         "package acme\n\
          fun sortInPlace(xs: MutableList<Int>) { xs.sort() }\n\
          fun grow(xs: MutableList<Int>): Int { xs.add(1); return xs.size }\n\
+         fun say(n: Int): Int { println(n); return n }\n\
+         fun warn(n: Int): Int { System.err.println(n); return n }\n\
          fun twice(n: Int): Int = n * 2\n",
-        "twice",
-        &[
-            ("sortInPlace", "mutates its argument"),
-            ("grow", "mutates its argument `xs`"),
-        ],
+    );
+    for bridged in ["sortInPlace", "grow", "say", "twice"] {
+        assert!(
+            exports.contains(&bridged.to_string()),
+            "{bridged}: {exports:?} / {kept:?}"
+        );
+    }
+    assert!(
+        kept.iter()
+            .any(|k| k.starts_with("warn: ") && k.contains("prints")),
+        "{kept:?}"
     );
 }
 
 #[test]
-fn csharp_keeps_mutators_and_voids() {
-    assert_split(
+fn csharp_bridges_collection_mutators_and_printers_and_keeps_what_it_cannot_see() {
+    let (exports, kept) = bridge_one(
         Lang::Csharp,
         "M.cs",
-        "namespace Acme;\npublic static class M\n{\n\
-         public static void SortInPlace(int[] xs) { System.Array.Sort(xs); }\n\
+        "namespace Acme;\nusing System;\npublic static class M\n{\n\
+         public static void SortInPlace(int[] xs) { Array.Sort(xs); }\n\
          public static int Grow(System.Collections.Generic.List<int> xs) { xs.Add(1); return xs.Count; }\n\
+         public static int Say(int n) { Console.WriteLine(n); return n; }\n\
+         public static int Warn(int n) { Console.Error.WriteLine(n); return n; }\n\
+         public static void Quiet(int n) { }\n\
          public static int Twice(int n) { return n * 2; }\n}\n",
-        "Twice",
-        &[
-            ("SortInPlace", "returns nothing"),
-            ("Grow", "mutates its argument `xs`"),
-        ],
     );
+    for bridged in ["SortInPlace", "Grow", "Say", "Twice"] {
+        assert!(
+            exports.contains(&bridged.to_string()),
+            "{bridged}: {exports:?} / {kept:?}"
+        );
+    }
+    for (name, why) in [("Warn", "prints"), ("Quiet", "returns nothing")] {
+        assert!(
+            kept.iter()
+                .any(|k| k.starts_with(&format!("{name}: ")) && k.contains(why)),
+            "{name}: {kept:?}"
+        );
+    }
 }
 
 #[test]
@@ -257,16 +290,28 @@ fn ruby_bridges_mutators_and_printers_and_keeps_what_it_cannot_see() {
 }
 
 #[test]
-fn php_keeps_voids_and_printers() {
-    assert_split(
+fn php_bridges_printers_and_reference_parameters_and_keeps_what_it_cannot_see() {
+    let (exports, kept) = bridge_one(
         Lang::Php,
         "m.php",
         "<?php\n\
          function say(string $s): void { echo $s; }\n\
          function shout(string $s): string { echo $s; return strtoupper($s); }\n\
+         function fill(array &$xs): void { $xs[] = 1; }\n\
+         function copied(array $xs): array { sort($xs); return $xs; }\n\
+         function log_it(string $s): string { error_log($s); return $s; }\n\
          function twice(int $n): int { return $n * 2; }\n",
-        "twice",
-        &[("say", "prints"), ("shout", "prints")],
+    );
+    for bridged in ["say", "shout", "fill", "copied", "twice"] {
+        assert!(
+            exports.contains(&bridged.to_string()),
+            "{bridged}: {exports:?} / {kept:?}"
+        );
+    }
+    assert!(
+        kept.iter()
+            .any(|k| k.starts_with("log_it: ") && k.contains("prints")),
+        "{kept:?}"
     );
 }
 
