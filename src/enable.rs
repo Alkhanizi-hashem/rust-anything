@@ -43,10 +43,16 @@ pub struct Switched {
 
 /// The checks of `gate` that read no build, before `enable` edits a source file: the recording is
 /// still the one `record` wrote from this original, every export has recorded cases, and the port
-/// does not start the original or read the recording. They fail the switch-on; `--force` goes
+/// does not start the original or read the recording (`whole`: all exports go on, so each needs a
+/// recorded case; false for `--partial` and `--only`). They fail the switch-on; `--force` goes
 /// past them, and the notes it returns say so, so the verdict and the audit log do too.
-pub fn guard(crate_dir: &Path, manifest: &Manifest, force: bool) -> Result<Vec<String>> {
-    let pre = crate::gate::enable_preflight(crate_dir, manifest);
+pub fn guard(
+    crate_dir: &Path,
+    manifest: &Manifest,
+    force: bool,
+    whole: bool,
+) -> Result<Vec<String>> {
+    let pre = crate::gate::enable_preflight(crate_dir, manifest, whole);
     let mut notes = pre.notes;
     if !pre.problems.is_empty() {
         if !force {

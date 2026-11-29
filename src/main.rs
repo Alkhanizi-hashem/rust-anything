@@ -1580,7 +1580,12 @@ fn run() -> Result<ExitCode> {
             rust_anything::enable::supported(&manifest)?;
             // The recording and the cheat guard first, as `gate` reads them: a switch-on must not
             // be easier to get than a passing gate.
-            let mut notes = rust_anything::enable::guard(&crate_dir, &manifest, force)?;
+            let mut notes = rust_anything::enable::guard(
+                &crate_dir,
+                &manifest,
+                force,
+                !partial && only.is_empty(),
+            )?;
             let diff_opts = harness::DiffOptions {
                 crate_dir: &crate_dir,
                 module: None,

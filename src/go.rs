@@ -204,6 +204,35 @@ pub fn pick(report: &Report, function: Option<&str>) -> Result<Pick> {
     })
 }
 
+/// A crate of this name already exists: it is kept only when it ports the same file and has the
+/// function. A function of the same name in another file would otherwise reuse the first one's
+/// crate and recorded cases (and be reported as ported from the second file).
+fn check_kept_crate(crate_dir: &Path, m: &Manifest, pick: &Pick) -> Result<()> {
+    let norm = |p: &str| p.replace('\\', "/").trim_start_matches("./").to_string();
+    if norm(&m.unit) != norm(&pick.file) {
+        bail!(
+            "{} ports {}, not {}: a function of the same name in another file does not share its \
+             crate or its recorded cases. Move that crate aside, or port the function you meant \
+             with `--function`",
+            crate_dir.display(),
+            m.unit,
+            pick.file
+        );
+    }
+    if !m.exports.iter().any(|f| f.name == pick.function) {
+        bail!(
+            "{} exists for other functions ({}); move it aside or pass --function",
+            crate_dir.display(),
+            m.exports
+                .iter()
+                .map(|f| f.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    }
+    Ok(())
+}
+
 pub fn crate_name(function: &str) -> String {
     format!(
         "{}-rs",
@@ -343,31 +372,7 @@ pub fn go(opts: &Options) -> Result<Outcome> {
     let crate_dir = root.join("rust").join(&name);
     if crate_dir.join("rust-anything.json").is_file() {
         let m = Manifest::load(&crate_dir)?;
-        let same_file = |a: &str, b: &str| {
-            let norm = |p: &str| p.replace('\\', "/").trim_start_matches("./").to_string();
-            norm(a) == norm(b)
-        };
-        if !same_file(&m.unit, &pick.file) {
-            bail!(
-                "{} ports {}, not {}: a function of the same name in another file does not \
-                 share its crate or its recorded cases. Move that crate aside, or port the \
-                 function you meant with `--function`",
-                crate_dir.display(),
-                m.unit,
-                pick.file
-            );
-        }
-        if !m.exports.iter().any(|f| f.name == pick.function) {
-            bail!(
-                "{} exists for other functions ({}); move it aside or pass --function",
-                crate_dir.display(),
-                m.exports
-                    .iter()
-                    .map(|f| f.name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            );
-        }
+        check_kept_crate(&crate_dir, &m, &pick)?;
         say(
             &mut steps,
             format!("kept the crate at {}", crate_dir.display()),
@@ -474,9 +479,11 @@ pub fn go(opts: &Options) -> Result<Outcome> {
             recording: Some(facts.clone()),
             speedup: None,
             failed_checks: vec![format!(
-                "Only {ok_cases} of the {} recorded cases did not throw in the original (at least \
-                 {} are needed): a port checked against so few says little about it.",
-                facts.cases, opts.min_cases
+                "{} recorded ({} threw in the original), {ok_cases} that did not; at least {} \
+                 are needed: a port checked against so few says little about it.",
+                crate::report::count(facts.cases, "case"),
+                facts.threw,
+                opts.min_cases
             )],
             steps,
             next: format!(
@@ -1169,6 +1176,79 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
         let names: Vec<&str> = kept.iter().map(|k| k.split(':').next().unwrap()).collect();
         assert_eq!(names, ["cold", "Table"], "{kept:?}");
+    }
+
+    #[test]
+    fn a_crate_of_the_same_name_for_another_file_is_not_kept() {
+        let manifest = |unit: &str| -> Manifest {
+            serde_json::from_value(serde_json::json!({
+                "schema": crate::bridge::SCHEMA,
+                "root": ".",
+                "unit": unit,
+                "crate_name": "score-rs",
+                "kind": "pyo3",
+                "language": "python",
+                "exports": [{"name": "score", "file": unit, "line": 1, "params": [], "returns": "int", "is_async": false}],
+            }))
+            .unwrap()
+        };
+        let pick = Pick {
+            function: "score".into(),
+            file: "pkg/b.py".into(),
+            line: 1,
+            total_pct: 75.0,
+            batch: None,
+            caller: None,
+            why: String::new(),
+        };
+        let dir = Path::new("rust/score-rs");
+        // `pkg/a.py::score` made the crate; `pkg/b.py::score` must not reuse it.
+        let err = check_kept_crate(dir, &manifest("pkg/a.py"), &pick)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("ports pkg/a.py, not pkg/b.py"), "{err}");
+        // The same file, however it is spelled, is kept.
+        assert!(check_kept_crate(dir, &manifest("pkg/b.py"), &pick).is_ok());
+        assert!(check_kept_crate(dir, &manifest("./pkg/b.py"), &pick).is_ok());
+        // The same file without the function is the other refusal.
+        let mut other = pick.clone();
+        other.function = "rank".into();
+        let err = check_kept_crate(dir, &manifest("pkg/b.py"), &other)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("exists for other functions"), "{err}");
+    }
+
+    #[test]
+    fn the_diff_line_never_counts_an_accepted_case_as_a_match() {
+        // "13/13 cases match" was printed over eight wrong cases, each one accepted by an entry
+        // in known-diffs.jsonl that the agent had written.
+        let mut diff = crate::harness::DiffOutcome {
+            total: 13,
+            passed: 13,
+            accepted: 8,
+            ..crate::harness::DiffOutcome::default()
+        };
+        assert_eq!(
+            diff_line(&diff),
+            "diff: 5/13 cases match exactly, 8 accepted as known differences (known-diffs.jsonl)"
+        );
+        diff.accepted = 0;
+        assert_eq!(diff_line(&diff), "diff: 13/13 cases match");
+    }
+
+    #[test]
+    fn a_kept_recording_reports_how_many_cases_threw() {
+        let dir = crate::app::temp_dir("go-facts").unwrap();
+        std::fs::write(
+            dir.join(crate::harness::CASES),
+            "{\"fn\":\"f\",\"args\":[1],\"ok\":1}\n{\"fn\":\"f\",\"args\":[null],\"error\":\"TypeError: x\"}\n\n{\"fn\":\"f\",\"args\":[2],\"ok\":2}\n",
+        )
+        .unwrap();
+        let facts = recording_facts(&dir);
+        assert_eq!((facts.cases, facts.threw), (3, 1));
+        assert_eq!((facts.generated, facts.captured), (None, None));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

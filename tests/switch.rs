@@ -959,7 +959,7 @@ fn enable_checks_the_recording_before_it_edits_a_source_file() {
     let original = std::fs::read(root.join("fuzzy.py")).unwrap();
 
     // A freshly bridged crate and an untouched recording pass the same checks `gate` runs.
-    enable::guard(&crate_dir, &manifest, false).expect("a recording as `record` wrote it");
+    enable::guard(&crate_dir, &manifest, false, true).expect("a recording as `record` wrote it");
 
     // The fingerprint file is deleted, and a failing line with it: `enable` went on before.
     std::fs::remove_file(crate_dir.join("recorded-from.json")).unwrap();
@@ -997,11 +997,11 @@ fn enable_refuses_a_stale_an_edited_and_a_cheating_port() {
     let (root, crate_dir) = recorded_unit("enable-guard2");
     let manifest = bridge::Manifest::load(&crate_dir).unwrap();
     let refused = |why: &str| {
-        let err = enable::guard(&crate_dir, &manifest, false).unwrap_err();
+        let err = enable::guard(&crate_dir, &manifest, false, true).unwrap_err();
         let text = format!("{err:#}");
         assert!(text.contains(why), "{why}: {text}");
         // With force the same problem is a note, not an error.
-        let notes = enable::guard(&crate_dir, &manifest, true).unwrap();
+        let notes = enable::guard(&crate_dir, &manifest, true, true).unwrap();
         assert!(
             notes
                 .iter()
@@ -1027,7 +1027,7 @@ fn enable_refuses_a_stale_an_edited_and_a_cheating_port() {
     .unwrap();
     refused("changed since it was recorded");
     std::fs::write(root.join("fuzzy.py"), &source).unwrap();
-    enable::guard(&crate_dir, &manifest, false).unwrap();
+    enable::guard(&crate_dir, &manifest, false, true).unwrap();
     // A port that starts the original instead of porting it.
     std::fs::write(
         crate_dir.join("src/port.rs"),
@@ -1050,7 +1050,8 @@ fn switching_a_unit_on_does_not_make_its_recording_look_stale() {
     enable::enable(&crate_dir).unwrap();
     assert!(enable::is_enabled(&crate_dir).unwrap());
     assert_eq!(rust_anything::recording::stale(&crate_dir, &manifest), None);
-    enable::guard(&crate_dir, &manifest, false).expect("still the recording of this original");
+    enable::guard(&crate_dir, &manifest, false, true)
+        .expect("still the recording of this original");
     enable::disable(&crate_dir).unwrap();
     assert_eq!(rust_anything::recording::stale(&crate_dir, &manifest), None);
     std::fs::remove_dir_all(root).unwrap();
@@ -1133,11 +1134,7 @@ fn the_python_shadow_compares_the_calls_where_the_original_raises() {
     assert_eq!(out["calls"], 2, "{out}");
     let seen = out["seen"].as_array().unwrap();
     assert_eq!(seen.len(), 1, "{out}");
-    assert_eq!(
-        seen[0]["expected"]["error"].as_str().is_some(),
-        true,
-        "{out}"
-    );
+    assert!(seen[0]["expected"]["error"].as_str().is_some(), "{out}");
     assert_eq!(seen[0]["actual"], serde_json::json!({ "ok": [] }), "{out}");
     std::fs::remove_dir_all(root).unwrap();
 }
