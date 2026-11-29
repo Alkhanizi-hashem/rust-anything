@@ -205,3 +205,18 @@ rust-anything record "$crate" --count 50 --inputs "$work/types-inputs/inputs-cor
 rust-anything diff "$crate"
 rust-anything record "$crate" --inputs "$crate/inputs.jsonl"   # back to the committed set
 unset JDK_JAVAC_OPTIONS JDK_JAVA_OPTIONS
+
+# Type tagger and checker (net.starlark.java.syntax): the type table and the errors after TypeTagger and TypeChecker
+# (scripts/gen_typecheck_inputs.py: programs, expressions, grids of type expressions and operators, mutations).
+crate="$dest/rust/typecheck-rs"
+export JDK_JAVAC_OPTIONS="--release 21 --enable-preview" JDK_JAVA_OPTIONS="--enable-preview"
+python3 "$here/gen_typecheck_inputs.py" "$work/typecheck-inputs"
+rust-anything record "$crate" --inputs "$crate/inputs.jsonl"
+rust-anything build "$crate"
+rust-anything diff "$crate"
+rust-anything gate "$crate"
+for seed in 11 22 33; do rust-anything fuzz "$crate" --seed "$seed"; done
+rust-anything record "$crate" --count 50 --inputs "$work/typecheck-inputs/inputs-corpus.jsonl"
+rust-anything diff "$crate"
+rust-anything record "$crate" --inputs "$crate/inputs.jsonl"   # back to the committed set
+unset JDK_JAVAC_OPTIONS JDK_JAVA_OPTIONS

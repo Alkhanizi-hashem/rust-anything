@@ -251,7 +251,34 @@ mandatory keyword-only parameter that the other lacks calls `isMandatory(-1)`), 
 The first mutation run showed a gap: the dump printed `typeRepr` and the outer class, and a list whose element was an rvalue read the same as one whose element
 was not (`rv (list (list int))`). The dump now prints the structure with every class, and that mutation fails.
 
-Not done: the type tagger (`TypeTagger`, `TypeTable`) and the checker (`TypeChecker`), which need the resolver's bindings and a module with types; they are next.
+The tagger and the checker are the next unit.
+
+### Type tagger and checker (`typecheck-rs`, `TypeTagger`, `TypeTable`, `TypeChecker`)
+
+2026-11-29. `TypeCheckDump.check` parses and resolves a source against a module with typed symbols (universals, predeclared names, the type constructors of `Types.TYPE_UNIVERSE`
+and `struct`, and two loadable modules `m1` and `m2`), runs `TypeTagger.tagFile` (or `tagExpr`), then `TypeChecker.checkFile` (or `inferTypeOf`), and writes the type table after
+each step: the errors, every binding's declared or inferred type (with its type constructor applied to zero, one and two arguments), every def's and lambda's annotated type, and
+each cast's type. Types are printed with their classes and their structure, as in the types unit. The port (`typecheck-rs/src/port/{tagger,checker,table,tmodule,walk}.rs`, 3,221 lines
+with the files it includes) uses the parser's tree, the resolver's bindings and functions, the node printer for `'%s'` of an expression, the speller and the types port, all by path.
+
+What it needed beyond the straightforward port: `Resolver.Function.getParameters` is not the def's parameter list (a bare `*` is not in it and `*args` comes before `**kwargs`),
+so the number of non-residual parameters, the mandatory flags and the names come from that order; `NodeVisitor` visits in a fixed order, which the tagger relies on (it visits
+a lambda's parameters and a cast anywhere in an expression, and it does not descend into `load`, `type` and variable declarations), so `walk.rs` is that visitor; the exceptions the Java
+code throws (a `null` binding in `resolveTypeConstructor`, `checkState` without a message, the helpful `NullPointerException` text for `return` without a value in a function that
+declares a type) are reproduced as text; and `SyntaxError` has no `equals`, so the errors "relevant only in typed code" are identified by position in the list, not by value.
+The shared resolver gained a field for the module's name table, so `resolver-rs` and `program-rs` were rebuilt and diffed (2,375/2,375 and 2,507/2,507 still match).
+
+| Step | Result |
+| --- | --- |
+| `record` (committed set) | 4,521 cases: 220 programs and 119 expressions written for the tagger and checker (the checker's error messages, calls with positional, keyword, star and double-star arguments, slices and indexing of tuples, assignment targets, generic aliases, loads) in several option sets, each statement of the programs without indentation alone, and a sample of the grids and mutations below |
+| `diff` | 4,521/4,521 match |
+| Corpus | 19,160/19,160 match (the grids: every type expression as a variable, parameter, default, return, alias and cast, and every operator on every pair of 15 expressions; 40 token-level mutations of each program) |
+| `fuzz` seeds 11, 22, 33 | 165, 174, 172 fresh cases match |
+| `gate` | passes (1.5x: 3,221 lines of Rust for 2,219 of Java) |
+| Break the port once | 66 one-line breaks: 56 fail between 1 and 1,143 of the 3,913 cases the set had then, 10 do not. Each of the 10 was read: a parser rejection makes it unreachable (a non-type annotation, `Term` outside a type argument), the module cannot reach it (an undefined type name is a resolver error first, so the suggestion branch of `resolveTypeConstructor` is never taken here), or the mutated code returns the same value (clamps of a slice bound, plurals and counts that are never 0, a cache that is recomputed identically). Equivalence was argued, not proved |
+
+Not done: the tagger and checker are not behind Bazel's classes, `tagProgram` and `checkProgram` are the same code as the file route and were not run separately, the module is the test module of the dump (the
+real one is in `eval/`, which does not compile here), and the Undefined branch of the tagger has no test that reaches it. The speed was not measured.
 
 ## Not done
 

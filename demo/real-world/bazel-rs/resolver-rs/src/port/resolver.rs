@@ -169,6 +169,10 @@ pub struct Resolver<'a> {
     pub function_of: HashMap<(char, usize), usize>,
     /// An `IllegalStateException` the Java resolver would throw.
     pub failure: Option<String>,
+    /// What the module answers for a name, and the names it offers for spelling suggestions
+    /// (the test module of `ResolverDump` unless the caller sets others).
+    pub module: fn(&str) -> Lookup,
+    pub candidates: &'static [&'static str],
 }
 
 fn comp_for_vars(clause: &Clause) -> Option<&Expr> {
@@ -200,6 +204,8 @@ impl<'a> Resolver<'a> {
             functions: Vec::new(),
             function_of: HashMap::new(),
             failure: None,
+            module: module_resolve,
+            candidates: CANDIDATES,
         }
     }
 
@@ -468,7 +474,7 @@ impl<'a> Resolver<'a> {
             return Some(b);
         }
         let text = String::from_utf16_lossy(&name);
-        let scope = match module_resolve(&text) {
+        let scope = match (self.module)(&text) {
             Lookup::Scope(s) => s,
             Lookup::Undefined { candidates } => {
                 let mut message = u("name '");
@@ -551,7 +557,7 @@ impl<'a> Resolver<'a> {
                 add(&mut all, k);
             }
         }
-        for c in CANDIDATES {
+        for c in self.candidates {
             add(&mut all, u(c));
         }
         for k in hash_iteration_order(&self.toplevel_order) {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Bazel's Starlark type tagger and checker ported (`demo/real-world/bazel-rs/typecheck-rs`: `TypeTagger`, `TypeTable`, `TypeChecker`), compared with the Java classes through a dump of the type table and every error: 4,521/4,521 recorded cases and 19,160/19,160 over grids of type expressions, operators and mutated programs match. The shared resolver port takes its module as a field now (`resolver-rs`, `program-rs` rebuilt, still matching).
 - Bazel's Starlark type system ported (`demo/real-world/bazel-rs/types-rs`: `Types`, `StarlarkType`, the type constructors), compared with the Java classes through a text dump of one operation per case: 9,023/9,023 recorded cases and 334,019/334,019 over every operation on every pair of a pool of types and 20,000 random nested ones match. The comparison needed the Java exception messages of `ImmutableList.get` and `checkElementIndex`.
 - Bazel's Starlark `Program` (`compileFile`, `compileExpr`) ported (`demo/real-world/bazel-rs/program-rs`) with the resolver's expression mode: 2,507/2,507 recorded cases and 7,149/7,149 over Bazel's Starlark files match.
 - Bazel's Starlark resolver ported (`demo/real-world/bazel-rs/resolver-rs`), compared with the Java `Resolver` through a dump of every binding, function and error: 2,375/2,375 recorded cases and 7,152/7,152 over Bazel's Starlark files match, spelling-suggestion ties included (the port reproduces the iteration order of Java's `HashSet`).

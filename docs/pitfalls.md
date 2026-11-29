@@ -205,6 +205,12 @@ taking the more specific interface (`show(Term)` next to `show(Object)`) won the
 so the first re-record with the new dump looked unchanged; and `record` replays a cached original build, so delete
 `.rust-anything/java-original` after editing an adapter.
 
+**A shared module changed under three crates.** Giving the resolver port a field for the module's name table (`resolver.rs` is included by
+`resolver-rs`, `program-rs` and `typecheck-rs`) and adding generic aliases to `types.rs` (included by `types-rs` and `typecheck-rs`) needed each
+crate rebuilt and diffed, and `types-rs` re-recorded because its adapter changed too. Also: a release profile with `lto = true` takes minutes per
+mutation of a port this size; mutate with LTO off (`lto = false`, `codegen-units = 16`, `opt-level = 1`) and put `Cargo.toml` back, and stop a mutation
+script with SIGTERM handled, or the last mutation stays in the source.
+
 ## Recording
 
 **Capture code tripped the project's coverage threshold.** Code `record --from-tests` appends to

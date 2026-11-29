@@ -18,7 +18,7 @@ public final class TypesDump {
   private TypesDump() {}
 
   /** The context the operations run with: a few fields of str, list, dict and set. */
-  private static final TypeContext CONTEXT =
+  static final TypeContext CONTEXT =
       new TypeContext() {
         @Override
         public StarlarkType getStrFieldType(String name) {
@@ -273,7 +273,7 @@ public final class TypesDump {
     return type(in);
   }
 
-  private static String show(@Nullable Object t) {
+  static String show(@Nullable Object t) {
     if (t == null) {
       return "null";
     }

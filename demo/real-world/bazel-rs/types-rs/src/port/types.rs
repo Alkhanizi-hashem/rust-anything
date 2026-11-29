@@ -153,6 +153,55 @@ pub enum Term {
     EmptyTuple,
     List(Vec<Term>),
     Dict(Vec<(String, Term)>),
+    /// A type parameter of a generic alias (`TypeVariable`).
+    Variable {
+        name: String,
+        index: usize,
+    },
+    /// A constructor applied to terms some of which are open (`DecomposedTypeApplication`).
+    App(Rc<Ctor>, Vec<Term>),
+    /// A union of terms some of which are open (`DecomposedUnion`).
+    Union(Box<Term>, Box<Term>),
+}
+
+/// A type constructor (`TypeConstructor`): the builtin ones, an alias without parameters, a generic alias.
+pub enum Ctor {
+    Builtin(String),
+    Wrap(String, Ty),
+    Composite {
+        name: String,
+        arity: usize,
+        root: Term,
+    },
+}
+
+impl Ctor {
+    /// `createStarlarkType(args)`.
+    pub fn create(&self, args: &[Term]) -> Result<Ty, Failure> {
+        match self {
+            Ctor::Builtin(name) => create_type(name, args),
+            Ctor::Wrap(name, t) => wrap_type(name, t.clone(), args),
+            Ctor::Composite { name, arity, root } => {
+                let args: Vec<Term> = if args.is_empty() && *arity != 0 {
+                    vec![Term::Ty(any()); *arity]
+                } else {
+                    args.to_vec()
+                };
+                if args.len() != *arity {
+                    return Err(Failure(format!(
+                        "{name}[] accepts exactly {arity} argument{} but got {}",
+                        if *arity == 1 { "" } else { "s" },
+                        args.len()
+                    )));
+                }
+                let values = to_starlark_types(name, &args)?;
+                match root.evaluate(&values)? {
+                    Term::Ty(t) => Ok(t),
+                    other => Err(Failure(format!("cannot evaluate {}", other.repr()))),
+                }
+            }
+        }
+    }
 }
 
 impl Term {
@@ -170,6 +219,74 @@ impl Term {
                 print_dict(&mut buf, map.iter().map(|(k, v)| (k.as_str(), v.repr())));
                 buf
             }
+            Term::Variable { name, .. } => name.clone(),
+            Term::App(c, args) => {
+                // Java prints the constructor with `Object.toString`, which has no stable text.
+                let name = match &**c {
+                    Ctor::Builtin(n) | Ctor::Wrap(n, _) | Ctor::Composite { name: n, .. } => n,
+                };
+                if args.is_empty() {
+                    name.clone()
+                } else {
+                    format!(
+                        "{name}[{}]",
+                        args.iter().map(Term::repr).collect::<Vec<_>>().join(", ")
+                    )
+                }
+            }
+            Term::Union(x, y) => format!("{} | {}", x.repr(), y.repr()),
+        }
+    }
+
+    /// `isOpen`: mentions a type parameter.
+    pub fn is_open(&self) -> bool {
+        match self {
+            Term::Ty(_) | Term::Ellipsis | Term::EmptyTuple => false,
+            Term::List(terms) => terms.iter().any(Term::is_open),
+            Term::Dict(map) => map.iter().any(|(_, v)| v.is_open()),
+            Term::Variable { .. } => true,
+            Term::App(_, args) => args.iter().any(Term::is_open),
+            Term::Union(x, y) => x.is_open() || y.is_open(),
+        }
+    }
+
+    /// `isOrEvaluatesToStarlarkType`.
+    pub fn is_or_evaluates_to_type(&self) -> bool {
+        matches!(
+            self,
+            Term::Ty(_) | Term::Variable { .. } | Term::App(..) | Term::Union(..)
+        )
+    }
+
+    /// `evaluate(values)`: replaces the type parameters.
+    pub fn evaluate(&self, values: &[Ty]) -> Result<Term, Failure> {
+        match self {
+            Term::List(terms) if self.is_open() => Ok(Term::List(
+                terms
+                    .iter()
+                    .map(|t| t.evaluate(values))
+                    .collect::<Result<_, _>>()?,
+            )),
+            Term::Dict(map) if self.is_open() => Ok(Term::Dict(
+                map.iter()
+                    .map(|(k, v)| Ok((k.clone(), v.evaluate(values)?)))
+                    .collect::<Result<_, Failure>>()?,
+            )),
+            Term::Variable { index, .. } => Ok(Term::Ty(values[*index].clone())),
+            Term::App(c, args) => {
+                let evaluated: Vec<Term> = args
+                    .iter()
+                    .map(|a| a.evaluate(values))
+                    .collect::<Result<_, _>>()?;
+                Ok(Term::Ty(c.create(&evaluated)?))
+            }
+            Term::Union(x, y) => {
+                let (Term::Ty(a), Term::Ty(b)) = (x.evaluate(values)?, y.evaluate(values)?) else {
+                    return Err(Failure("cannot evaluate a union".into()));
+                };
+                Ok(Term::Ty(union(&[a, b])))
+            }
+            _ => Ok(self.clone()),
         }
     }
 }
