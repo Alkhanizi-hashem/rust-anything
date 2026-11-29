@@ -491,3 +491,43 @@ fn diff_refuses_a_library_older_than_the_port_for_every_kind() {
         );
     }
 }
+
+/// A fuzz run that tested no input must not look like a pass: it is an error, exit status and all.
+#[test]
+fn a_fuzz_run_that_compared_nothing_is_an_error() {
+    if !common::have("node") {
+        return;
+    }
+    let dir = bridged_ts("fuzz-nothing", Kind::Napi);
+    harness::record(&RecordOptions {
+        crate_dir: &dir,
+        count: 2,
+        inputs: None,
+        module: None,
+        resolve_from: None,
+        node_args: &[],
+        sandbox: false,
+    })
+    .unwrap();
+    common::mark_built(&dir);
+    std::fs::write(dir.join("index.cjs"), STAND_IN).unwrap();
+    let fuzz = |keep: Option<fuzz::Keep>| {
+        fuzz::fuzz(&FuzzOptions {
+            crate_dir: &dir,
+            cases: 3,
+            seed: Some(5),
+            time: None,
+            keep,
+            resolve_from: None,
+            node_args: &[],
+        })
+    };
+    // Nothing is kept, so the same seed finds the same fresh cases, and they are all new.
+    let first = fuzz(Some(fuzz::Keep::All)).unwrap();
+    assert!(first.cases > 0 && first.failed == 0, "{first:?}");
+    // The cases it kept are now in the recording: nothing is left to try.
+    let error = fuzz(None).unwrap_err().to_string();
+    assert!(error.contains("no fresh cases were run"), "{error}");
+    assert!(error.contains("another --seed"), "{error}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

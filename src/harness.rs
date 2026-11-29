@@ -1826,6 +1826,128 @@ pub(crate) fn diff_exact(opts: &DiffOptions) -> Result<DiffOutcome> {
     read_result(opts.crate_dir, &out, "node")
 }
 
+/// The unit's files and the repository files they import, directly or not: what a recording
+/// depends on. A change to a helper the unit calls changes what the original does, so the
+/// recording's fingerprint covers these too (TS/JS imports, Python imports, Ruby `require_relative`).
+pub(crate) fn imported_closure(m: &Manifest, files: Vec<PathBuf>) -> Vec<PathBuf> {
+    match m.language {
+        crate::lang::Lang::Ts => crate::gate::with_local_imports(&m.root, files),
+        crate::lang::Lang::Python => python_closure(&m.root, files),
+        crate::lang::Lang::Ruby => ruby_closure(&m.root, files),
+        _ => files,
+    }
+}
+
+fn closure(
+    root: &Path,
+    files: Vec<PathBuf>,
+    imports: impl Fn(&Path, &str) -> Vec<PathBuf>,
+) -> Vec<PathBuf> {
+    let mut seen: std::collections::BTreeSet<PathBuf> = files.into_iter().collect();
+    let mut todo: Vec<PathBuf> = seen.iter().cloned().collect();
+    while let Some(file) = todo.pop() {
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        for found in imports(&file, &text) {
+            if found.starts_with(root)
+                && !found.components().any(|c| {
+                    matches!(
+                        c.as_os_str().to_str(),
+                        Some("node_modules" | ".git" | "site-packages" | "__pycache__")
+                    )
+                })
+                && seen.insert(found.clone())
+            {
+                todo.push(found);
+            }
+        }
+    }
+    seen.into_iter().collect()
+}
+
+fn python_closure(root: &Path, files: Vec<PathBuf>) -> Vec<PathBuf> {
+    static IMPORT: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let import = IMPORT.get_or_init(|| {
+        regex::Regex::new(
+            r"(?m)^[ \t]*(?:from[ \t]+(\.*)([\w.]*)[ \t]+import[ \t]+\(?([\w, \t]+)|import[ \t]+([\w., \t]+))",
+        )
+        .unwrap()
+    });
+    let root = root.to_path_buf();
+    closure(&root.clone(), files, move |file, text| {
+        let here = file.parent().unwrap_or(&root).to_path_buf();
+        let module_files = |base: &Path, dotted: &str| -> Vec<PathBuf> {
+            if dotted.split('.').all(str::is_empty) {
+                return Vec::new();
+            }
+            let mut path = base.to_path_buf();
+            for part in dotted.split('.').filter(|p| !p.is_empty()) {
+                path.push(part);
+            }
+            [path.with_extension("py"), path.join("__init__.py")]
+                .into_iter()
+                .filter(|p| p.is_file())
+                .collect()
+        };
+        let mut found = Vec::new();
+        for c in import.captures_iter(text) {
+            if let Some(modules) = c.get(4) {
+                for module in modules.as_str().split(',') {
+                    let module = module.split_whitespace().next().unwrap_or_default();
+                    found.extend(module_files(&here, module));
+                    found.extend(module_files(&root, module));
+                }
+                continue;
+            }
+            let dots = c.get(1).map_or(0, |d| d.as_str().len());
+            let module = c.get(2).map_or("", |m| m.as_str());
+            let bases: Vec<PathBuf> = if dots > 0 {
+                let mut base = here.clone();
+                for _ in 1..dots {
+                    base = base.parent().unwrap_or(&root).to_path_buf();
+                }
+                vec![base]
+            } else {
+                vec![here.clone(), root.clone()]
+            };
+            for base in bases {
+                found.extend(module_files(&base, module));
+                // `from pkg import sub`: a name that is itself a module.
+                for name in c.get(3).map_or("", |n| n.as_str()).split(',') {
+                    let name = name.split_whitespace().next().unwrap_or_default();
+                    if !name.is_empty() {
+                        found.extend(module_files(&base, &format!("{module}.{name}")));
+                    }
+                }
+            }
+        }
+        found
+    })
+}
+
+fn ruby_closure(root: &Path, files: Vec<PathBuf>) -> Vec<PathBuf> {
+    static REQUIRE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let require = REQUIRE.get_or_init(|| {
+        regex::Regex::new(r#"(?m)^[ \t]*require_relative[ \t(]+['"]([^'"]+)['"]"#).unwrap()
+    });
+    closure(root, files, |file, text| {
+        let here = file.parent().unwrap_or(Path::new("")).to_path_buf();
+        require
+            .captures_iter(text)
+            .map(|c| {
+                let target = here.join(&c[1]);
+                if target.extension().is_some() {
+                    target
+                } else {
+                    target.with_extension("rb")
+                }
+            })
+            .filter(|p| p.is_file())
+            .collect()
+    })
+}
+
 /// The version of `package` in a Cargo.lock.
 fn locked_version(lock: &str, package: &str) -> Option<String> {
     let mut lines = lock.lines();
@@ -2718,6 +2840,14 @@ pub(crate) fn write_dropped(work: &Path, generated: usize, dropped: &[DroppedCas
         serde_json::to_string(&serde_json::json!({ "generated": generated, "dropped": dropped }))?,
     )?;
     Ok(())
+}
+
+/// How many inputs the last driver run could not record (not counting arguments that do not fit
+/// the parameter types).
+pub(crate) fn last_dropped(crate_dir: &Path) -> usize {
+    read_dropped(&crate_dir.join(WORK_DIR)).map_or(0, |(_, dropped)| {
+        dropped.iter().filter(|d| d.kind != INAPPLICABLE).count()
+    })
 }
 
 /// `(generated, dropped)` as the last record driver run wrote them; `None` when it wrote nothing.
