@@ -52,6 +52,48 @@ final class RustParserTree {
     return fromText(text, FileLocations.create(input.getContent(), input.getFile()));
   }
 
+  /** {@code Parser.parseExpression} (or {@code parseTypeExpression}) through ParserWire. */
+  static Expression parseExpression(ParserInput input, FileOptions options, boolean isTypeExpr)
+      throws SyntaxError.Exception {
+    if (nesting(input.getContent()) > MAX_RUST_NESTING) {
+      return Parser.parseValueOrTypeExprInJava(input, options, isTypeExpr);
+    }
+    String text =
+        ParserWire.exprTree(
+            new String(input.getContent()),
+            options.stringLiteralsAreAsciiOnly(),
+            options.allowTypeSyntax(),
+            options.tolerateInvalidTypeExpressions(),
+            isTypeExpr ? 2 : 1);
+    FileLocations locs = FileLocations.create(input.getContent(), input.getFile());
+    return exprFromText(text, locs);
+  }
+
+  static Expression exprFromText(String text, FileLocations locs) throws SyntaxError.Exception {
+    List<SyntaxError> errors = new ArrayList<>();
+    Object tree = null;
+    boolean failed = false;
+    for (String line : text.split("\n")) {
+      if (line.startsWith("X ")) {
+        tree = parse(line, 2, new int[1]);
+      } else if (line.equals("FAIL")) {
+        failed = true;
+      } else if (line.startsWith("E ")) {
+        int space = line.indexOf(' ', 2);
+        String[] lc = line.substring(2, space).split(":");
+        String message = ((Str) parse(line, space + 1, new int[1])).value();
+        errors.add(
+            new SyntaxError(
+                new Location(locs.file(), Integer.parseInt(lc[0]), Integer.parseInt(lc[1])),
+                message));
+      }
+    }
+    if (failed) {
+      throw new SyntaxError.Exception(errors);
+    }
+    return new Reader(locs).expr(tree);
+  }
+
   static Parser.ParseResult fromText(String text, FileLocations locs) {
     Reader r = new Reader(locs);
     List<Object> statements = new ArrayList<>();

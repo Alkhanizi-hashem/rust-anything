@@ -36,6 +36,59 @@ pub fn tree(
         .map_err(|_| "parser panicked".to_string())?
 }
 
+/// Port of `exprTree` (`ParserWire.java`): mode 1 parses an expression, any other mode a type expression.
+pub fn expr_tree(
+    source: String,
+    ascii_only: bool,
+    type_syntax: bool,
+    tolerate: bool,
+    mode: i64,
+) -> Result<String, String> {
+    std::thread::Builder::new()
+        .stack_size(1 << 30)
+        .spawn(move || run_expr(&source, ascii_only, type_syntax, tolerate, mode))
+        .map_err(|e| e.to_string())?
+        .join()
+        .map_err(|_| "parser panicked".to_string())?
+}
+
+fn run_expr(
+    source: &str,
+    ascii_only: bool,
+    type_syntax: bool,
+    tolerate: bool,
+    mode: i64,
+) -> Result<String, String> {
+    let lx = lexer::Lexer::new(source, ascii_only, type_syntax);
+    let mut p = parser::Parser::new(
+        lx,
+        parser::Options {
+            allow_type_syntax: type_syntax,
+            tolerate_invalid_type_exprs: tolerate,
+        },
+    );
+    let e = p.parse_value_or_type_expr(mode != 1);
+    let mut out = String::new();
+    if p.lx.errors.is_empty() {
+        let mut w = Writer {
+            lx: &mut p.lx,
+            out: String::from("X "),
+        };
+        w.expr(&e);
+        w.out.push('\n');
+        out = w.out;
+    } else {
+        out.push_str("FAIL\n");
+        for (_, line, column, message) in &p.lx.errors {
+            let _ = writeln!(out, "E {line}:{column} {}", dump::quote(message));
+        }
+    }
+    match p.lx.failure {
+        Some(failure) => Err(failure),
+        None => Ok(out),
+    }
+}
+
 fn run(
     source: &str,
     ascii_only: bool,

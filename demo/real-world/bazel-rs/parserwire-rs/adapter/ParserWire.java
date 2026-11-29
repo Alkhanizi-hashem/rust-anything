@@ -26,6 +26,43 @@ public final class ParserWire {
     return write(Parser.parseFile(ParserInput.fromString(source, "f"), options));
   }
 
+  /**
+   * Parses an expression (mode 1) or a type expression (any other mode): {@code X (node)}, or {@code
+   * FAIL} and the errors as {@code E line:column "message"} lines.
+   */
+  public static String exprTree(
+      String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate, int mode) {
+    FileOptions options =
+        FileOptions.builder()
+            .stringLiteralsAreAsciiOnly(asciiOnly)
+            .allowTypeSyntax(typeSyntax)
+            .tolerateInvalidTypeExpressions(tolerate)
+            .build();
+    ParserInput input = ParserInput.fromString(source, "f");
+    StringBuilder out = new StringBuilder();
+    try {
+      Expression e =
+          mode == 1
+              ? Parser.parseExpression(input, options)
+              : Parser.parseTypeExpression(input, options);
+      out.append("X ");
+      node(out, e);
+      out.append('\n');
+    } catch (SyntaxError.Exception ex) {
+      out.append("FAIL\n");
+      for (SyntaxError e : ex.errors()) {
+        out.append("E ")
+            .append(e.location().line())
+            .append(':')
+            .append(e.location().column())
+            .append(' ')
+            .append(ParserDump.quote(e.message()))
+            .append('\n');
+      }
+    }
+    return out.toString();
+  }
+
   /** The text of a parse result. */
   static String write(Parser.ParseResult result) {
     StringBuilder out = new StringBuilder();

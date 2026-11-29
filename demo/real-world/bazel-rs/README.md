@@ -294,18 +294,17 @@ threshold is a heuristic count of brackets (strings and comments included), not 
 
 | Step | Result |
 | --- | --- |
-| `record` (committed set) | 4,849 cases: the file-mode sources of the parser's committed inputs (4,637), plus the harness's own |
-| `diff` | 4,849/4,849 match |
-| Corpus | 7,117/7,117 match (Bazel's Starlark files, mutated copies, string literals of its tests) |
-| `fuzz` seeds 11, 22, 33 | 174, 176, 171 fresh cases match |
-| `gate` | passes (501 lines of Rust for 410 of Java by the gate's count) |
+| `record` (committed set) | 6,619 cases: the parser's committed inputs, 4,637 files (`tree`) and 1,569 expressions and type expressions (`exprTree`), plus the harness's own |
+| `diff` | 6,619/6,619 match |
+| Corpus | 11,158/11,158 match (Bazel's Starlark files, mutated copies, string literals of its tests; 7,117 files and 4,041 expressions) |
+| `fuzz` seeds 11, 22, 33 | 360, 350, 362 fresh cases match |
+| `gate` | passes (551 lines of Rust for 442 of Java by the gate's count) |
 | Break the port once | 12 one-line breaks of the writer (tuple flag, slice operand order, load alias sharing, doc comment lines, the assignment operator, call column, long literals, comprehension kind, `elif`, a star parameter's offset, a cast's `)`, a dict colon): each fails 4 to 292 cases |
 | Round trip | 23,616/23,616: 11,808 sources of the corpus, with and without type syntax, parsed in Java, written, rebuilt by `RustParserTree`, written again, equal |
-| Bazel's `SyntaxTests` | 492/492 with the Rust parser behind `StarlarkFile.parse` (`ParserTest`, `ResolverTest`, `TypeTaggerTest`, `TypeCheckerTest` and the rest parse through it); 325 of them fail if the library path is wrong, which shows it is Rust that runs |
+| Bazel's `SyntaxTests` | 492/492 with the Rust parser behind `StarlarkFile.parse`, `Parser.parseExpression` and `parseTypeExpression` (`ParserTest`, `ResolverTest`, `TypeTaggerTest`, `TypeCheckerTest` and the rest parse through it); 325 of them fail if the library path is wrong, which shows it is Rust that runs |
 | Speed | slower: 707 Starlark files (3,466,241 characters) parsed in 274-419 ms (rounds 2 to 5) against 40-61 ms for the Java parser, one run of five rounds each on 4 cores, JDK 21, not repeated on a quiet machine. The Rust parser is fast; the text, JNI and the Java node construction are not |
 
-Not done: `Parser.parseExpression` and `parseTypeExpression` (used by `Program.compileExpr` and the evaluator) still run in Java, the resolver, type tagger and checker are still checked through dumps and run on Bazel's Java
-tree, and the speed above says this is not a speedup.
+Not done: the resolver, type tagger and checker are still checked through dumps and run on Bazel's Java tree, and the speed above says this is not a speedup (it was measured for files; expressions were not timed).
 
 ## Not done
 

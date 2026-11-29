@@ -1,5 +1,5 @@
 diff --git a/src/main/java/net/starlark/java/syntax/Parser.java b/src/main/java/net/starlark/java/syntax/Parser.java
-index 7c7f5f4..65ca7a1 100644
+index 7c7f5f4..f8d206b 100644
 --- a/src/main/java/net/starlark/java/syntax/Parser.java
 +++ b/src/main/java/net/starlark/java/syntax/Parser.java
 @@ -180,7 +180,24 @@ final class Parser {
@@ -24,6 +24,22 @@ index 7c7f5f4..65ca7a1 100644
 +
 +  // rust-anything: Parser.parseFile as Bazel has it.
 +  static ParseResult parseFileInJava(ParserInput input, FileOptions options) {
+     List<SyntaxError> errors = new ArrayList<>();
+     Lexer lexer = new Lexer(input, errors, options);
+     Parser parser = new Parser(lexer, errors, options);
+@@ -246,6 +263,15 @@ final class Parser {
+ 
+   private static Expression parseValueOrTypeExpr(
+       ParserInput input, FileOptions options, boolean isTypeExpr) throws SyntaxError.Exception {
++    if (RustParserTree.ENABLED) {
++      return RustParserTree.parseExpression(input, options, isTypeExpr);
++    }
++    return parseValueOrTypeExprInJava(input, options, isTypeExpr);
++  }
++
++  // rust-anything: Parser.parseValueOrTypeExpr as Bazel has it.
++  static Expression parseValueOrTypeExprInJava(
++      ParserInput input, FileOptions options, boolean isTypeExpr) throws SyntaxError.Exception {
      List<SyntaxError> errors = new ArrayList<>();
      Lexer lexer = new Lexer(input, errors, options);
      Parser parser = new Parser(lexer, errors, options);

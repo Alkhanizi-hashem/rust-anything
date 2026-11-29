@@ -4635,3 +4635,1572 @@
 {"fn": "tree", "args": ["0x1f|,'s'if<:fornot->>*^'s'>['s'==\n", false, true, false]}
 {"fn": "tree", "args": ["isinstance lambda \n not \"t\" - type ^ / else", false, true, false]}
 {"fn": "tree", "args": [";^x-1.5iffor//for<=\n", false, true, true]}
+{"fn": "exprTree", "args": ["1", false, true, false, 1]}
+{"fn": "exprTree", "args": ["1", false, true, true, 1]}
+{"fn": "exprTree", "args": ["1", false, false, false, 1]}
+{"fn": "exprTree", "args": ["1", false, false, true, 1]}
+{"fn": "exprTree", "args": ["x", false, true, false, 1]}
+{"fn": "exprTree", "args": ["x", false, true, true, 1]}
+{"fn": "exprTree", "args": ["x", false, false, false, 1]}
+{"fn": "exprTree", "args": ["x", false, false, true, 1]}
+{"fn": "exprTree", "args": ["x + y", false, true, false, 1]}
+{"fn": "exprTree", "args": ["x + y", false, true, true, 1]}
+{"fn": "exprTree", "args": ["x + y", false, false, false, 1]}
+{"fn": "exprTree", "args": ["x + y", false, false, true, 1]}
+{"fn": "exprTree", "args": ["x, y", false, true, false, 1]}
+{"fn": "exprTree", "args": ["x, y", false, true, true, 1]}
+{"fn": "exprTree", "args": ["x, y", false, false, false, 1]}
+{"fn": "exprTree", "args": ["x, y", false, false, true, 1]}
+{"fn": "exprTree", "args": ["x,", false, true, false, 1]}
+{"fn": "exprTree", "args": ["x,", false, true, true, 1]}
+{"fn": "exprTree", "args": ["x,", false, false, false, 1]}
+{"fn": "exprTree", "args": ["x,", false, false, true, 1]}
+{"fn": "exprTree", "args": ["(x, y)", false, true, false, 1]}
+{"fn": "exprTree", "args": ["(x, y)", false, true, true, 1]}
+{"fn": "exprTree", "args": ["(x, y)", false, false, false, 1]}
+{"fn": "exprTree", "args": ["(x, y)", false, false, true, 1]}
+{"fn": "exprTree", "args": ["f(x)", false, true, false, 1]}
+{"fn": "exprTree", "args": ["f(x)", false, true, true, 1]}
+{"fn": "exprTree", "args": ["f(x)", false, false, false, 1]}
+{"fn": "exprTree", "args": ["f(x)", false, false, true, 1]}
+{"fn": "exprTree", "args": ["[1, 2]", false, true, false, 1]}
+{"fn": "exprTree", "args": ["[1, 2]", false, true, true, 1]}
+{"fn": "exprTree", "args": ["[1, 2]", false, false, false, 1]}
+{"fn": "exprTree", "args": ["[1, 2]", false, false, true, 1]}
+{"fn": "exprTree", "args": ["x if y else z", false, true, false, 1]}
+{"fn": "exprTree", "args": ["x if y else z", false, true, true, 1]}
+{"fn": "exprTree", "args": ["x if y else z", false, false, false, 1]}
+{"fn": "exprTree", "args": ["x if y else z", false, false, true, 1]}
+{"fn": "exprTree", "args": ["lambda: x", false, true, false, 1]}
+{"fn": "exprTree", "args": ["lambda: x", false, true, true, 1]}
+{"fn": "exprTree", "args": ["lambda: x", false, false, false, 1]}
+{"fn": "exprTree", "args": ["lambda: x", false, false, true, 1]}
+{"fn": "exprTree", "args": ["not x", false, true, false, 1]}
+{"fn": "exprTree", "args": ["not x", false, true, true, 1]}
+{"fn": "exprTree", "args": ["not x", false, false, false, 1]}
+{"fn": "exprTree", "args": ["not x", false, false, true, 1]}
+{"fn": "exprTree", "args": ["-1", false, true, false, 1]}
+{"fn": "exprTree", "args": ["-1", false, true, true, 1]}
+{"fn": "exprTree", "args": ["-1", false, false, false, 1]}
+{"fn": "exprTree", "args": ["-1", false, false, true, 1]}
+{"fn": "exprTree", "args": ["x for x in y", false, true, false, 1]}
+{"fn": "exprTree", "args": ["x for x in y", false, true, true, 1]}
+{"fn": "exprTree", "args": ["x for x in y", false, false, false, 1]}
+{"fn": "exprTree", "args": ["x for x in y", false, false, true, 1]}
+{"fn": "exprTree", "args": ["", false, true, false, 1]}
+{"fn": "exprTree", "args": ["", false, true, true, 1]}
+{"fn": "exprTree", "args": ["", false, false, false, 1]}
+{"fn": "exprTree", "args": ["", false, false, true, 1]}
+{"fn": "exprTree", "args": [" ", false, true, false, 1]}
+{"fn": "exprTree", "args": [" ", false, true, true, 1]}
+{"fn": "exprTree", "args": [" ", false, false, false, 1]}
+{"fn": "exprTree", "args": [" ", false, false, true, 1]}
+{"fn": "exprTree", "args": ["\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["\n", false, false, true, 1]}
+{"fn": "exprTree", "args": ["#c\nx", false, true, false, 1]}
+{"fn": "exprTree", "args": ["#c\nx", false, true, true, 1]}
+{"fn": "exprTree", "args": ["#c\nx", false, false, false, 1]}
+{"fn": "exprTree", "args": ["#c\nx", false, false, true, 1]}
+{"fn": "exprTree", "args": ["x\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["x\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["x\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["x\n", false, false, true, 1]}
+{"fn": "exprTree", "args": ["x\n\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["x\n\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["x\n\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["x\n\n", false, false, true, 1]}
+{"fn": "exprTree", "args": ["x y", false, true, false, 1]}
+{"fn": "exprTree", "args": ["x y", false, true, true, 1]}
+{"fn": "exprTree", "args": ["x y", false, false, false, 1]}
+{"fn": "exprTree", "args": ["x y", false, false, true, 1]}
+{"fn": "exprTree", "args": ["x)", false, true, false, 1]}
+{"fn": "exprTree", "args": ["x)", false, true, true, 1]}
+{"fn": "exprTree", "args": ["x)", false, false, false, 1]}
+{"fn": "exprTree", "args": ["x)", false, false, true, 1]}
+{"fn": "exprTree", "args": ["(x", false, true, false, 1]}
+{"fn": "exprTree", "args": ["(x", false, true, true, 1]}
+{"fn": "exprTree", "args": ["(x", false, false, false, 1]}
+{"fn": "exprTree", "args": ["(x", false, false, true, 1]}
+{"fn": "exprTree", "args": ["1 +", false, true, false, 1]}
+{"fn": "exprTree", "args": ["1 +", false, true, true, 1]}
+{"fn": "exprTree", "args": ["1 +", false, false, false, 1]}
+{"fn": "exprTree", "args": ["1 +", false, false, true, 1]}
+{"fn": "exprTree", "args": ["...", false, true, false, 1]}
+{"fn": "exprTree", "args": ["...", false, true, true, 1]}
+{"fn": "exprTree", "args": ["...", false, false, false, 1]}
+{"fn": "exprTree", "args": ["...", false, false, true, 1]}
+{"fn": "exprTree", "args": ["x:", false, true, false, 1]}
+{"fn": "exprTree", "args": ["x:", false, true, true, 1]}
+{"fn": "exprTree", "args": ["x:", false, false, false, 1]}
+{"fn": "exprTree", "args": ["x:", false, false, true, 1]}
+{"fn": "exprTree", "args": ["cast(int, x)", false, true, false, 1]}
+{"fn": "exprTree", "args": ["cast(int, x)", false, true, true, 1]}
+{"fn": "exprTree", "args": ["cast(int, x)", false, false, false, 1]}
+{"fn": "exprTree", "args": ["cast(int, x)", false, false, true, 1]}
+{"fn": "exprTree", "args": ["x\n#: doc\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["x\n#: doc\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["x\n#: doc\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["x\n#: doc\n", false, false, true, 1]}
+{"fn": "exprTree", "args": ["#: doc\nx\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["#: doc\nx\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["#: doc\nx\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["#: doc\nx\n", false, false, true, 1]}
+{"fn": "exprTree", "args": ["int", false, true, false, 2]}
+{"fn": "exprTree", "args": ["int", false, true, true, 2]}
+{"fn": "exprTree", "args": ["int", false, false, false, 2]}
+{"fn": "exprTree", "args": ["int", false, false, true, 2]}
+{"fn": "exprTree", "args": ["List[int]", false, true, false, 2]}
+{"fn": "exprTree", "args": ["List[int]", false, true, true, 2]}
+{"fn": "exprTree", "args": ["List[int]", false, false, false, 2]}
+{"fn": "exprTree", "args": ["List[int]", false, false, true, 2]}
+{"fn": "exprTree", "args": ["int | str", false, true, false, 2]}
+{"fn": "exprTree", "args": ["int | str", false, true, true, 2]}
+{"fn": "exprTree", "args": ["int | str", false, false, false, 2]}
+{"fn": "exprTree", "args": ["int | str", false, false, true, 2]}
+{"fn": "exprTree", "args": ["Dict[str, List[int]]", false, true, false, 2]}
+{"fn": "exprTree", "args": ["Dict[str, List[int]]", false, true, true, 2]}
+{"fn": "exprTree", "args": ["Dict[str, List[int]]", false, false, false, 2]}
+{"fn": "exprTree", "args": ["Dict[str, List[int]]", false, false, true, 2]}
+{"fn": "exprTree", "args": ["list[int]", false, true, false, 2]}
+{"fn": "exprTree", "args": ["list[int]", false, true, true, 2]}
+{"fn": "exprTree", "args": ["list[int]", false, false, false, 2]}
+{"fn": "exprTree", "args": ["list[int]", false, false, true, 2]}
+{"fn": "exprTree", "args": ["x", false, true, false, 2]}
+{"fn": "exprTree", "args": ["x", false, true, true, 2]}
+{"fn": "exprTree", "args": ["x", false, false, false, 2]}
+{"fn": "exprTree", "args": ["x", false, false, true, 2]}
+{"fn": "exprTree", "args": ["", false, true, false, 2]}
+{"fn": "exprTree", "args": ["", false, true, true, 2]}
+{"fn": "exprTree", "args": ["", false, false, false, 2]}
+{"fn": "exprTree", "args": ["", false, false, true, 2]}
+{"fn": "exprTree", "args": ["1", false, true, false, 2]}
+{"fn": "exprTree", "args": ["1", false, true, true, 2]}
+{"fn": "exprTree", "args": ["1", false, false, false, 2]}
+{"fn": "exprTree", "args": ["1", false, false, true, 2]}
+{"fn": "exprTree", "args": ["[int]", false, true, false, 2]}
+{"fn": "exprTree", "args": ["[int]", false, true, true, 2]}
+{"fn": "exprTree", "args": ["[int]", false, false, false, 2]}
+{"fn": "exprTree", "args": ["[int]", false, false, true, 2]}
+{"fn": "exprTree", "args": ["{'a': int}", false, true, false, 2]}
+{"fn": "exprTree", "args": ["{'a': int}", false, true, true, 2]}
+{"fn": "exprTree", "args": ["{'a': int}", false, false, false, 2]}
+{"fn": "exprTree", "args": ["{'a': int}", false, false, true, 2]}
+{"fn": "exprTree", "args": ["()", false, true, false, 2]}
+{"fn": "exprTree", "args": ["()", false, true, true, 2]}
+{"fn": "exprTree", "args": ["()", false, false, false, 2]}
+{"fn": "exprTree", "args": ["()", false, false, true, 2]}
+{"fn": "exprTree", "args": ["...", false, true, false, 2]}
+{"fn": "exprTree", "args": ["...", false, true, true, 2]}
+{"fn": "exprTree", "args": ["...", false, false, false, 2]}
+{"fn": "exprTree", "args": ["...", false, false, true, 2]}
+{"fn": "exprTree", "args": ["int |", false, true, false, 2]}
+{"fn": "exprTree", "args": ["int |", false, true, true, 2]}
+{"fn": "exprTree", "args": ["int |", false, false, false, 2]}
+{"fn": "exprTree", "args": ["int |", false, false, true, 2]}
+{"fn": "exprTree", "args": ["int | 1", false, true, false, 2]}
+{"fn": "exprTree", "args": ["int | 1", false, true, true, 2]}
+{"fn": "exprTree", "args": ["int | 1", false, false, false, 2]}
+{"fn": "exprTree", "args": ["int | 1", false, false, true, 2]}
+{"fn": "exprTree", "args": ["List[", false, true, false, 2]}
+{"fn": "exprTree", "args": ["List[", false, true, true, 2]}
+{"fn": "exprTree", "args": ["List[", false, false, false, 2]}
+{"fn": "exprTree", "args": ["List[", false, false, true, 2]}
+{"fn": "exprTree", "args": ["List[int", false, true, false, 2]}
+{"fn": "exprTree", "args": ["List[int", false, true, true, 2]}
+{"fn": "exprTree", "args": ["List[int", false, false, false, 2]}
+{"fn": "exprTree", "args": ["List[int", false, false, true, 2]}
+{"fn": "exprTree", "args": ["List[int,]", false, true, false, 2]}
+{"fn": "exprTree", "args": ["List[int,]", false, true, true, 2]}
+{"fn": "exprTree", "args": ["List[int,]", false, false, false, 2]}
+{"fn": "exprTree", "args": ["List[int,]", false, false, true, 2]}
+{"fn": "exprTree", "args": ["List[]", false, true, false, 2]}
+{"fn": "exprTree", "args": ["List[]", false, true, true, 2]}
+{"fn": "exprTree", "args": ["List[]", false, false, false, 2]}
+{"fn": "exprTree", "args": ["List[]", false, false, true, 2]}
+{"fn": "exprTree", "args": ["'a'", false, true, false, 2]}
+{"fn": "exprTree", "args": ["'a'", false, true, true, 2]}
+{"fn": "exprTree", "args": ["'a'", false, false, false, 2]}
+{"fn": "exprTree", "args": ["'a'", false, false, true, 2]}
+{"fn": "exprTree", "args": ["x.y", false, true, false, 2]}
+{"fn": "exprTree", "args": ["x.y", false, true, true, 2]}
+{"fn": "exprTree", "args": ["x.y", false, false, false, 2]}
+{"fn": "exprTree", "args": ["x.y", false, false, true, 2]}
+{"fn": "exprTree", "args": ["x[1]", false, true, false, 2]}
+{"fn": "exprTree", "args": ["x[1]", false, true, true, 2]}
+{"fn": "exprTree", "args": ["x[1]", false, false, false, 2]}
+{"fn": "exprTree", "args": ["x[1]", false, false, true, 2]}
+{"fn": "exprTree", "args": ["int,", false, true, false, 2]}
+{"fn": "exprTree", "args": ["int,", false, true, true, 2]}
+{"fn": "exprTree", "args": ["int,", false, false, false, 2]}
+{"fn": "exprTree", "args": ["int,", false, false, true, 2]}
+{"fn": "exprTree", "args": ["int, str", false, true, false, 2]}
+{"fn": "exprTree", "args": ["int, str", false, true, true, 2]}
+{"fn": "exprTree", "args": ["int, str", false, false, false, 2]}
+{"fn": "exprTree", "args": ["int, str", false, false, true, 2]}
+{"fn": "exprTree", "args": ["(int)", false, true, false, 2]}
+{"fn": "exprTree", "args": ["(int)", false, true, true, 2]}
+{"fn": "exprTree", "args": ["(int)", false, false, false, 2]}
+{"fn": "exprTree", "args": ["(int)", false, false, true, 2]}
+{"fn": "exprTree", "args": ["lambda: x", false, true, false, 2]}
+{"fn": "exprTree", "args": ["lambda: x", false, true, true, 2]}
+{"fn": "exprTree", "args": ["lambda: x", false, false, false, 2]}
+{"fn": "exprTree", "args": ["lambda: x", false, false, true, 2]}
+{"fn": "exprTree", "args": ["a b", false, true, false, 2]}
+{"fn": "exprTree", "args": ["a b", false, true, true, 2]}
+{"fn": "exprTree", "args": ["a b", false, false, false, 2]}
+{"fn": "exprTree", "args": ["a b", false, false, true, 2]}
+{"fn": "exprTree", "args": ["A[B[C]]", false, true, false, 2]}
+{"fn": "exprTree", "args": ["A[B[C]]", false, true, true, 2]}
+{"fn": "exprTree", "args": ["A[B[C]]", false, false, false, 2]}
+{"fn": "exprTree", "args": ["A[B[C]]", false, false, true, 2]}
+{"fn": "exprTree", "args": ["A[[B, C], D]", false, true, false, 2]}
+{"fn": "exprTree", "args": ["A[[B, C], D]", false, true, true, 2]}
+{"fn": "exprTree", "args": ["A[[B, C], D]", false, false, false, 2]}
+{"fn": "exprTree", "args": ["A[[B, C], D]", false, false, true, 2]}
+{"fn": "exprTree", "args": ["A[{'k': B}]", false, true, false, 2]}
+{"fn": "exprTree", "args": ["A[{'k': B}]", false, true, true, 2]}
+{"fn": "exprTree", "args": ["A[{'k': B}]", false, false, false, 2]}
+{"fn": "exprTree", "args": ["A[{'k': B}]", false, false, true, 2]}
+{"fn": "exprTree", "args": ["A[(), B]", false, true, false, 2]}
+{"fn": "exprTree", "args": ["A[(), B]", false, true, true, 2]}
+{"fn": "exprTree", "args": ["A[(), B]", false, false, false, 2]}
+{"fn": "exprTree", "args": ["A[(), B]", false, false, true, 2]}
+{"fn": "exprTree", "args": ["A[..., B]", false, true, false, 2]}
+{"fn": "exprTree", "args": ["A[..., B]", false, true, true, 2]}
+{"fn": "exprTree", "args": ["A[..., B]", false, false, false, 2]}
+{"fn": "exprTree", "args": ["A[..., B]", false, false, true, 2]}
+{"fn": "exprTree", "args": ["A['s', B]", false, true, false, 2]}
+{"fn": "exprTree", "args": ["A['s', B]", false, true, true, 2]}
+{"fn": "exprTree", "args": ["A['s', B]", false, false, false, 2]}
+{"fn": "exprTree", "args": ["A['s', B]", false, false, true, 2]}
+{"fn": "exprTree", "args": ["A[1]", false, true, false, 2]}
+{"fn": "exprTree", "args": ["A[1]", false, true, true, 2]}
+{"fn": "exprTree", "args": ["A[1]", false, false, false, 2]}
+{"fn": "exprTree", "args": ["A[1]", false, false, true, 2]}
+{"fn": "exprTree", "args": ["Callable[[int], str]", false, true, false, 2]}
+{"fn": "exprTree", "args": ["Callable[[int], str]", false, true, true, 2]}
+{"fn": "exprTree", "args": ["Callable[[int], str]", false, false, false, 2]}
+{"fn": "exprTree", "args": ["Callable[[int], str]", false, false, true, 2]}
+{"fn": "exprTree", "args": ["'s'-**=True\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["==xcastdef,*\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["and+y('s'{{andtypeNone=<|\n  *\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["_a else for == _a / += if \"t\" for \t == f", false, true, false, 2]}
+{"fn": "exprTree", "args": [";def+=r'u' (\"t\":<1.5+=>\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["isinstance\ndef~...break>\n  )->y]+\n", false, false, true, 1]}
+{"fn": "exprTree", "args": ["y , } 1.5", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n  \n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["returnor>)**\t\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["{defy;\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["{ def and \n     load \n   ... [ += def 1.5 ( == , isinstance 0x1f", false, true, true, 1]}
+{"fn": "exprTree", "args": ["1.5 elif", false, true, false, 1]}
+{"fn": "exprTree", "args": ["% \n  ", false, true, false, 1]}
+{"fn": "exprTree", "args": ["+:>True\t++=\n\nr'u'\t<Nonereturn\n;\t\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["~ {$//\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["r'u'#: d:**and>//break\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["f$[%<andy0x1f|\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["#c for not % == \t load \n\n f", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n    ", false, false, true, 2]}
+{"fn": "exprTree", "args": ["^ or x \n     & / ) None None \"t\" r'u' pass return == \n\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["\n 1 not True and and += x [ ... { ( type True : if", false, true, false, 1]}
+{"fn": "exprTree", "args": ["% + not < 1 or for { if 0x1f \"t\"", false, true, false, 2]}
+{"fn": "exprTree", "args": ["+#: d&load&else.x\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["return if for \n\n ^ 's' isinstance r'u'", false, true, false, 2]}
+{"fn": "exprTree", "args": [") \n #c if load > } = \t \n   load 1 1 type // <=", false, true, false, 2]}
+{"fn": "exprTree", "args": ["&loadr'u'(,<=cast1#: delif\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["elif", false, true, false, 2]}
+{"fn": "exprTree", "args": ["r'u' < None : ^ \t in f ] \n\n < :", false, true, false, 1]}
+{"fn": "exprTree", "args": ["( ; ] break / \"t\" else for 0x1f ... } & \t \n  ", true, true, false, 1]}
+{"fn": "exprTree", "args": ["elifelif~<;\n\n\"t\":if\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["= not and load ) ~ ( 1.5 } ( > True None ) \n isinstance", false, false, false, 2]}
+{"fn": "exprTree", "args": ["#: dr'u'x$**>y\n", true, true, false, 2]}
+{"fn": "exprTree", "args": ["return \n   1.5 | not == ... elif", false, true, false, 1]}
+{"fn": "exprTree", "args": ["; 1.5 return cast r'u' for . type load + or += y ( \n   \n\n", true, false, false, 1]}
+{"fn": "exprTree", "args": ["pass's'TrueTrue&in+=pass/pass-forandordef\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["1%<=y :<True\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["$isinstanceor0x1f)+;;oror1.5#: dorreturn#c.\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["or \"t\" < & for ... f None ; \n    ", false, true, false, 1]}
+{"fn": "exprTree", "args": ["return #: d += + and and -> \n pass", false, false, false, 1]}
+{"fn": "exprTree", "args": ["type#c;break's'(,:\n    =* break<_a \n", false, true, true, 1]}
+{"fn": "exprTree", "args": [": += return r'u' \"t\" elif ~ -", false, true, false, 2]}
+{"fn": "exprTree", "args": ["->==type< .return|:<===:ifand\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["return elif / return | if True == r'u' load > - 1.5 \"t\"", false, false, true, 1]}
+{"fn": "exprTree", "args": ["< not ) **", true, true, false, 2]}
+{"fn": "exprTree", "args": ["{ not True ~ elif / for ) isinstance _a", false, true, false, 1]}
+{"fn": "exprTree", "args": ["returnloadelse\n  ]not(+-> :}\n  y}*\n", false, true, false, 1]}
+{"fn": "exprTree", "args": [";~/\n    :\n\nor;else|\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["\n    cast/\n\n,^{-+\n\n<=orTrue\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["/ \n\n ** ** isinstance or", false, false, false, 1]}
+{"fn": "exprTree", "args": ["+= > 1.5 \n   : = \n 1 /   \n\n load return | ... {", false, true, false, 1]}
+{"fn": "exprTree", "args": [":", false, true, false, 1]}
+{"fn": "exprTree", "args": [") \"t\" True & < not", false, true, false, 2]}
+{"fn": "exprTree", "args": ["%for)y\n  x[\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["isinstance#: d^#: d{[]\n", true, false, false, 2]}
+{"fn": "exprTree", "args": ["\n    ", false, true, false, 1]}
+{"fn": "exprTree", "args": ["+ <= \n\n not elif isinstance for + lambda else >", false, true, false, 1]}
+{"fn": "exprTree", "args": ["not   \n\n ( 0x1f for", false, false, false, 1]}
+{"fn": "exprTree", "args": ["/ / - += \n\n <= \"t\" \n   \n   for", true, true, false, 2]}
+{"fn": "exprTree", "args": [", not 0x1f . and x ~ /", true, false, false, 2]}
+{"fn": "exprTree", "args": [".(\n\n\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["{   y else % ~ def \n\n load $ & type or }", false, true, true, 1]}
+{"fn": "exprTree", "args": [")castin>andfor{floadxdef{x%\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n->>\n    -\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["breakfor\n", true, true, false, 2]}
+{"fn": "exprTree", "args": ["type\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["| ( f += or , < ~ isinstance not == _a _a _a lambda", false, true, false, 1]}
+{"fn": "exprTree", "args": ["& cast \t ** _a ~ return - += 0x1f else ]", false, false, false, 2]}
+{"fn": "exprTree", "args": ["{<=\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["] isinstance < , and * // ; ... 1 + . | $ None * ]", false, true, false, 2]}
+{"fn": "exprTree", "args": ["or<=(^$inpass*r'u'y\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["+=[yx's'x/=={_a\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["cast / * \"t\" and ^ < / f == in", false, true, true, 1]}
+{"fn": "exprTree", "args": ["  ; ; + += >", false, true, false, 2]}
+{"fn": "exprTree", "args": ["def None", false, true, false, 2]}
+{"fn": "exprTree", "args": [". ) \n   in ] \n   ) .", false, true, true, 1]}
+{"fn": "exprTree", "args": ["elif's'\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["+= +=", false, true, false, 1]}
+{"fn": "exprTree", "args": ["in ...", false, true, true, 2]}
+{"fn": "exprTree", "args": ["isinstance)\n    ...+type\n\npassreturn\n", true, true, false, 2]}
+{"fn": "exprTree", "args": [", -> pass break isinstance #: d 's' ** True \n <=", false, false, false, 2]}
+{"fn": "exprTree", "args": ["1 \"t\" ^ ) : cast -> \n\n not [ == $ ** (", false, true, false, 1]}
+{"fn": "exprTree", "args": ["load^\n    ^+/**break-elif((1break\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["=isinstanceinin's'or$+isinstance#c->\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["_a=|+=&r'u'ifnot\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["} = 1.5", false, true, false, 2]}
+{"fn": "exprTree", "args": ["==|=.\n|1.5*xor]'s'or1\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["= #: d + \n\n == <= \n   { 0x1f in and ( ) y", false, false, false, 2]}
+{"fn": "exprTree", "args": ["** . #: d + \n  ", true, false, true, 2]}
+{"fn": "exprTree", "args": ["True if 1 's' _a for \n\n return > break True True -", false, false, false, 2]}
+{"fn": "exprTree", "args": ["if \n f type _a ** in / \"t\" 1.5 > |", false, true, false, 2]}
+{"fn": "exprTree", "args": ["( * + > // r'u'", false, true, false, 2]}
+{"fn": "exprTree", "args": ["if . for // pass ^ . or \n\n ^", true, true, false, 2]}
+{"fn": "exprTree", "args": ["r'u' type #c == , isinstance 1.5 * ** True and 0x1f = 0x1f } $ , or", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n\ncast[r'u'^f pass=\n", false, true, false, 1]}
+{"fn": "exprTree", "args": [", elif ~ | | y y ~ / 's'", false, true, true, 2]}
+{"fn": "exprTree", "args": ["typereturn<=\n", false, false, false, 1]}
+{"fn": "exprTree", "args": [">  ", false, true, false, 2]}
+{"fn": "exprTree", "args": ["pass cast \t if f \n\n ~ if \"t\" & return { 's' f | <= ...", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n   in break -> / -> -", false, true, true, 1]}
+{"fn": "exprTree", "args": ["-and[//~or='s'\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["f->]->%andnotdef#c<=#c;\ncast/\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["{ break * return 1.5 break + in #: d not \n     break <", false, true, true, 2]}
+{"fn": "exprTree", "args": ["#: d ;  ", false, true, false, 1]}
+{"fn": "exprTree", "args": ["pass 0x1f 0x1f   load elif f else break #: d ==", false, true, false, 2]}
+{"fn": "exprTree", "args": ["( y ) $ or f f - cast + )", true, true, true, 2]}
+{"fn": "exprTree", "args": ["and\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["elifr'u'\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["loadf//-\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["()typef#: d^1.5}.../#c/or\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["load~isinstance\"t\"fortypedef->def->#: d\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["*pass** %pass\t$(\n->\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["~\n  <^defr'u'<=xxif>\n", true, true, false, 2]}
+{"fn": "exprTree", "args": [": ; ** [ isinstance ( type or", false, true, false, 1]}
+{"fn": "exprTree", "args": ["[+=breakbreakloaddef-else1.5\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["True==(,loadreturn\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n     > 's' ** ... \n     ** / y r'u' and ==", false, true, false, 2]}
+{"fn": "exprTree", "args": ["None not in -> in elif None ... , += , load type [ ...", false, true, false, 1]}
+{"fn": "exprTree", "args": ["def <= \"t\" <= -> r'u' 0x1f else y ] **   + == f and {", false, true, false, 2]}
+{"fn": "exprTree", "args": ["] <= % + ... else isinstance True isinstance == ) ] ) | \t", false, true, false, 1]}
+{"fn": "exprTree", "args": ["None+1.5#c0x1f=elifnot\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\t [ type elif", true, true, false, 2]}
+{"fn": "exprTree", "args": [") % #: d def cast | in > not + ) [ 1.5 }", false, true, true, 2]}
+{"fn": "exprTree", "args": ["isinstance True \n\n 1.5 None cast if += if .  ", true, true, true, 2]}
+{"fn": "exprTree", "args": ["<= \"t\"$#: d.: elif\"t\"\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["1.5 } \n     True ~ cast None \n   \n   * lambda , + = ... return None =", false, true, false, 2]}
+{"fn": "exprTree", "args": ["~_aload~type//else|type\n", true, true, true, 1]}
+{"fn": "exprTree", "args": ["load == ; True pass \n     \"t\" None", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\t if load None // ** ~", false, true, false, 2]}
+{"fn": "exprTree", "args": ["#: d pass r'u' and in ... ** def", false, true, false, 1]}
+{"fn": "exprTree", "args": ["-}_a^#c$\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["| { lambda > | 1 break _a [", false, true, false, 2]}
+{"fn": "exprTree", "args": [": isinstance lambda None // == { #: d ; 1 : cast + * #c", false, true, true, 2]}
+{"fn": "exprTree", "args": ["] ; } return break #c > \n     . f & > < ** % in cast def", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n\nnot$yinNone//\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["True ** ** not ** #: d pass 1.5 r'u' ... + break =", true, true, false, 1]}
+{"fn": "exprTree", "args": ["cast True | def & ] 's' \t x lambda ** & == 0x1f x elif { ]", false, true, false, 1]}
+{"fn": "exprTree", "args": ["r'u' f ^   :", false, true, false, 2]}
+{"fn": "exprTree", "args": ["isinstanceandpass+=*else0x1fy._acast\n", false, false, false, 1]}
+{"fn": "exprTree", "args": [">$castisinstance->[...{1\"t\"<,if\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["-> // ^ - } 1 if or % isinstance #c r'u' and ) and type", false, true, false, 2]}
+{"fn": "exprTree", "args": ["^ \"t\" < def += \n     0x1f", false, true, false, 2]}
+{"fn": "exprTree", "args": ["for // and \n and load break", false, true, false, 2]}
+{"fn": "exprTree", "args": ["*|#: d+=x/lambdaisinstance\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["} > ... _a ~ } ] : += lambda pass ( ( 1.5", false, true, false, 2]}
+{"fn": "exprTree", "args": ["def x \n ** True [ ,", false, true, false, 1]}
+{"fn": "exprTree", "args": ["#c r'u' return = &", false, true, false, 2]}
+{"fn": "exprTree", "args": ["* isinstance def ( & \n\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["& \n     // < . ~ True r'u' r'u' elif return | \n break", false, false, false, 1]}
+{"fn": "exprTree", "args": ["[", false, false, false, 2]}
+{"fn": "exprTree", "args": [",<.#: dcast({r'u':,['s'\n    \n  -(\n", true, true, false, 1]}
+{"fn": "exprTree", "args": ["passlambda//( &pass\n    )'s'isinstance==0x1f(\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["r'u' 0x1f cast load & [ ( \"t\" ^ def #: d return $ $", true, true, false, 1]}
+{"fn": "exprTree", "args": ["pass   lambda < or > ; #c   { y ] // and not", false, false, false, 1]}
+{"fn": "exprTree", "args": ["/ type load None if", false, true, true, 1]}
+{"fn": "exprTree", "args": ["/\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["- | or", false, true, false, 1]}
+{"fn": "exprTree", "args": ["0x1fpass_a/#: dload#: d...;*}//1//None\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["-[True_a...]^]\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["return 1.5 ] 1 $ -> isinstance | / \n   's' ^ if pass { += f #: d", false, true, false, 1]}
+{"fn": "exprTree", "args": ["not ( pass 1.5 type - % / \"t\" #c - def None None <=", false, true, false, 2]}
+{"fn": "exprTree", "args": ["type _a \n     <= > ) #c", false, true, false, 2]}
+{"fn": "exprTree", "args": ["isinstance pass [ | **", false, true, false, 1]}
+{"fn": "exprTree", "args": ["(->|+=\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["1 and % else None > not ; { == not = : . /", false, true, true, 2]}
+{"fn": "exprTree", "args": ["or]/\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["^ - & pass f =", false, true, true, 1]}
+{"fn": "exprTree", "args": ["  _a break f -> r'u' [ load } . return 's' <= return _a f { 1", false, true, false, 2]}
+{"fn": "exprTree", "args": ["'s' == . pass else ... ) f [ pass", false, true, false, 2]}
+{"fn": "exprTree", "args": ["x$\"t\"(,\"t\"\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["type ) \n   def #: d isinstance 1", false, true, false, 2]}
+{"fn": "exprTree", "args": [") ( and", false, true, false, 1]}
+{"fn": "exprTree", "args": ["= ** [ isinstance #c", false, true, false, 2]}
+{"fn": "exprTree", "args": ["1.5 lambda \n     :   % load * = r'u' ] def #: d not", false, false, false, 2]}
+{"fn": "exprTree", "args": ["\"t\"1.5}.../\n    >inreturn1.5//<=NoneNonelambda...\n  \n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["} None 1 \"t\" ~ [ y \t += True 's'", false, true, false, 2]}
+{"fn": "exprTree", "args": ["'s' \n   True <= . + { | for y = <= \n     's' 0x1f elif", false, true, false, 1]}
+{"fn": "exprTree", "args": ["in \t - def return load { { 0x1f if break -", false, true, false, 1]}
+{"fn": "exprTree", "args": ["$ . / isinstance def ~ or /", false, true, false, 2]}
+{"fn": "exprTree", "args": ["$/for)]lambda\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["lambda < - < -> \n\n x ) \n     #: d None y , **", false, true, false, 2]}
+{"fn": "exprTree", "args": ["  : not \n 0x1f \n   1.5 { \"t\" : < ( not \n\n // else <=", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\t%lambdain[=cast>orin[)in<=return_a=^\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["load|y\tload{else\nf$1.5\n\n-\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["cast break not     . // #: d ) load #c r'u'", false, true, false, 1]}
+{"fn": "exprTree", "args": [", } $ 0x1f in cast True ; : None $", false, true, false, 2]}
+{"fn": "exprTree", "args": ["else{<=\n\nreturn~~and\tfor{\n", false, true, false, 2]}
+{"fn": "exprTree", "args": [">+=lambda\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["return _a : isinstance * 1 \t and ) ; ]   - >", false, true, false, 2]}
+{"fn": "exprTree", "args": ["% ( + * not in | ** else pass & < pass r'u' else", false, false, false, 1]}
+{"fn": "exprTree", "args": ["&1cast >.&\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["'s' ... if f 's' type \n    ", false, true, true, 1]}
+{"fn": "exprTree", "args": ["r'u'0x1f\n", false, false, false, 1]}
+{"fn": "exprTree", "args": [", load", false, false, false, 2]}
+{"fn": "exprTree", "args": ["'s' | > = /", false, false, false, 2]}
+{"fn": "exprTree", "args": ["load True r'u' if pass \n _a \t if | $ & ; ] break x **", true, true, false, 1]}
+{"fn": "exprTree", "args": ["<= _a def or -> None", false, true, false, 1]}
+{"fn": "exprTree", "args": ["-> and and break not x : \n\n [ #c )", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n  def>|>f's'isinstance//+=fy)def-else^not\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n  //and\n    \n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["+= return ] > [ pass += y not else \t \"t\" ** lambda -", false, false, false, 2]}
+{"fn": "exprTree", "args": ["lambda 1 1 ... == if break -> % else return or not", false, false, false, 2]}
+{"fn": "exprTree", "args": ["for isinstance y } :", false, true, true, 1]}
+{"fn": "exprTree", "args": ["else<>pass{\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["\n\n,;\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["isinstance<=\n\n;>(=notelselambdareturn)=*'s'|-\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["\n     // ~ load", false, false, false, 2]}
+{"fn": "exprTree", "args": ["-> 's'", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\"t\" ~ , f _a", false, false, false, 2]}
+{"fn": "exprTree", "args": ["pass pass <= .", false, true, true, 1]}
+{"fn": "exprTree", "args": ["~ ( None not return \n     in None y = \t <=", false, true, false, 1]}
+{"fn": "exprTree", "args": ["y , // ; > <= ; // if", false, true, false, 1]}
+{"fn": "exprTree", "args": ["r'u' or 0x1f ) 1.5 = <= [ -> . 's' ~ , |", false, true, false, 2]}
+{"fn": "exprTree", "args": ["xeliffor.//*<=}...'s'lambda\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["return ** : \n     = <= #: d return ... <= cast . ^ f ^ //", false, true, true, 2]}
+{"fn": "exprTree", "args": ["> < _a . % pass cast } None { // \n\n elif in <", false, true, false, 2]}
+{"fn": "exprTree", "args": ["**else#c1.5[)return|else>\n  <=.\n    andfor*\n", false, true, false, 2]}
+{"fn": "exprTree", "args": [";", false, true, true, 1]}
+{"fn": "exprTree", "args": ["_a)and,ifload\"t\"$^[breaktype\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["return == \n     % * * . or _a", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n   \n   if 0x1f += return and break $   for \n , load", true, true, true, 2]}
+{"fn": "exprTree", "args": ["in type", false, true, false, 1]}
+{"fn": "exprTree", "args": [":[True\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["in // return None + = load 1.5 : \n\n - ]", false, true, false, 1]}
+{"fn": "exprTree", "args": ["True or = elif - else & \n / 0x1f isinstance not y ==", false, true, true, 2]}
+{"fn": "exprTree", "args": ["** def // else None f > if ) cast } def . =", false, true, false, 2]}
+{"fn": "exprTree", "args": ["x 0x1f for 1.5", false, true, false, 2]}
+{"fn": "exprTree", "args": ["+   True ( #c y & y break if None $ ** { ... True", false, true, true, 2]}
+{"fn": "exprTree", "args": ["x _a pass ^ 0x1f == \n\n else <= / load 's' \"t\" > { <= | \n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["1 lambda . == * \t load #c \t or | _a . } * [ \n\n <", false, true, false, 1]}
+{"fn": "exprTree", "args": ["{type->fordef_a->(lambda<[for{($:{\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["( _a f $ , <", false, true, false, 1]}
+{"fn": "exprTree", "args": [") & f", false, true, false, 2]}
+{"fn": "exprTree", "args": ["x return ^", false, true, false, 1]}
+{"fn": "exprTree", "args": ["_a ^ // * \n   x -> x * { 's'   <", false, true, false, 2]}
+{"fn": "exprTree", "args": ["// y #c y \t r'u' ] -> { | ] ( load break", false, true, false, 2]}
+{"fn": "exprTree", "args": ["'s'\n    ...\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["#c0x1f\n\nelif_a\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["lambda:andelif#c[0x1f)y:if0x1f(>breakor\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["break y", false, true, false, 1]}
+{"fn": "exprTree", "args": ["#cfor\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["->=ycast.lambda...\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["* elif   's' [ \"t\" . ) and [ load : if ( return in {", false, false, false, 1]}
+{"fn": "exprTree", "args": ["] for True ; True break not > load ** or", false, true, false, 1]}
+{"fn": "exprTree", "args": ["in #c and \t ) 's' if -> f", false, true, true, 1]}
+{"fn": "exprTree", "args": ["\n     type else \n     ** type", false, true, false, 1]}
+{"fn": "exprTree", "args": ["... type None _a ~ & {", false, true, true, 2]}
+{"fn": "exprTree", "args": ["+", false, true, false, 2]}
+{"fn": "exprTree", "args": ["or#: d#: d;#c+pass|0x1f\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["def for not \n     y and ; ( ( 1", false, true, true, 1]}
+{"fn": "exprTree", "args": ["] * \t isinstance for _a", false, true, false, 1]}
+{"fn": "exprTree", "args": ["None / { r'u'   None // None \t -> in lambda   cast None", false, true, false, 1]}
+{"fn": "exprTree", "args": ["not / ~ lambda isinstance & 0x1f pass #: d % * def ] : type \n     ,", false, true, false, 2]}
+{"fn": "exprTree", "args": ["type", false, false, false, 1]}
+{"fn": "exprTree", "args": ["{ ** \t #: d ^ \n\n", false, false, false, 1]}
+{"fn": "exprTree", "args": [",or~#c0x1f-#corx1.5\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["y/%x\"t\".[Noneelif]notorfor1//else %\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["r'u' 1.5", true, false, false, 2]}
+{"fn": "exprTree", "args": ["\n\n \n\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["lambda for #c for pass & | #: d", true, true, false, 2]}
+{"fn": "exprTree", "args": ["return and x type and 0x1f or for type   r'u' True", true, true, false, 1]}
+{"fn": "exprTree", "args": ["'s'+=>_a1==:**or&[elif+break\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["]", true, true, false, 1]}
+{"fn": "exprTree", "args": ["lambdapass*#: d\n", false, true, false, 2]}
+{"fn": "exprTree", "args": [": \t", false, true, true, 2]}
+{"fn": "exprTree", "args": ["isinstance elif", false, true, true, 2]}
+{"fn": "exprTree", "args": ["~ \n { < \n \n     \"t\"", false, true, true, 2]}
+{"fn": "exprTree", "args": ["=...y\n  passlambdadefreturn#c^if\"t\"lambda\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["type def ** not not lambda cast [ break y // $ x   ; not \"t\" ,", false, false, false, 2]}
+{"fn": "exprTree", "args": ["= y | #: d $ def | \t", false, true, false, 2]}
+{"fn": "exprTree", "args": ["0x1f ( // // & None / y type < / .", false, true, true, 1]}
+{"fn": "exprTree", "args": ["\n     . load for f if if -> , load y , ,", true, true, false, 2]}
+{"fn": "exprTree", "args": ["or -> \n   \n % ->", false, true, true, 2]}
+{"fn": "exprTree", "args": ["\t x | r'u' <= 1.5 \t", false, true, false, 2]}
+{"fn": "exprTree", "args": ["< , -> in pass r'u' \n ... #: d break ** else ** ] ] lambda \t", false, true, false, 1]}
+{"fn": "exprTree", "args": ["True 's' True cast #: d ) < /", false, false, true, 2]}
+{"fn": "exprTree", "args": ["elif\t<===in^+=/+-yx\n~==#: d\n", true, false, true, 2]}
+{"fn": "exprTree", "args": ["% 1.5 def ; break ) 1 r'u'", false, false, true, 2]}
+{"fn": "exprTree", "args": ["=", false, true, false, 1]}
+{"fn": "exprTree", "args": ["cast~\n    \n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["\n   = ] - x", true, true, true, 1]}
+{"fn": "exprTree", "args": ["1.5 ;", false, true, false, 1]}
+{"fn": "exprTree", "args": [": type isinstance ( and \t", false, true, true, 1]}
+{"fn": "exprTree", "args": [",loaddef+ifand[|break ifr'u'\n\nif\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["or not isinstance True = . \n   \n     ( def #: d", false, true, true, 2]}
+{"fn": "exprTree", "args": ["*lambda's'return#: d\ntype\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n     and None , 1.5 ~ ( : \"t\"", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n  's'iff+=|^forr'u'+=1,=\n\n#c\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["}**load]r'u'load*\n  1.5r'u',\n  <lambda->_a\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["  & if", false, true, true, 1]}
+{"fn": "exprTree", "args": ["[ { [ . ; \n     #c   \t type else #c", false, true, true, 2]}
+{"fn": "exprTree", "args": ["x * , & + lambda f f isinstance - #c 0x1f return } } : \n     0x1f", false, true, false, 2]}
+{"fn": "exprTree", "args": [" ^inpass&\"t\"#: d^\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["/ { load - lambda ( > % ^ \n \n , or \n     load \n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["... $", false, true, false, 2]}
+{"fn": "exprTree", "args": ["1.5 for and \n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["{ \"t\" \n\n or #c lambda not r'u' .", false, true, false, 2]}
+{"fn": "exprTree", "args": [".*'s'0x1f|<=)-&]}>\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["\t and if or ** None : return % * return : | True 1.5 _a return", false, true, true, 2]}
+{"fn": "exprTree", "args": ["; True -> += < or ; 0x1f , *", false, true, true, 2]}
+{"fn": "exprTree", "args": [">andcastlambda...0x1f<lambda+=True*def)\n", false, true, true, 2]}
+{"fn": "exprTree", "args": [",;\n    \n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["%True\n    type&**]break-y\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["+= type pass \"t\" isinstance ) elif", false, true, false, 2]}
+{"fn": "exprTree", "args": ["-$$or1/.$<=$]+\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["r'u'\n\nr'u'break$=\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["*$==ylambdaloadelsecastif%\t//\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["else|)+=#c;\n", false, false, false, 1]}
+{"fn": "exprTree", "args": [". and if ; < ** 1 \"t\"", false, true, false, 1]}
+{"fn": "exprTree", "args": ["<[+=defr'u'\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["= / y   load lambda *", false, true, false, 2]}
+{"fn": "exprTree", "args": ["None #c \n     } return \n\n load break 0x1f isinstance <= , ; % lambda not ; <=", false, false, true, 2]}
+{"fn": "exprTree", "args": ["/Truepassr'u'{ %=type%&lambda==elif=\"t\"elif&\n", false, false, true, 1]}
+{"fn": "exprTree", "args": ["<= ...\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["< type \n . break f -", false, true, true, 2]}
+{"fn": "exprTree", "args": ["-> in if #c \n   \n\n return \n   y for", false, true, false, 1]}
+{"fn": "exprTree", "args": ["^\"t\"}\t<r'u'\n", true, false, false, 2]}
+{"fn": "exprTree", "args": ["type 0x1f , [ not 1.5 ) not ... \n     cast } 1.5 - | ...", false, true, true, 1]}
+{"fn": "exprTree", "args": ["isinstance elif in \n   ~ ^ [ [ - y \n     ...", false, true, false, 2]}
+{"fn": "exprTree", "args": ["None or return cast load - | x + f . #c ...", false, true, false, 1]}
+{"fn": "exprTree", "args": ["None\n", true, true, false, 1]}
+{"fn": "exprTree", "args": ["y(//]$or**;_a$def/y\tTrue's'elif\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["1 ; - ~ #c", false, false, false, 2]}
+{"fn": "exprTree", "args": ["> r'u'", false, true, false, 2]}
+{"fn": "exprTree", "args": ["-> / \"t\" * ... #c #: d 's' 's' r'u'   \n    ", false, true, true, 1]}
+{"fn": "exprTree", "args": ["\tf  <or(for$0x1ffisinstance\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["<= | def \n   else", true, true, false, 2]}
+{"fn": "exprTree", "args": [";%x+=+//.{x=}\"t\"=and>f\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n   < and \n     _a in else else \n \n type [ if if $", true, false, false, 1]}
+{"fn": "exprTree", "args": ["in lambda ... == \n   \n   /", false, true, true, 2]}
+{"fn": "exprTree", "args": [" 0x1f//\n", false, true, false, 1]}
+{"fn": "exprTree", "args": [": == 0x1f return = - [ not ==", false, false, false, 2]}
+{"fn": "exprTree", "args": ["in \"t\" - not load % +", false, true, true, 1]}
+{"fn": "exprTree", "args": ["]\n\n\n  cast1elsenot==\n    #c0x1f\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["<\ncastNoneNone(_alambdapassf):cast<-:<=\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["* #c return ] // 1.5 lambda", false, true, false, 2]}
+{"fn": "exprTree", "args": ["... -> def // - \t #c elif >", false, true, false, 2]}
+{"fn": "exprTree", "args": ["-type:'s'&\n\ndef\"t\"<=\t\n  ~\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["f ... . \"t\" {", false, true, false, 2]}
+{"fn": "exprTree", "args": [",None<:castdef's'1.5\n\ntype\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\"t\"Trueif{/;returnTrue\n->breakor-$&else\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["+= **", false, true, false, 1]}
+{"fn": "exprTree", "args": ["+=^\n  \n    loadnot:None\n\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["^ // <= load isinstance else / % not _a } ... $ return", true, true, false, 2]}
+{"fn": "exprTree", "args": ["-or\"t\"\n", false, true, false, 1]}
+{"fn": "exprTree", "args": [":and;passbreak1+=;=#c's'#c$%for\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["\n\n   : ] f elif #c ] } | ^ , -> > None   0x1f \t", false, true, false, 1]}
+{"fn": "exprTree", "args": [".(loadif&[...<=/True->or\n", true, true, false, 1]}
+{"fn": "exprTree", "args": ["> and elif 's' ~ \n   0x1f in", false, false, false, 1]}
+{"fn": "exprTree", "args": ["<=] or<=loadNoneTruereturnfor<1^r'u'f\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["#: dr'u'&<=if- {*\"t\"[\n", true, true, false, 1]}
+{"fn": "exprTree", "args": ["_a <= <= , } 's'", false, false, false, 2]}
+{"fn": "exprTree", "args": ["- lambda", false, true, true, 1]}
+{"fn": "exprTree", "args": ["};|pass|anddef$f\t in_axelse\n", false, true, false, 2]}
+{"fn": "exprTree", "args": [".->=elif** \n", true, true, false, 2]}
+{"fn": "exprTree", "args": ["] \n 1.5 and :", false, false, false, 1]}
+{"fn": "exprTree", "args": ["\t ( for type // #: d +", false, true, false, 1]}
+{"fn": "exprTree", "args": ["$/*iff}\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["% if , 's' == isinstance - \n <= or \n , { ^ = None", true, true, false, 1]}
+{"fn": "exprTree", "args": [", None lambda 1.5 type -> #c \n\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["...\n0x1f%#cTrue\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["None not ; not r'u'", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\t\n\nifelif[/orlambdaisinstance\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["in\nelse:)_a/load(for<%not1.5\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["+cast[}<=...None#: d%**if<passy_a-load\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["for^r'u')break.*,-and1.5passreturn \"t\":=\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["load - [ r'u' [ ) - return   #: d", false, true, false, 2]}
+{"fn": "exprTree", "args": ["isinstance\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["#c < 1.5 else * \n True += \"t\"", false, false, false, 1]}
+{"fn": "exprTree", "args": ["pass 1", false, true, false, 1]}
+{"fn": "exprTree", "args": ["andor+=+=//type...%;'s'nottype\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["* \n\n True and", false, true, false, 1]}
+{"fn": "exprTree", "args": [", > None | <= return % += else <= 1 not not + y _a", false, true, false, 1]}
+{"fn": "exprTree", "args": ["% break   , == if y // ~ , isinstance and not } else } if", false, false, true, 2]}
+{"fn": "exprTree", "args": ["\"t\" 1 += ** y isinstance { | ( &", true, false, true, 1]}
+{"fn": "exprTree", "args": ["== 1.5 ( lambda #c for r'u' //", false, true, false, 1]}
+{"fn": "exprTree", "args": ["{ #c , x not [ return ,", false, true, false, 1]}
+{"fn": "exprTree", "args": ["10x1ffxbreak//->elif]True0x1f}///=\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["\n   \"t\" if > } . ** or \n #: d isinstance in x or ^ ] isinstance for", false, true, true, 1]}
+{"fn": "exprTree", "args": ["isinstance{cast\n**,in\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["for isinstance y #: d", false, true, false, 2]}
+{"fn": "exprTree", "args": ["{not%<//~>\n\nloadcast1typer'u'r'u'\n  0x1fin\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["pass r'u' load", true, true, false, 2]}
+{"fn": "exprTree", "args": [" #: dor|...1#: d_anot.../&lambda\t==defin\n", false, false, true, 1]}
+{"fn": "exprTree", "args": ["y**\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n  #: d1.5[.r'u'inandloadxNoneNoneelifin:/ 's'\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["in if : f or } 's' ] True \n\n ) elif if }", false, true, true, 2]}
+{"fn": "exprTree", "args": [", f or <= x ; if load True in return break", false, false, true, 2]}
+{"fn": "exprTree", "args": ["& // 0x1f = if =", true, false, false, 1]}
+{"fn": "exprTree", "args": ["//Truein10x1f#creturnreturn.\tf//flambda)\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["cast for #c _a ( 's' $ type 1 for { < \t [ lambda else", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n : if \"t\" 1 True lambda > type > \n f y ** ^ ( or type", false, true, false, 1]}
+{"fn": "exprTree", "args": ["y+==&lambdadef%...\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["def   for not ** \t ] def load |", false, true, true, 2]}
+{"fn": "exprTree", "args": ["$ory y.\t+]r'u'not1.5and [\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\nNonex]for-**:*\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["returnTrueorTrue#: d:<pass1def//ypass]type...fdef\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["for . None else", false, true, true, 2]}
+{"fn": "exprTree", "args": ["+=[for_a]type^;Noneandloadcast_a//or<=\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["+in->;#c\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["$ //...load1.5r'u'return_af{&\n  [==\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["and +", false, true, true, 2]}
+{"fn": "exprTree", "args": ["[^#: dNone==]*+lambdalambda\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["... f #c & + / not #: d - cast // 0x1f #: d ( - % True x", false, false, true, 1]}
+{"fn": "exprTree", "args": ["\"t\" = , if > \n   \t . **", true, false, false, 2]}
+{"fn": "exprTree", "args": ["not #c cast 1.5 } #: d and cast & 's' in for f def & /", false, true, false, 2]}
+{"fn": "exprTree", "args": ["True#: dpass\n  else\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["... * else \n\n < == ; ] , \t $ \n  ", false, true, true, 2]}
+{"fn": "exprTree", "args": ["_a { \n #: d ) r'u' 's' $ cast ) \n   True 1.5 r'u' )", false, true, false, 2]}
+{"fn": "exprTree", "args": ["ortype;1.5>-ylambdatype[\n", false, false, true, 2]}
+{"fn": "exprTree", "args": ["and ( type 0x1f   = ==", false, true, false, 2]}
+{"fn": "exprTree", "args": [": 1.5 = = or", false, true, false, 2]}
+{"fn": "exprTree", "args": ["| 1 & lambda : _a x def \"t\" ** ) return #: d , ==", false, true, true, 2]}
+{"fn": "exprTree", "args": ["+=%\n    inifreturn-><x%1.5's'&None{\n", false, false, true, 2]}
+{"fn": "exprTree", "args": ["r'u'#celif->loadfor=type#c\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["f \n     % = ) and #: d type } _a += :", false, false, false, 2]}
+{"fn": "exprTree", "args": ["\n  //#: d\n&\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["->lambdar'u'1.50x1f\n\n#: dlambda+=&~====load&\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\tor{#: d/)+=ifdef\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["[[:1.5<1.5{isinstance%[/->==$<#c\"t\"_a\n", true, false, false, 2]}
+{"fn": "exprTree", "args": ["==^&\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["&   1.5 ... -> } \"t\" % & else ; f % \n\n }", true, true, false, 1]}
+{"fn": "exprTree", "args": ["  or ; #: d", true, true, false, 1]}
+{"fn": "exprTree", "args": ["... f", false, true, false, 1]}
+{"fn": "exprTree", "args": ["[ %   ^ 1.5 . &", false, true, true, 2]}
+{"fn": "exprTree", "args": ["> $ ; True \n    ", false, true, false, 2]}
+{"fn": "exprTree", "args": ["}-yreturn{notelser'u'0x1fy**and_ar'u'\n\n\n  \n", true, true, false, 1]}
+{"fn": "exprTree", "args": ["\n     0x1f ( % , <= ^", true, true, false, 2]}
+{"fn": "exprTree", "args": ["]and/}pass->\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["(None+=#: d$1>or//\n  andtype\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["~ /   if for \n   [", false, true, false, 1]}
+{"fn": "exprTree", "args": [",", false, false, false, 2]}
+{"fn": "exprTree", "args": ["/ and + or \"t\" if #: d / * - == ; ^ ]", false, true, false, 1]}
+{"fn": "exprTree", "args": ["<= + \t | ( \n\n True [ % if == 1.5 1 ] < ... /", false, true, true, 1]}
+{"fn": "exprTree", "args": ["^deflambda&x:\n  nottype//|==load+inpass\n", false, false, false, 1]}
+{"fn": "exprTree", "args": [" if+=\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n   x + def : $ |", false, true, false, 2]}
+{"fn": "exprTree", "args": ["type load lambda > ** if f \t break \n   { [ }", false, false, true, 2]}
+{"fn": "exprTree", "args": ["0x1f ^ lambda and ( ( in \n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["break : | not ... ) if // { not break #c \t & * y", false, true, false, 2]}
+{"fn": "exprTree", "args": ["in#c\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["}+=lambdacastf>\nisinstance<...type#cand\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["r'u'x:1&\n    )\n isinstanceelifelif\"t\"type\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n    /Truedefxnotreturn\"t\"+=%<1\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["r'u'elif|elifload^==f#cNone\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["type 1.5 x | isinstance -> lambda \n\n == } \t r'u' None", false, true, false, 1]}
+{"fn": "exprTree", "args": [".*elifcasty}cast\n  \"t\"\"t\"\n  y\n    :in\n", false, false, true, 1]}
+{"fn": "exprTree", "args": ["orfor.]{{+if/^ornot}returncast//**x\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["if load elif", false, true, true, 2]}
+{"fn": "exprTree", "args": ["break cast * [ < 's' #: d } +", false, true, false, 1]}
+{"fn": "exprTree", "args": ["or \"t\" x \n   ] None 0x1f", false, true, true, 1]}
+{"fn": "exprTree", "args": [") { None pass and // or None isinstance", false, true, false, 1]}
+{"fn": "exprTree", "args": ["/ == : ( not =", false, false, false, 2]}
+{"fn": "exprTree", "args": ["r'u'~{#cTrue\n", true, true, false, 1]}
+{"fn": "exprTree", "args": ["~ load } -> \n   1 pass \n ~ lambda pass & y y $", false, true, false, 1]}
+{"fn": "exprTree", "args": [", > load f \"t\" ... 1.5 } + and \"t\" None break", false, false, true, 2]}
+{"fn": "exprTree", "args": ["isinstance**<=not//$<return\n+->fr'u'_a\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["inif_a*Truef,\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["|==r'u'%return.or}ftype\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["/<xTrue......_a\n  return#c's'f|\"t\"...:#cfor\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["1.5return%}#: d\n\nx<load\n", true, true, false, 2]}
+{"fn": "exprTree", "args": ["None>\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["%]&{<=xelifNone's'$-ifx\tand\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["for & -> f", false, true, false, 2]}
+{"fn": "exprTree", "args": ["  else ; , y ]", false, true, false, 1]}
+{"fn": "exprTree", "args": ["== ...   <= break None -> #c isinstance", false, true, true, 2]}
+{"fn": "exprTree", "args": ["\n\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["{_a+0x1f:elif)\n    and elsetype_apass1in\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["pass == type pass     in", false, true, false, 1]}
+{"fn": "exprTree", "args": ["x / % None + % \n     | 0x1f cast } ( 0x1f & +=", true, true, false, 2]}
+{"fn": "exprTree", "args": ["{f1.5\n  return-in<elif#celiftype\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\tTruenot-isinstance\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["<= ; - pass \n   load load | | True ( \t ] \"t\"", false, true, false, 2]}
+{"fn": "exprTree", "args": ["==*&;\n    0x1f**;\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["{ #c load % /", false, true, false, 1]}
+{"fn": "exprTree", "args": ["or #: d = break - ; and else \n\n ^ return True 's' f ) ->", false, true, true, 1]}
+{"fn": "exprTree", "args": ["% % type == not = :", false, true, false, 1]}
+{"fn": "exprTree", "args": ["type \"t\" and -> None / == def r'u' pass 1.5", false, true, false, 2]}
+{"fn": "exprTree", "args": ["<=   \t \n   - <= ...", false, true, false, 1]}
+{"fn": "exprTree", "args": ["in cast elif", false, true, false, 1]}
+{"fn": "exprTree", "args": ["pass ) [ : += += \n   -> x for r'u' x", true, true, false, 2]}
+{"fn": "exprTree", "args": ["=", false, false, false, 1]}
+{"fn": "exprTree", "args": ["lambda r'u' \n\n \"t\" or \n   return break //", false, true, false, 1]}
+{"fn": "exprTree", "args": ["[ . \t \t = \t _a y ->", false, true, false, 1]}
+{"fn": "exprTree", "args": [">\t#c<=innot\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["[ else \t 1 y None", false, true, false, 1]}
+{"fn": "exprTree", "args": ["def \n > lambda lambda f ~ & True return $ ^ for \n     * \n //", true, true, false, 1]}
+{"fn": "exprTree", "args": ["cast", false, false, false, 1]}
+{"fn": "exprTree", "args": ["[ > ^ ... . 1.5   1.5 None \n     \n \n   ~ isinstance", false, false, false, 1]}
+{"fn": "exprTree", "args": ["<=<yisinstance\n\n  \t->,)=<=\n\n\n\n\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["\n\n&'s'type}fnottype\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["'s'y\t**+:ifNone\n    +\n", false, false, true, 2]}
+{"fn": "exprTree", "args": ["/^and\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["&fdef\nisinstance\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n\n<}1.5;<=*//...[>\n1>**\n    }\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["1.5(\n    <=_a)def~ornot\n{[r'u'\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["^}|\nnot\n#c~=[definin\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["not : < ( in ] ... // pass $ /", false, true, false, 1]}
+{"fn": "exprTree", "args": ["}castTrueTruelambdabreak\treturn#: d\n", false, true, false, 1]}
+{"fn": "exprTree", "args": [".'s'\n\n<='s'\n", false, true, true, 2]}
+{"fn": "exprTree", "args": [") \n     x } break ~ . def <= ) %", false, true, false, 1]}
+{"fn": "exprTree", "args": ["1 <= not += ) else pass \t . : ~", false, false, true, 2]}
+{"fn": "exprTree", "args": ["\n\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["  lambda ] / #: d . and * isinstance + % else \n   == lambda", false, false, false, 1]}
+{"fn": "exprTree", "args": ["None ^ elif", false, true, false, 1]}
+{"fn": "exprTree", "args": ["cast ->", false, true, false, 1]}
+{"fn": "exprTree", "args": ["loadf:passyreturn]/(]\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["xand#c**and's'$:->>+=break](/=]lambda\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["}{notpassNone1.5:\n", true, true, false, 2]}
+{"fn": "exprTree", "args": ["11.5\"t\"\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["break y \n break load : & } > not", false, true, false, 1]}
+{"fn": "exprTree", "args": ["if . < True ... f % {", false, false, true, 1]}
+{"fn": "exprTree", "args": ["// -> = + return", false, true, false, 1]}
+{"fn": "exprTree", "args": ["None _a   return cast #: d = \n   = def // f f += y 1.5 or", false, false, false, 1]}
+{"fn": "exprTree", "args": ["r'u' \n elif _a", false, false, true, 1]}
+{"fn": "exprTree", "args": ["1 or break \n * , \n\n x <= -> \n pass return & | { { ]", false, true, false, 1]}
+{"fn": "exprTree", "args": ["elseisinstance*/{castelif\t+.\n", true, true, true, 1]}
+{"fn": "exprTree", "args": ["> % #c ~", true, true, false, 1]}
+{"fn": "exprTree", "args": ["+loadr'u';#c(0x1f+<)None\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["elif ( type , \n   -> for break : #: d -> : $ None isinstance or type", false, true, false, 1]}
+{"fn": "exprTree", "args": ["f ... % \n -> else += f += // ; % pass . f in", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n    if -{+=1Nonedef**=lambda~not./=\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["load \n     return ( x % ) ^ f \n    ", false, true, false, 1]}
+{"fn": "exprTree", "args": ["if else or \n   > break : , }", false, true, false, 1]}
+{"fn": "exprTree", "args": ["not if cast . 's'   : ~ \"t\" in break ( [ 1.5 break ] break %", false, true, false, 2]}
+{"fn": "exprTree", "args": ["$<**<=.~~Noneand:isinstance\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["~ { = } <= \"t\" == ~  ", false, false, false, 1]}
+{"fn": "exprTree", "args": ["( , ; } None x % type & ^ ...  ", true, true, true, 1]}
+{"fn": "exprTree", "args": ["'s'return\n    defload^|\n", false, false, true, 2]}
+{"fn": "exprTree", "args": ["( f if", true, true, false, 2]}
+{"fn": "exprTree", "args": [". for /", false, true, true, 2]}
+{"fn": "exprTree", "args": [": ~ \t True | ) ~ y None", false, true, false, 1]}
+{"fn": "exprTree", "args": ["== $", false, true, true, 2]}
+{"fn": "exprTree", "args": ["f % ~ \"t\" ...", false, true, false, 2]}
+{"fn": "exprTree", "args": [")<=\n\n#c]lambdapass_aisinstance1loaddef#: d{,\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["break\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n&f1\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["['s'|+]->/...\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n    castelifin\n\nf\n\n  1.5return0x1f\"t\"\nx<-<=>\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["/ / == x ... | < 1 break ( isinstance 1 [", false, true, false, 1]}
+{"fn": "exprTree", "args": ["**-%True\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["> 0x1f +", false, false, false, 1]}
+{"fn": "exprTree", "args": ["typeorfor}>or{elselambda\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["1 // ...", false, true, false, 2]}
+{"fn": "exprTree", "args": ["not/;+=&...\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["== else isinstance _a if { elif type . <= #: d -", false, false, false, 1]}
+{"fn": "exprTree", "args": ["type#: d\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["def pass r'u'", false, true, false, 2]}
+{"fn": "exprTree", "args": ["#: d elif lambda \"t\"", false, true, true, 1]}
+{"fn": "exprTree", "args": ["type , #: d y <= #c - def elif , 1 / isinstance 0x1f = ==", false, false, false, 2]}
+{"fn": "exprTree", "args": [" \n*|forpass\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["#c #: d $ f \n     elif ) | \t (", false, true, false, 1]}
+{"fn": "exprTree", "args": ["and y += ~ <= / None [ . #: d", true, true, true, 1]}
+{"fn": "exprTree", "args": ["or , type = \n ** ~ \"t\" \n     &", false, true, false, 1]}
+{"fn": "exprTree", "args": ["elif<=\n\n==load\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["** #c) /\n\n{f\n\n/None(if==isinstance#c\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["and lambda ==", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\"t\"\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["-eliflambda:isinstance^if#c(\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["'s'}#: d/**y+=\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["for and", false, true, false, 1]}
+{"fn": "exprTree", "args": ["r'u' None else 's' return [ , [ : pass >", false, true, false, 1]}
+{"fn": "exprTree", "args": ["def if .   \"t\" ^ \n   or < ~ ) <=", false, false, false, 2]}
+{"fn": "exprTree", "args": ["loadr'u'\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["^#c|not<=}elif\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["and 1.5 _a r'u' } , def r'u' -> < ) }", false, true, false, 1]}
+{"fn": "exprTree", "args": ["and\n    =+(\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["not ; type ; [ = -> \n   .   if", false, true, false, 2]}
+{"fn": "exprTree", "args": ["return \n     $ == load 0x1f 1.5 f #c", false, false, false, 1]}
+{"fn": "exprTree", "args": [")1.5r'u'#: d\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["+ , type lambda", true, true, false, 2]}
+{"fn": "exprTree", "args": ["Truer'u'\n\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["[ : ... cast 's' \"t\" #: d not r'u' == type 0x1f for + ... def", false, true, false, 1]}
+{"fn": "exprTree", "args": ["* pass 0x1f 0x1f r'u' break ) else { cast load def _a <= ; ; 's' >", false, false, false, 1]}
+{"fn": "exprTree", "args": ["load , ; x not   0x1f x +", false, true, false, 2]}
+{"fn": "exprTree", "args": ["and\n", false, true, false, 2]}
+{"fn": "exprTree", "args": [".", false, true, false, 2]}
+{"fn": "exprTree", "args": ["-> \n\n += #c #: d", false, true, false, 1]}
+{"fn": "exprTree", "args": ["notf->for<break||-\n", false, true, false, 1]}
+{"fn": "exprTree", "args": [" //)<\n\npass('s'1*typeTrue->(\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["1.5", false, true, false, 2]}
+{"fn": "exprTree", "args": ["break | | -> ^ _a & ; 0x1f -> None", false, true, true, 2]}
+{"fn": "exprTree", "args": ["%", false, true, true, 1]}
+{"fn": "exprTree", "args": ["notload\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["if<=lambda1{(#: d%1(...\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["else\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["]\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["lambda ( x f \n  ", true, false, false, 2]}
+{"fn": "exprTree", "args": ["#c\n    1.5<:\n    ==\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["- -> and True = \n     f } | | isinstance ^ & ) ) \"t\" / lambda", true, true, true, 2]}
+{"fn": "exprTree", "args": ["\n\n;_a's'for%(^}def+return([foror/}\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["^//'s']elif,f^not\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["** ~ cast ] return <= \n     + if and", true, true, false, 1]}
+{"fn": "exprTree", "args": ["break\t|\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["  < | for in", true, true, false, 2]}
+{"fn": "exprTree", "args": ["{ / if ) / cast == , f f _a +=", false, true, false, 1]}
+{"fn": "exprTree", "args": ["} | #: d { } load ~ r'u' None \n   def ->", false, true, false, 2]}
+{"fn": "exprTree", "args": ["... lambda > 0x1f , \t", false, true, false, 2]}
+{"fn": "exprTree", "args": ["{ . r'u' // f ** - lambda ( pass for \n r'u' not ~ / cast y", true, true, false, 2]}
+{"fn": "exprTree", "args": ["> + ^ *", true, true, true, 2]}
+{"fn": "exprTree", "args": ["\n 1.5 0x1f \"t\" True \t", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n   \n\n [", false, true, false, 1]}
+{"fn": "exprTree", "args": ["def -> lambda f pass r'u' | \n\n isinstance if $", false, true, false, 1]}
+{"fn": "exprTree", "args": ["in1and\t=\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["%~\n  iff+=/return^<andr'u'^\n  return1\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["'s' 1 def x #: d in load \t", false, true, false, 2]}
+{"fn": "exprTree", "args": ["#c <= $ _a { ^ ~ % or <=", false, true, false, 2]}
+{"fn": "exprTree", "args": ["or ( else pass and if : r'u' or : for", false, true, false, 2]}
+{"fn": "exprTree", "args": [";", false, true, false, 1]}
+{"fn": "exprTree", "args": ["** ; cast #: d if $ ( \"t\" + - 1 :", false, true, true, 2]}
+{"fn": "exprTree", "args": ["'s' , & ~", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n     0x1f True or // \t lambda else 1 / < \n elif lambda ; /", false, true, false, 2]}
+{"fn": "exprTree", "args": ["= isinstance and if break isinstance break + ~", false, true, false, 2]}
+{"fn": "exprTree", "args": ["None==+type's',lambda**^\n\nreturn->\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["y == > < , ** ( ^ ] == ^ pass %", true, true, true, 1]}
+{"fn": "exprTree", "args": ["> > | 's' not | not ; = #: d \n\n // , if y **", false, true, true, 2]}
+{"fn": "exprTree", "args": ["{f\"t\"**~lambdain\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["def]'s'%-if0x1felif|elsepassor==1.5$//\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n     ] ^ ** 0x1f % ~ ^ f ==", true, false, false, 2]}
+{"fn": "exprTree", "args": ["in { isinstance <= -> 0x1f return *", false, true, false, 1]}
+{"fn": "exprTree", "args": ["notxpass...r'u'-xelse#: disinstance1.5]def\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["; ) lambda pass ~ in = , ; \n\n else < return in - if type \t", false, true, false, 1]}
+{"fn": "exprTree", "args": [") lambda ] else load ...", false, true, false, 1]}
+{"fn": "exprTree", "args": ["// True ^ or ) ; > ~ else // lambda * ~ .", false, true, false, 2]}
+{"fn": "exprTree", "args": [">x;\n  $return\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\treturn\t\t_a\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["break and \t ] ) $", false, false, false, 1]}
+{"fn": "exprTree", "args": ["* ) \"t\"", false, true, true, 2]}
+{"fn": "exprTree", "args": ["break { cast \n\n \n True _a 1 break & $ \n \n \t", false, true, true, 2]}
+{"fn": "exprTree", "args": ["in   r'u' lambda ,", false, true, false, 2]}
+{"fn": "exprTree", "args": ["ff]elseTrue&load\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["(for}and1...~\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["cast*%:\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["and -> isinstance or ~ #c * ; \n     r'u' or type ^ #c = - |", true, true, false, 2]}
+{"fn": "exprTree", "args": ["\n\n y , <= < - * }", false, false, false, 1]}
+{"fn": "exprTree", "args": [" )\n\n#: d$\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["not_a\"t\"\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["x*<1.5else.%f**and_a*\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["...   [", false, true, false, 1]}
+{"fn": "exprTree", "args": ["})=<~>r'u'typecast~\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n    )=*pass1.5isinstance<=for{r'u'<=fx]1-\n", false, true, false, 2]}
+{"fn": "exprTree", "args": [";loadisinstance+=\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["elif [ { r'u' else 0x1f type break ; None \n\n \t type for [ isinstance", false, true, false, 2]}
+{"fn": "exprTree", "args": ["'s'~<elifinnot)else==}<x<->or,r'u'\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["\t , lambda \n     break 0x1f ) #: d cast { 1.5 $ \t", false, true, false, 2]}
+{"fn": "exprTree", "args": ["//>1+=\nbreakNoneTrue\n", false, false, true, 2]}
+{"fn": "exprTree", "args": ["1.5 ; ... ~ \"t\" y break return r'u' \"t\" == #: d \n     True ...  ", false, true, false, 1]}
+{"fn": "exprTree", "args": [", #: d type [ r'u' None 1 y", false, true, false, 2]}
+{"fn": "exprTree", "args": [" pass==*None ^or1.5|type\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["def None > ^ True f", true, true, false, 2]}
+{"fn": "exprTree", "args": ["None == None \"t\" elif ... // cast == not =", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n     #: d 1 ( f r'u' ~ . | isinstance ] lambda 1.5 return else , r'u' load", true, true, true, 2]}
+{"fn": "exprTree", "args": ["def\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["lambda + . / | None r'u'", false, true, false, 1]}
+{"fn": "exprTree", "args": [": ] load [ load pass", false, true, false, 2]}
+{"fn": "exprTree", "args": ["} break for 1.5   ... if f & - { $ =", false, true, true, 2]}
+{"fn": "exprTree", "args": [")y[//break\n    typeload]}{\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["if ; \"t\" True \"t\"   < \t cast [ f cast", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\"t\"breaky|1//-_a]1True^\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["|#: ddefelse's'forreturn\n\n+=;+=+\"t\"or\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["load#: dcast**<=\n", true, false, false, 2]}
+{"fn": "exprTree", "args": ["not 's' cast isinstance in type =", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n\n // % [ : True \"t\" <= .", false, true, false, 1]}
+{"fn": "exprTree", "args": ["#: d \n\n $ y // < None ; \"t\" True | ... *", true, true, false, 2]}
+{"fn": "exprTree", "args": ["= isinstance } ] $ // / % . cast -> pass \t", false, true, false, 1]}
+{"fn": "exprTree", "args": ["#: d <= // if -> . ( elif and else ] _a + pass #: d", false, true, false, 1]}
+{"fn": "exprTree", "args": ["-", false, true, true, 2]}
+{"fn": "exprTree", "args": ["<= % < True \n\n def #c not else [ \t", false, false, true, 1]}
+{"fn": "exprTree", "args": ["& \n     )   f | += def ] not ; . , ... | not lambda <", false, false, false, 1]}
+{"fn": "exprTree", "args": ["returncast**<->or\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["cast ... < load $ if &", false, true, false, 2]}
+{"fn": "exprTree", "args": ["<= f return None , ) \n\n < f x (", false, true, false, 2]}
+{"fn": "exprTree", "args": ["+=**lambda,ifelse,ifload\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["f else * =", false, true, false, 1]}
+{"fn": "exprTree", "args": ["lambda\n", false, true, false, 1]}
+{"fn": "exprTree", "args": [";\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["#c break lambda <=   isinstance . cast &", false, true, false, 2]}
+{"fn": "exprTree", "args": [") r'u' & ) = -> \n\n == _a \n\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\"t\"felsedef-]lambdaload]\ttype,\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["1.5isinstancetypefand*(isinstancefor<=< not\"t\"\n    \n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["def . : load , += x #: d \"t\" $ r'u' x == y in lambda ^  ", false, true, false, 2]}
+{"fn": "exprTree", "args": ["f-*[^\t\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["for and ^   def == ** / else \"t\" [ (", false, true, true, 2]}
+{"fn": "exprTree", "args": ["&^r'u'\n", false, true, false, 2]}
+{"fn": "exprTree", "args": [", [ \t break _a lambda 1.5 None None } ,", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n break :", false, true, false, 1]}
+{"fn": "exprTree", "args": ["else / \n y * $ break [ ^ r'u' return ** elif load #c % |", false, false, false, 2]}
+{"fn": "exprTree", "args": ["break in isinstance / 1.5 & % }", false, false, false, 2]}
+{"fn": "exprTree", "args": ["#: d\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["};}\"t\"|in\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["f 1.5 += for in < < % ** & def", false, true, false, 2]}
+{"fn": "exprTree", "args": ["not #: d { if None", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n for pass 0x1f < // } } \n   lambda type ; _a % in", false, true, false, 2]}
+{"fn": "exprTree", "args": ["{ ) r'u' type <= for . \t x #c #: d", false, true, false, 1]}
+{"fn": "exprTree", "args": ["y #c ; | + y elif None |", false, true, true, 2]}
+{"fn": "exprTree", "args": ["return^not= else\n&{==ifload#c<=,\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["f & not ; \n  ", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n   % else load def break isinstance #: d None <= ** def ** / x if", false, false, false, 1]}
+{"fn": "exprTree", "args": ["/.forcast=load+\n", false, true, false, 1]}
+{"fn": "exprTree", "args": [") elif += f += & or } and \t : 's' elif + & type", false, true, false, 2]}
+{"fn": "exprTree", "args": ["// - return }", false, true, false, 2]}
+{"fn": "exprTree", "args": ["load * - ^ [ ) [", true, true, false, 2]}
+{"fn": "exprTree", "args": ["None if ] lambda -> / not \n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n   and \n     return <", false, true, false, 1]}
+{"fn": "exprTree", "args": ["] for \n : \n   ~", true, true, false, 2]}
+{"fn": "exprTree", "args": [":> \n    +break\t+=def+=f1break\n    or,\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["  elif <= load \n\n 0x1f load ** - : \t . _a return -> + not (", false, true, false, 1]}
+{"fn": "exprTree", "args": ["1.5", true, true, false, 2]}
+{"fn": "exprTree", "args": ["def \n     <= if \n     1 not \n     elif == + break None x def \"t\" & 0x1f", false, true, false, 1]}
+{"fn": "exprTree", "args": ["pass([breakload\n\n*\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["not+=\n", false, true, false, 2]}
+{"fn": "exprTree", "args": [",//None1.5^&None+=forNoneelif\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["^ isinstance \t load <= for )", false, true, false, 2]}
+{"fn": "exprTree", "args": ["0x1f 1.5 in and \n     & cast pass", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n f 0x1f > for", false, true, true, 1]}
+{"fn": "exprTree", "args": ["~ \"t\" ** \"t\" / else +   0x1f if 1 } in < type * not True", false, true, false, 1]}
+{"fn": "exprTree", "args": ["and\tpass\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["$ in - . 1", false, false, false, 1]}
+{"fn": "exprTree", "args": ["break   ^ ...", false, true, false, 1]}
+{"fn": "exprTree", "args": ["typeTrue:not#cfor^...break^_a's'-{.<\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n  :y1.5isinstance>#: dlambda...+=_a\t\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["#c % True pass >", false, false, true, 1]}
+{"fn": "exprTree", "args": ["0x1f...lambda0x1f^<=(\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n\n load )", false, true, false, 1]}
+{"fn": "exprTree", "args": ["... #: d y or > not // == } ==   { 's'", false, true, false, 1]}
+{"fn": "exprTree", "args": [":Nonereturn)(isinstance\n\n=+yisinstancenotx\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["yelseorloador//.0x1f+\n  \n{->:)and==\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["& += \n\n 's' \t \t not \n\n", false, true, false, 1]}
+{"fn": "exprTree", "args": [") == \n     ) def", false, true, false, 2]}
+{"fn": "exprTree", "args": ["+= += ^ cast \n\n if else + / \"t\" \n def #c \n\n break", false, true, false, 1]}
+{"fn": "exprTree", "args": ["(type\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["not == : + & x 0x1f ** r'u' y 1.5 True in not \n     for >", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n    /=#c==1y**load$#cbreak:isinstancepass\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\"t\" // , ] if y / 0x1f 1.5 def elif None", false, true, false, 1]}
+{"fn": "exprTree", "args": ["load ==", false, true, false, 2]}
+{"fn": "exprTree", "args": ["/|x\n10x1f#c\t\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["y-==&load\n  elifcast<=isinstance(Nonefor]\t\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["else\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["* ) ) \n if += not #c not / lambda elif +=", false, true, false, 1]}
+{"fn": "exprTree", "args": ["and+=elifx/**0x1fisinstance#: d\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["}+=1.5yreturn\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["#c #c   None x \t x _a = | ** 0x1f %", false, true, false, 2]}
+{"fn": "exprTree", "args": ["}1.5['s'\nr'u'\"t\"==0x1f\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["f ] if cast : 1.5", false, false, false, 2]}
+{"fn": "exprTree", "args": ["'s' + #c \n\n f \n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n     \"t\" 's' & \"t\" &", true, false, false, 1]}
+{"fn": "exprTree", "args": ["else / cast ] { + isinstance in if", false, false, false, 2]}
+{"fn": "exprTree", "args": ["orr'u'\n  ]|&1typetype\n    .load\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["< f and x . -> for - ... 's' ; ^ pass", false, true, false, 1]}
+{"fn": "exprTree", "args": ["->-->0x1f<=ffelse\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["1 ~ pass and ; 1.5 and > return #c x #c // True ...", false, true, false, 2]}
+{"fn": "exprTree", "args": ["#c<=elif\n\n 1.5\n    //\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["for ( += == ^ + and not , 1.5 ... \n   <= x", false, true, false, 2]}
+{"fn": "exprTree", "args": ["or,];None*11load.\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["in&'s')\n    -\n", true, true, false, 1]}
+{"fn": "exprTree", "args": ["\tisinstance\t<=<=f~0x1f*andelifand/isinstanceNone/\n", true, false, false, 1]}
+{"fn": "exprTree", "args": ["\n 1 1", false, true, true, 2]}
+{"fn": "exprTree", "args": ["-", true, true, false, 2]}
+{"fn": "exprTree", "args": [": y . += ... _a or None pass [", false, true, false, 1]}
+{"fn": "exprTree", "args": ["%lambda:&if0x1f0x1ffin^-or;\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["_a//;Nonetype...**:\n    break===def\n  y[\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["<= \n\n def ^ return \n pass y ) load break and True \n\n load", false, true, false, 2]}
+{"fn": "exprTree", "args": ["-\n    ...ifand***~ )\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["#: d\"t\"type\n", true, true, false, 2]}
+{"fn": "exprTree", "args": ["#: d | ... not f \n   return ... isinstance \n     not %", false, false, false, 1]}
+{"fn": "exprTree", "args": ["{for|&$Trueisinstancebreak>*/\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["None \n ... load f f #: d <= break r'u' pass lambda", false, true, false, 1]}
+{"fn": "exprTree", "args": ["cast lambda 1 ] break ; and", false, true, false, 2]}
+{"fn": "exprTree", "args": ["<= 0x1f 1 +=", false, true, false, 2]}
+{"fn": "exprTree", "args": ["isinstance += for", false, true, true, 2]}
+{"fn": "exprTree", "args": ["{ \n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["{ None : x % ~ > elif cast", false, true, false, 2]}
+{"fn": "exprTree", "args": ["  's' & for True", false, true, true, 1]}
+{"fn": "exprTree", "args": ["for == // in for for <", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n < ) elif % None , True ... elif True", false, true, false, 1]}
+{"fn": "exprTree", "args": ["* . { \n None \n     def ... , $", false, true, false, 2]}
+{"fn": "exprTree", "args": ["...|else[^or\n    None:\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["//==y\"t\"yTrueisinstance-=\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["0x1f inor{\"t\"#celseif\telse^f==.\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["0x1f", false, true, false, 2]}
+{"fn": "exprTree", "args": ["- not \n 1 : < 0x1f . ] not pass ( < ^ \n   /", false, true, false, 1]}
+{"fn": "exprTree", "args": ["y _a == \n     isinstance for", false, false, false, 2]}
+{"fn": "exprTree", "args": ["(True$type->not]\"t\"//*\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["#c ( 's' // def | ^ \t ~ =", false, true, false, 2]}
+{"fn": "exprTree", "args": ["passisinstanceelse*~1.5]/break...\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["=^'s'if\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["x for", false, true, false, 2]}
+{"fn": "exprTree", "args": ["return ~ if if return #: d 1.5 return", false, true, true, 1]}
+{"fn": "exprTree", "args": ["cast \t if break . == . ^ + cast + , and 0x1f", true, true, true, 2]}
+{"fn": "exprTree", "args": ["> // 1 return", false, true, true, 1]}
+{"fn": "exprTree", "args": ["-> _a", false, true, false, 2]}
+{"fn": "exprTree", "args": ["#c 1 >", false, true, true, 1]}
+{"fn": "exprTree", "args": ["== ) { r'u' &", false, true, true, 1]}
+{"fn": "exprTree", "args": ["if ; =", false, true, false, 2]}
+{"fn": "exprTree", "args": ["x\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["** : - ) 's' or isinstance \n\n   | #: d < / ; and True ... 0x1f", false, true, false, 1]}
+{"fn": "exprTree", "args": ["lambda \"t\" for not", false, true, false, 2]}
+{"fn": "exprTree", "args": ["#cfor)1~==-loadreturn{1/*load,:True\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["==type^\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["def ( > . <= . _a", false, true, false, 1]}
+{"fn": "exprTree", "args": ["elseNonef\n\n}r'u'yreturn\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["**returnisinstance\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["/ None f % ; x ; lambda % $ : x \n     ... 0x1f", false, true, false, 1]}
+{"fn": "exprTree", "args": ["True ** type", false, true, false, 2]}
+{"fn": "exprTree", "args": ["(+=True,.<=&~\t,x>//x\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["//0x1f\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["} \t True break ... <= = > ~ /", false, true, false, 1]}
+{"fn": "exprTree", "args": ["typeor<_a-\n  1+=|[\"t\")\"t\"lambda<=;\"t\"def\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["% y type", true, true, false, 2]}
+{"fn": "exprTree", "args": ["1.5 for 1.5 #c cast isinstance break > -> - ) cast ^ /", false, true, false, 1]}
+{"fn": "exprTree", "args": ["0x1f f y $ = ~ - \"t\" and // ; > 's' else > \t isinstance", false, true, false, 2]}
+{"fn": "exprTree", "args": [".-if**1.5\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["pass in def <= $ \n   if \t ] ~ ** \n   * ( <= 1 's'", false, false, false, 2]}
+{"fn": "exprTree", "args": [") def ... f <= ~ | \n\n isinstance", false, true, false, 2]}
+{"fn": "exprTree", "args": ["==y+%1.5not=={=-else&,x\n", true, true, false, 1]}
+{"fn": "exprTree", "args": ["#: d elif cast % * , x += x \"t\"", false, true, true, 2]}
+{"fn": "exprTree", "args": ["** pass x lambda 0x1f ( None", false, true, false, 2]}
+{"fn": "exprTree", "args": ["< - 1.5", false, true, false, 1]}
+{"fn": "exprTree", "args": ["#: d ; #: d 's' load def", false, true, false, 1]}
+{"fn": "exprTree", "args": ["#: d's'^else//\n    \"t\"NoneloadTrue\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["x 1 #: d load", true, true, false, 2]}
+{"fn": "exprTree", "args": ["in > \n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["; \t x", false, true, false, 2]}
+{"fn": "exprTree", "args": ["/ : pass = ( True load in cast else def \t ) x ( + or 's'", false, true, true, 2]}
+{"fn": "exprTree", "args": ["} lambda .", false, true, false, 2]}
+{"fn": "exprTree", "args": ["type", false, true, false, 2]}
+{"fn": "exprTree", "args": ["if -> \n | def lambda return ^ \n \"t\" = #: d 1 $ break or", false, true, false, 2]}
+{"fn": "exprTree", "args": ["y % ) + lambda \n\n \n   cast += | ; ( 1.5 \n\n cast else *", false, true, false, 2]}
+{"fn": "exprTree", "args": ["//'s']yisinstance\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["return", false, true, false, 1]}
+{"fn": "exprTree", "args": ["+= = *", false, true, false, 2]}
+{"fn": "exprTree", "args": ["or_a<=True/breakisinstance<=|\n\n#c*loadreturnNone,:\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["cast&,\n\ndef\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["[ 1.5 = x ] None x // [ \n   ^", false, true, true, 1]}
+{"fn": "exprTree", "args": ["| None & += \t pass load ) } ;", false, true, true, 1]}
+{"fn": "exprTree", "args": [". 1 += def { \n   > lambda [ or", false, false, false, 2]}
+{"fn": "exprTree", "args": ["(pass's'load;-\n", true, true, false, 1]}
+{"fn": "exprTree", "args": [":forin\nfTrueloadyisinstance-;isinstance+=(**{;/\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n     > 's' } #: d", false, true, false, 1]}
+{"fn": "exprTree", "args": ["... lambda", true, true, false, 1]}
+{"fn": "exprTree", "args": ["<=f&\n    Truecastif...\n    _a#c\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["lambda **", false, true, true, 2]}
+{"fn": "exprTree", "args": ["> not + or . x ; for for \n\n and \"t\"   and", false, true, false, 2]}
+{"fn": "exprTree", "args": [",passtype*#: d*load,(...}\n", false, true, false, 2]}
+{"fn": "exprTree", "args": [", ^ & not % \n\n 1.5 not _a \n     1.5 and type None", false, true, false, 2]}
+{"fn": "exprTree", "args": ["* ( in pass -> \n     / or < \t % += \n None", false, true, false, 1]}
+{"fn": "exprTree", "args": ["%\"t\"for$/}pass#cisinstanceand{>=\n\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["} // \n % } cast", false, true, false, 2]}
+{"fn": "exprTree", "args": ["pass None ... ) ** ] * None ... += <= $ not isinstance #: d", false, true, false, 2]}
+{"fn": "exprTree", "args": ["lambdain...'s'xypassbreak:\nTrue/:isinstanceor:<lambda\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["return 0x1f \n cast def if None += elif ] isinstance", false, false, false, 1]}
+{"fn": "exprTree", "args": ["\n   x ; True r'u' None [ return", true, true, false, 2]}
+{"fn": "exprTree", "args": ["#c f += def if \n     in else * ) = & } type", false, true, true, 1]}
+{"fn": "exprTree", "args": ["else \t   - \n return", false, false, false, 2]}
+{"fn": "exprTree", "args": ["{eliflambdaNoneisinstance.../)/\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["_a[&pass\n    %.,not>typey\n", false, false, true, 2]}
+{"fn": "exprTree", "args": ["else *", true, false, false, 2]}
+{"fn": "exprTree", "args": ["+ [ \"t\" #: d x \"t\" + break break _a // $ |", false, true, true, 2]}
+{"fn": "exprTree", "args": [":\n ,\tlambda's':.]>=cast\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["True(>0x1f~castisinstancetype{$orif1\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["return _a in , = } | ) True <= { else ... < and", false, true, false, 2]}
+{"fn": "exprTree", "args": ["&\"t\"pass1.5#c\t<ordef==Nonebreak1\nisinstance\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["; ** isinstance not \"t\" { pass 0x1f for load 1.5 { // >", false, false, false, 2]}
+{"fn": "exprTree", "args": ["\n\n 1.5 else True ... elif", false, true, false, 1]}
+{"fn": "exprTree", "args": ["= True return", false, true, false, 1]}
+{"fn": "exprTree", "args": ["*>andif...not+-\n    else\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n  ", false, true, false, 2]}
+{"fn": "exprTree", "args": ["return~>\n    's'\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["~$pass+\n", false, false, true, 1]}
+{"fn": "exprTree", "args": ["#cf1 elifelse}\"t\"\n    else\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["//True^cast\n", true, true, false, 1]}
+{"fn": "exprTree", "args": ["}0x1fr'u'+y#c \n", true, false, true, 2]}
+{"fn": "exprTree", "args": ["-> lambda and 1 , %", false, true, false, 2]}
+{"fn": "exprTree", "args": ["+ \n elif +", false, false, true, 1]}
+{"fn": "exprTree", "args": ["] ~ pass f \t // cast 's' 0x1f ** = - \t \n\n", false, false, true, 1]}
+{"fn": "exprTree", "args": ["lambda _a or 0x1f load", true, true, false, 2]}
+{"fn": "exprTree", "args": ["+= \t True f ~ ** >  ", false, true, false, 2]}
+{"fn": "exprTree", "args": ["break$breakcast*True\n", true, true, false, 1]}
+{"fn": "exprTree", "args": ["|yf==,\n", false, true, true, 2]}
+{"fn": "exprTree", "args": [") \t", true, true, false, 1]}
+{"fn": "exprTree", "args": ["_a)if^break]\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["-\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["#: d = cast ] ) { 1.5 ... * break + . None break return def", false, true, false, 1]}
+{"fn": "exprTree", "args": ["_a ) lambda < == * *", false, true, true, 1]}
+{"fn": "exprTree", "args": ["$-[:*\n\n _a;\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["==cast*elif#c1\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["**def^break{0x1f\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n     #c 's' f // / def for ** ( % #: d f", false, true, false, 2]}
+{"fn": "exprTree", "args": ["...+}break=...fdef\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["//>==or1\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\"t\"pass<=y1type\t\n\n\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["{ > 1 y return ... = and ** _a 0x1f 's' in", false, true, false, 1]}
+{"fn": "exprTree", "args": ["~def[not\t...\n<=%True#: d\n", true, false, false, 1]}
+{"fn": "exprTree", "args": ["// - 0x1f f * \n     \n     == ... for / 0x1f True", false, true, false, 2]}
+{"fn": "exprTree", "args": ["<=(.\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\t break", false, true, false, 2]}
+{"fn": "exprTree", "args": ["<= <= , [ += f ==", false, true, true, 2]}
+{"fn": "exprTree", "args": ["{ 's' type y * > and + return", false, false, false, 2]}
+{"fn": "exprTree", "args": ["elif\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["None(1.5and\n", false, true, false, 2]}
+{"fn": "exprTree", "args": [". load def == #c ->", false, true, false, 2]}
+{"fn": "exprTree", "args": ["._a:{:cast[.#: dlambda->{'s'%|\n", false, false, true, 2]}
+{"fn": "exprTree", "args": ["'s'^]isinstance;#c\n    deflambda\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["None . \n for ( } - \n   \"t\" 1.5 if", false, true, true, 1]}
+{"fn": "exprTree", "args": ["isinstance \n   def <= r'u' \n     ** f ( True", false, true, false, 1]}
+{"fn": "exprTree", "args": [";*load \n", false, false, true, 2]}
+{"fn": "exprTree", "args": ["ylambda==orisinstance}**type$//$cast1elif$lambdadef\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["** not and ; \t", false, true, false, 2]}
+{"fn": "exprTree", "args": [",lambdaelseisinstance$_acast:\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["if else _a else", false, true, false, 1]}
+{"fn": "exprTree", "args": ["} += \n   \n     lambda type < * . def #: d def type None", true, true, true, 1]}
+{"fn": "exprTree", "args": ["for elif isinstance ** ] , 1 pass return . return =", false, true, false, 2]}
+{"fn": "exprTree", "args": ["if .", false, true, false, 2]}
+{"fn": "exprTree", "args": ["(>//}\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["and -> & - / 1.5 type #c cast <= ; \n    ", false, true, false, 1]}
+{"fn": "exprTree", "args": ["for in - \t in in < in * - = 0x1f $ type \n\n [", false, true, false, 1]}
+{"fn": "exprTree", "args": ["or1\n\n", false, true, true, 2]}
+{"fn": "exprTree", "args": [". . 1 True ** \t not | not   > ; and y", false, true, false, 2]}
+{"fn": "exprTree", "args": ["| :", false, true, false, 2]}
+{"fn": "exprTree", "args": [">->_a0x1f#: d$]^...-and{1\n\n\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["+=#clambda+[casttype~\n  \n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n   == . 1.5 -", false, true, false, 2]}
+{"fn": "exprTree", "args": ["else if #: d * _a \n  ", false, false, false, 2]}
+{"fn": "exprTree", "args": ["// {", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n+=\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n<=//~|#c\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["'s' ; in #: d <= ) isinstance True _a \n += if return y   ~ f", true, true, false, 1]}
+{"fn": "exprTree", "args": ["**isinstance-->f's'\telse(<=\n\n\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["'s' else 1.5 // \"t\" load . if |", false, true, true, 1]}
+{"fn": "exprTree", "args": ["**==\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["} r'u' load ; )", false, true, true, 1]}
+{"fn": "exprTree", "args": ["\n   x return", false, true, false, 1]}
+{"fn": "exprTree", "args": ["pass==elseNone=\"t\"\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["//%f=({)//\n    ..|0x1felsereturnlambda\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["isinstance's'not...//and.\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["breakpassfNone(.^ ;return)|_af|\n\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["{ { $ > \n\n = 's' $ in #c or &   r'u' for ->", false, true, false, 2]}
+{"fn": "exprTree", "args": ["; ==", true, true, false, 2]}
+{"fn": "exprTree", "args": ["if1\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["isinstance or * . [ True ^ else | (", false, true, false, 2]}
+{"fn": "exprTree", "args": ["}defNone:;_a<=1\n  %-1\n\n%....+=and\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["}/$$\n", false, false, true, 1]}
+{"fn": "exprTree", "args": ["not < return return", true, true, false, 1]}
+{"fn": "exprTree", "args": ["else ) : . or for <= def", false, true, false, 2]}
+{"fn": "exprTree", "args": [", ~ ] r'u' < ]", false, true, false, 2]}
+{"fn": "exprTree", "args": ["f0x1f\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["** def += cast   1.5 def [ \n\n ** \n\n | and & \n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["<,not{==inand\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["/ // ] ,", false, true, true, 1]}
+{"fn": "exprTree", "args": ["== -> x ^ 0x1f 1.5 % ] if // /", false, true, false, 1]}
+{"fn": "exprTree", "args": ["breakisinstance((not}}f0x1f,.#: d\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\nlambda//\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["r'u'\n  Truein+====\n  ,in^+=\n", true, true, false, 1]}
+{"fn": "exprTree", "args": ["+= y -> { True ( & [ 1 x x", false, true, false, 2]}
+{"fn": "exprTree", "args": ["{ for | #c ( r'u' == True \n   y += % \n ) += < $", false, true, false, 1]}
+{"fn": "exprTree", "args": ["<=%=\n  \n~r'u'1.5not&.{$&;return\n", false, false, true, 2]}
+{"fn": "exprTree", "args": [". ... ^ load + def : y pass & def _a for \n\n < ^", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n%\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["% break , } \n\n #: d", false, true, false, 1]}
+{"fn": "exprTree", "args": [") for \"t\" \n   1.5 \n\n / and $ ~ lambda : = ~", false, false, false, 2]}
+{"fn": "exprTree", "args": ["load in return 0x1f [ y pass ] :", false, false, true, 2]}
+{"fn": "exprTree", "args": ["/ _a r'u' r'u' and & & lambda == x // type  ", false, true, false, 2]}
+{"fn": "exprTree", "args": ["not & ** def #: d [ ^ y ) isinstance * True return - , \t y True", true, true, true, 2]}
+{"fn": "exprTree", "args": ["cast0x1f\t;'s'\n  .~\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["] _a break _a [ / $ ( else", false, true, false, 2]}
+{"fn": "exprTree", "args": ["0x1f\n    cast%type)=1\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["  ; return break def #: d :", false, true, false, 2]}
+{"fn": "exprTree", "args": ["lambda<===<=\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["y type ** // pass or : <=", true, true, false, 1]}
+{"fn": "exprTree", "args": ["None///True_aelifif(...\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["&,break+lambda==r'u'or;//or\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["~ [ ;", false, true, false, 1]}
+{"fn": "exprTree", "args": ["~%}-\"t\":pass 1.5break,\"t\"'s'*_a\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["typexxload...\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["True * <= r'u'", false, false, false, 2]}
+{"fn": "exprTree", "args": ["(r'u'.{->/=1.5#: disinstance<=*return{\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["** or > None if > None y #c * } ( . % / None -> >", false, false, true, 1]}
+{"fn": "exprTree", "args": ["if _a or - <= { $ ... > else", false, true, false, 1]}
+{"fn": "exprTree", "args": ["] cast > if", false, true, false, 1]}
+{"fn": "exprTree", "args": ["... ** \n   None", false, false, false, 1]}
+{"fn": "exprTree", "args": ["elseory0x1f>~\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["+...}def#c+=+flambda[y^forTruenot\n", true, true, false, 1]}
+{"fn": "exprTree", "args": ["[ -", false, true, false, 2]}
+{"fn": "exprTree", "args": ["#: d _a ** in ->", false, true, false, 2]}
+{"fn": "exprTree", "args": ["-> ^ f , #: d in or = \n   ] < * & * <=", false, false, false, 1]}
+{"fn": "exprTree", "args": ["%**loadorlambda<[break=f==%)def...\"t\"r'u'\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["+0x1f1.51=<'s'1]->if(-#ctype///]\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["_a <= **   ; \n\n \"t\" #: d x ... r'u' if in +=", false, true, false, 1]}
+{"fn": "exprTree", "args": ["isinstanceelif\n", true, true, false, 1]}
+{"fn": "exprTree", "args": ["y load , load", false, true, false, 2]}
+{"fn": "exprTree", "args": ["; isinstance lambda #: d y $ | } True ] . <= r'u' ^ < f 0x1f =", false, false, false, 1]}
+{"fn": "exprTree", "args": ["#c\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["f0x1fforpasstype\n    \n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["#: d $ ; \n\n else x [ = $ break [ elif \n    ", true, true, true, 1]}
+{"fn": "exprTree", "args": ["  isinstance // + , #c cast def )   += \n\n $ / in \n   ~", false, true, false, 1]}
+{"fn": "exprTree", "args": ["*lambda(xin\n\ntype&\n\n\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["} lambda } isinstance - ~ if \n   x += }", false, true, true, 2]}
+{"fn": "exprTree", "args": ["+=not/andnotlambda;+= pass*->lambda\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["* load 0x1f break not", true, true, true, 2]}
+{"fn": "exprTree", "args": ["/ #: d \"t\" == } _a <= #c or += ( not", false, true, false, 1]}
+{"fn": "exprTree", "args": [".and->//\n    }\n\nlambdaf+ (\n  ==def\n", true, true, false, 2]}
+{"fn": "exprTree", "args": [".==}:\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["1 #c True if } _a load cast { ; ** f \n   \n\n <= 0x1f 1.5", false, true, false, 1]}
+{"fn": "exprTree", "args": ["1\"t\"\nisinstance<Truereturn\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["... : ( cast", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\t\n", true, true, false, 1]}
+{"fn": "exprTree", "args": [";\n    \n  //]}\n  \n    ]...[\n", true, true, true, 1]}
+{"fn": "exprTree", "args": ["\n\n isinstance for <= == / // break def for True : == 's' :", false, true, false, 2]}
+{"fn": "exprTree", "args": ["**\n    break\n\n(if0x1f\n  }==for\n  &)\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["break pass", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n   <= if True &", false, false, false, 1]}
+{"fn": "exprTree", "args": ["lambda ^ elif == cast - or \n and < lambda", false, true, true, 2]}
+{"fn": "exprTree", "args": ["* in - lambda   #: d } \n   // for [ == 1 $ 1 & ** -", true, true, false, 1]}
+{"fn": "exprTree", "args": ["~}returnlambdain;break.&\n  castf\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["0x1f elif isinstance", false, true, false, 2]}
+{"fn": "exprTree", "args": ["lambda ... if cast %   , elif or &", false, true, false, 2]}
+{"fn": "exprTree", "args": ["for * and #c lambda [ < for and ; lambda return pass", false, true, false, 2]}
+{"fn": "exprTree", "args": ["* += ] <= 1.5 . or not 1.5 \n   load r'u' . <= True", false, false, true, 2]}
+{"fn": "exprTree", "args": ["in//r'u'for\n", true, true, false, 2]}
+{"fn": "exprTree", "args": [",~\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["if1.5r'u'type\n", false, true, false, 2]}
+{"fn": "exprTree", "args": [" break\n    typenot:\n\ntype;}typereturnelse&|->\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["->\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["= pass", false, true, false, 1]}
+{"fn": "exprTree", "args": [". 1 1.5 (", false, false, false, 2]}
+{"fn": "exprTree", "args": ["load,\nforandif**%#c_adef+=&for\n\ndef\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["elif \n else * $ type + lambda or #: d ... = < else -> \n   ) ->", false, true, false, 1]}
+{"fn": "exprTree", "args": ["for #: d and", false, true, false, 2]}
+{"fn": "exprTree", "args": ["} #c x 0x1f elif def None pass _a def", false, false, true, 1]}
+{"fn": "exprTree", "args": ["loadelselambda\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["x \n\n 's' %", false, true, false, 2]}
+{"fn": "exprTree", "args": ["not r'u' // f ** < . } ... * - [ 0x1f", false, true, false, 2]}
+{"fn": "exprTree", "args": ["//0x1fyor\n", true, true, false, 2]}
+{"fn": "exprTree", "args": ["intype\n    }=else)anddef\n  1f\ndef%cast\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["**,#: d:>r'u'r'u'->for==/>\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["^ else for ( = 0x1f **", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\t x ** #c % \n     }", false, true, false, 1]}
+{"fn": "exprTree", "args": ["+ (|\n", false, false, true, 1]}
+{"fn": "exprTree", "args": ["elif1\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["<= or \n   , [ ... + x <= ->", false, true, true, 2]}
+{"fn": "exprTree", "args": ["y\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["] ) ] , - \n   ; < ] { break \n } \t [ break // 1", false, true, false, 2]}
+{"fn": "exprTree", "args": ["//andnot<=[==isinstance\"t\"Noneor{\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["load)}==type#: dif//\n\nor+=<\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["+ in ^ - ) - 1 } - == \n // : ~ & 1.5", false, true, false, 2]}
+{"fn": "exprTree", "args": ["% y \t x y break | or += pass cast ; def", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\n   not not | { or   . > ~ _a , * \n     not elif or", true, false, true, 2]}
+{"fn": "exprTree", "args": ["or or \n     break ** for ] x = += // else \n\n not def cast 1", false, true, false, 1]}
+{"fn": "exprTree", "args": [",_af==None-\n\n  not\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["type \n   cast y ^ load _a * y #c", false, true, false, 2]}
+{"fn": "exprTree", "args": ["return's'>elifx\n", true, true, false, 2]}
+{"fn": "exprTree", "args": ["_a}...}->_a/)\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["1lambda>forf**+**:\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["lambda } elif <= = ** { ** ; True 0x1f 0x1f > not , x", true, false, false, 1]}
+{"fn": "exprTree", "args": ["] and ) x in == ... ] <= cast <= type % ) for & ^", true, true, true, 1]}
+{"fn": "exprTree", "args": ["return", true, true, false, 1]}
+{"fn": "exprTree", "args": ["\t", false, true, false, 2]}
+{"fn": "exprTree", "args": ["- break return < // [ #: d or _a pass ^", false, false, false, 1]}
+{"fn": "exprTree", "args": ["'s'return\n\n(x+castnot\n", false, true, false, 2]}
+{"fn": "exprTree", "args": [", ~", false, true, false, 2]}
+{"fn": "exprTree", "args": ["None \t or ] #: d 1.5 True x None", false, true, true, 2]}
+{"fn": "exprTree", "args": ["\n   's'", true, true, false, 1]}
+{"fn": "exprTree", "args": [": // cast lambda -> _a \n ** // = & . r'u' r'u' 's'", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\t { = \"t\" x [ pass cast ] None f \"t\" return if in if 1.5", false, true, true, 2]}
+{"fn": "exprTree", "args": ["cast _a def | - [ -> 1 \n [ -", true, true, false, 2]}
+{"fn": "exprTree", "args": ["1load|>if1.5(#: dy/%\n    ^+None**]\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["y def / \n   \n     \"t\" ) or { cast r'u' += f / % | elif \n\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\"t\" elif < pass <= // { - [ <= >", false, true, true, 2]}
+{"fn": "exprTree", "args": ["0x1fpass)\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["&|//not->\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["{ $ & True break break not isinstance + [", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\t<=&def)<=\tlambdatypenot%f .~:\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n  //-not;_a\n\n|;\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["if \n\n ( and % in + lambda * break True & or \n\n } return", false, true, false, 2]}
+{"fn": "exprTree", "args": ["'s'", false, true, true, 1]}
+{"fn": "exprTree", "args": ["// def elif /", false, true, false, 2]}
+{"fn": "exprTree", "args": ["elsex-:else)\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["_ay[\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["isinstance \"t\" ] \"t\" elif \n   $", false, true, false, 2]}
+{"fn": "exprTree", "args": ["<=$#c.]:/+->((1\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["def->*//#celif-_axfor#c1r'u'f0x1fpassor\n", true, true, false, 2]}
+{"fn": "exprTree", "args": ["else\"t\"break=//->~ [&^//<=&+#: d\t\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["+=|#: dy;}~f%for//\n  _a\n\n+=}\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["\n   $ 1.5 $", false, true, false, 2]}
+{"fn": "exprTree", "args": ["->{\n;1.5{->\n\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["if #c break return lambda 's' pass", false, true, true, 2]}
+{"fn": "exprTree", "args": ["<= for \n   #: d   ; #: d f break . if 1 1.5", false, false, false, 2]}
+{"fn": "exprTree", "args": ["< ... elif \t ~ - , pass + \n   | _a #: d type \n   in", false, false, false, 1]}
+{"fn": "exprTree", "args": ["xelse\n=\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["r'u'[[%\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["break = \n else / 0x1f <= \"t\"", false, true, true, 1]}
+{"fn": "exprTree", "args": ["break _a < += \t 0x1f isinstance or \"t\" \n   pass ... {", false, true, true, 2]}
+{"fn": "exprTree", "args": ["1.5]}not\n\n)$load(lambda[$loadin:\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["else lambda ] \n and lambda", true, true, false, 1]}
+{"fn": "exprTree", "args": ["< \n     y", true, true, true, 1]}
+{"fn": "exprTree", "args": ["**\t{]\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["if [ f \n break x #: d and if ] [ f \n\n . \n    ", false, true, false, 1]}
+{"fn": "exprTree", "args": ["r'u'for\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["< x , // cast 's' ] cast ; #c else in \n     cast | ^ 1", false, true, true, 2]}
+{"fn": "exprTree", "args": ["-> 1.5 def elif if break ; == == or r'u'", false, true, true, 1]}
+{"fn": "exprTree", "args": [",if->#: d~type//notorin^(#: d%,\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["\"t\" }   _a [ in 1.5 ] < } >  ", false, true, false, 2]}
+{"fn": "exprTree", "args": ["=,(r'u''s'True\n", true, false, false, 2]}
+{"fn": "exprTree", "args": ["& _a . _a ~ ... %", false, true, false, 1]}
+{"fn": "exprTree", "args": [" isinstanceelse]\"t\"==- None\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["elif\n\n**(lambdain;~in,0x1f\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["<=,~//and==*y,\"t\"andbreak\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["y ...", false, true, false, 2]}
+{"fn": "exprTree", "args": ["; r'u' 1 y", false, true, false, 1]}
+{"fn": "exprTree", "args": ["return\"t\"cast^<_a//.\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["  's' \n     ; y break #: d \n\n r'u' or -> cast - lambda += += else y", false, false, false, 1]}
+{"fn": "exprTree", "args": ["0x1f\n  #c//%\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["0x1f==\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["pass*0x1floadpass\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["}lambdadef>0x1f|typeororload/**<load\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["True r'u' ... \"t\" lambda \n   == pass ^ \"t\" cast x None", false, false, true, 1]}
+{"fn": "exprTree", "args": ["if elif 1.5 y y break x ; <= ;", false, true, false, 2]}
+{"fn": "exprTree", "args": ["_a", false, true, false, 1]}
+{"fn": "exprTree", "args": ["& \"t\" == ; = ( #c ( \n     cast ... ==", false, true, false, 2]}
+{"fn": "exprTree", "args": ["->Truereturny[{.}\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["yelif~f*\n.1.50x1f$#: d~**|_aor+\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["or#: d//xbreakisinstance,>/f&\n    ->ifxy\n", true, false, false, 2]}
+{"fn": "exprTree", "args": ["0x1f/\"t\"0x1ffor%or\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["^ x -> in * + x >", false, false, true, 1]}
+{"fn": "exprTree", "args": ["y*~\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["< \t ** 1 *", false, false, false, 1]}
+{"fn": "exprTree", "args": ["'s' + elif 0x1f += | == **", false, true, false, 1]}
+{"fn": "exprTree", "args": ["0x1fpass^\n    1lambda/=xdef+=notf-\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["] [ \t \n   - if .", true, false, true, 1]}
+{"fn": "exprTree", "args": ["=r'u'loaddefcast10x1f\"t\"xpassloadr'u''s'<=:lambda...\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["for #: d None 1 <= for <= 0x1f )", false, false, true, 2]}
+{"fn": "exprTree", "args": ["// + cast f type pass += if ; 's' #c #c", false, false, false, 2]}
+{"fn": "exprTree", "args": ["for \n\n cast \"t\" break ; _a pass r'u' // += type lambda f 1 ... def ]", false, false, false, 1]}
+{"fn": "exprTree", "args": ["x ->r'u'\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["[ [ ] // \"t\" None", false, false, false, 2]}
+{"fn": "exprTree", "args": ["for return x / cast ... \t #c", false, true, false, 1]}
+{"fn": "exprTree", "args": ["| #c | _a > == { elif \"t\" 0x1f // 1 return", false, true, false, 1]}
+{"fn": "exprTree", "args": [": #: d ... elif = . <= \n\n , | ... cast", false, false, false, 2]}
+{"fn": "exprTree", "args": ["-#c+lambda\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["y [ \n\n \n    ", false, false, true, 2]}
+{"fn": "exprTree", "args": ["/]return->%<\n\nload\n...,load+~\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["not { ** [ for #c ** def \"t\" + \n   None \"t\" ... |", false, true, true, 2]}
+{"fn": "exprTree", "args": ["% & [ return = / ** } } and #c if // ** not [", false, true, false, 2]}
+{"fn": "exprTree", "args": ["/return\n    ~_a$\n", true, true, true, 1]}
+{"fn": "exprTree", "args": [":)\n  {and1.5~%if,\t*\t+1\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["$^**f/\t\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n     for   break load load pass elif", false, true, true, 1]}
+{"fn": "exprTree", "args": ["lambda ] ; { . break * , in", false, true, true, 2]}
+{"fn": "exprTree", "args": ["f r'u'", false, true, false, 2]}
+{"fn": "exprTree", "args": ["&break//,lambdaTruebreak*-lambda0x1fcast=\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["> return ; _a ( 1 == = 0x1f 1 <= [ * True True else ) +", false, true, false, 1]}
+{"fn": "exprTree", "args": ["<= pass", false, true, false, 2]}
+{"fn": "exprTree", "args": ["[ * ... % * ( #c", false, true, false, 1]}
+{"fn": "exprTree", "args": ["} } type True", false, true, true, 1]}
+{"fn": "exprTree", "args": ["in#: d\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["**'s'((#c\n    \n\n{y...and\"t\"def\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["True elif $ , lambda cast <= y & * == not > in", false, true, false, 1]}
+{"fn": "exprTree", "args": [".<=cast)def[if[\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["y 1.5 -> % += - return and ( { 1.5 return ] ==", true, false, true, 1]}
+{"fn": "exprTree", "args": ["None = x pass / ( 0x1f \n <= % ]", false, false, false, 2]}
+{"fn": "exprTree", "args": ["if", false, true, true, 2]}
+{"fn": "exprTree", "args": ["lambdaelser'u'if&r'u''s'and;\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["\n  //_a1.5*...\"t\"^;\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["if(-> elseor\t<=y=\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["\"t\"\t>pass(\n  <={(type|; ->or*\n  \n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["... += ** not + lambda   for", false, true, false, 1]}
+{"fn": "exprTree", "args": [")", false, false, false, 1]}
+{"fn": "exprTree", "args": ["]#c;->%passyr'u'\t#c{;\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["{ cast / break def cast \t , ...", false, true, true, 2]}
+{"fn": "exprTree", "args": ["#: d \n\n if not #: d ] r'u' 's' -> if == #: d \n     in", false, false, false, 1]}
+{"fn": "exprTree", "args": ["& ** \n   x < [ #c", false, false, false, 2]}
+{"fn": "exprTree", "args": ["| #c _a and == if <= f isinstance", false, true, false, 2]}
+{"fn": "exprTree", "args": [";**(0x1freturnr'u'<\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["andcast[1.5&**\t\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n   % else $ ~ \n   isinstance += isinstance r'u' if , - +=", true, true, false, 1]}
+{"fn": "exprTree", "args": ["cast True True 1.5", false, false, false, 1]}
+{"fn": "exprTree", "args": ["_a+>^1.5break\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["{ y \"t\" 1 f : , 1 ~ = isinstance", false, true, false, 2]}
+{"fn": "exprTree", "args": ["^Truecast\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["True==0x1f+ ^return+=\n", true, true, true, 1]}
+{"fn": "exprTree", "args": ["{not[1.5x\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["f#: dlambda==#: d\ttype\n    elif;\n== \n\n1\n", false, false, true, 2]}
+{"fn": "exprTree", "args": ["or>\n  elseyy<=;\n%,\n  notNoneand\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["<=\n\nreturn[<=;->^in(0x1f\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["/", false, false, false, 2]}
+{"fn": "exprTree", "args": ["//\n[{f== \n{\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["x's'%breakx^//break]elif\n  \n  ,\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["\t } 0x1f \t", false, true, false, 2]}
+{"fn": "exprTree", "args": ["True // = ~ \n for r'u'", false, true, false, 1]}
+{"fn": "exprTree", "args": ["and_a 1\n", true, true, false, 1]}
+{"fn": "exprTree", "args": ["return/forlambda//\n\n0x1f&-//||<\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["~ * \t", false, true, false, 1]}
+{"fn": "exprTree", "args": ["^ not } ^ + in ~ True", false, true, true, 1]}
+{"fn": "exprTree", "args": ["1 elif #c * { , ) else break", false, true, false, 1]}
+{"fn": "exprTree", "args": ["**+=+=//\"t\"(++}oryelifbreak%==\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["def #: d elif % def \t ] ** ] y . #c %", false, false, false, 1]}
+{"fn": "exprTree", "args": ["#c x 0x1f return for ~ & -> // not > += 0x1f <=", false, true, false, 2]}
+{"fn": "exprTree", "args": ["=return:>\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["<=forinreturnlambda- |.&None\n  //,=(<\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["{break1.5< Truepass)xr'u' \n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["def#: d+=)1[if=ifdef%0x1f**1+\n", true, true, false, 2]}
+{"fn": "exprTree", "args": ["for)breakcastpassdef/\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["1.5{)==1.5isinstance\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["or|f<=<=pass)elifNone<=load^/in;type\n    \n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\n\nand's'yTruey\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["*", false, true, true, 1]}
+{"fn": "exprTree", "args": ["None def f lambda pass + == _a y + : type \n     else ^", false, false, true, 2]}
+{"fn": "exprTree", "args": ["pass\n    <=r'u'\n\n->~breakcast==1type\n\n", false, true, false, 2]}
+{"fn": "exprTree", "args": [",y#: dNonex/$return\nbreak<=\nelse#: dcast$\n", false, true, true, 1]}
+{"fn": "exprTree", "args": [":,==$\n", false, false, true, 2]}
+{"fn": "exprTree", "args": ["} : load _a == = lambda \"t\"", false, true, false, 2]}
+{"fn": "exprTree", "args": ["= = 1 . y } ==   ) % \n     return } and", false, true, false, 2]}
+{"fn": "exprTree", "args": [".[1-<=or...Truecast=.ifelif#c\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["None1.5[,1.5%\n<=]if^cast0x1f\n", false, false, false, 1]}
+{"fn": "exprTree", "args": [".r'u'\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["==True%pass;.>//%x\t1.5+=y\n", false, true, false, 2]}
+{"fn": "exprTree", "args": [",;%and\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["// ,", false, true, false, 2]}
+{"fn": "exprTree", "args": ["[y,/break^\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["_a = _a \n\n break load == \n   if and + < x \n     , #c return", false, true, true, 1]}
+{"fn": "exprTree", "args": ["(];def\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["lambda isinstance if", false, true, true, 1]}
+{"fn": "exprTree", "args": ["break type or #: d - \"t\"", false, true, true, 1]}
+{"fn": "exprTree", "args": ["<= ) ( ^ break return { pass & ...", true, true, false, 2]}
+{"fn": "exprTree", "args": ["None x 's' \n   | ~ / / \n    ", false, true, false, 1]}
+{"fn": "exprTree", "args": ["= ^ . in #c % pass // **", false, true, false, 1]}
+{"fn": "exprTree", "args": ["^ += | -> else ; True def [ True else", false, true, false, 1]}
+{"fn": "exprTree", "args": ["// \n\n   + \n + \"t\" % * ] \n     ( < : \n   ( . <", false, true, false, 1]}
+{"fn": "exprTree", "args": ["True ] r'u' cast ] 1", false, true, false, 1]}
+{"fn": "exprTree", "args": ["#c , 's' 's' / in elif [ \n   ( < return not not ) * r'u' %", false, true, false, 2]}
+{"fn": "exprTree", "args": ["not ) > x pass ; for True #: d \n     += load type lambda return [", false, true, true, 1]}
+{"fn": "exprTree", "args": ["r'u' \n    ", false, true, true, 2]}
+{"fn": "exprTree", "args": ["or def None $ pass \n   = [ else 0x1f else \t x / // & | *", false, true, false, 2]}
+{"fn": "exprTree", "args": ["or isinstance < += True == break", false, false, false, 1]}
+{"fn": "exprTree", "args": ["\t\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["| y load 1.5 #: d not ) or and &", false, true, false, 2]}
+{"fn": "exprTree", "args": ["->ory{0x1f#: dbreak|<return*isinstance/\"t\"for//\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["and]|forNone$=_aelif[cast:0x1f$lambda#c$\n", true, true, false, 2]}
+{"fn": "exprTree", "args": ["\"t\"notelifNone<>\n    %castforf's'xcast\nelif[\n\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["= \n    ", false, true, false, 1]}
+{"fn": "exprTree", "args": ["or<=0x1f's'<<=$*castNone\n  )1.5lambdapass)\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["$ / break * = ... 0x1f lambda & **", false, false, false, 1]}
+{"fn": "exprTree", "args": ["$~<|cast/ isinstance:<=\n  in]break\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["= ) == == -> < break \"t\" x elif 0x1f in type", false, true, false, 2]}
+{"fn": "exprTree", "args": ["elif f load 0x1f 1 > \t // ... = not", false, true, false, 2]}
+{"fn": "exprTree", "args": ["~+=:deffor**-[1and+\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["cast[in^~\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["cast #: d", false, true, false, 1]}
+{"fn": "exprTree", "args": ["in ( { < 0x1f \n } / and in #c True or ~ f break", false, true, false, 1]}
+{"fn": "exprTree", "args": ["** in _a \n     $ 1 isinstance   > 0x1f \t def r'u' \"t\" \n \"t\"", false, true, false, 1]}
+{"fn": "exprTree", "args": ["; type 's' for or | / \n\n", true, false, true, 1]}
+{"fn": "exprTree", "args": ["&;~//>=\n\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["break in load r'u' lambda \n   #: d isinstance < -", false, true, false, 2]}
+{"fn": "exprTree", "args": ["> -> cast type \n // -> x ~", false, false, true, 1]}
+{"fn": "exprTree", "args": ["+=&type...Truex1cast\n\nreturnfpass&\tand>\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["0x1f ** | 0x1f 1 % - 1 cast % \"t\" _a \n  ", false, false, false, 1]}
+{"fn": "exprTree", "args": ["load % -> \t \n   True and True def }", false, false, false, 1]}
+{"fn": "exprTree", "args": ["lambda _a return elif #: d load -> x += == or", true, false, false, 1]}
+{"fn": "exprTree", "args": ["+   // . 1 \n else &", false, true, false, 2]}
+{"fn": "exprTree", "args": ["None\n", false, true, false, 2]}
+{"fn": "exprTree", "args": [" \n  x}->\n    ,castbreak$\n>^\n", false, true, true, 2]}
+{"fn": "exprTree", "args": [") = \"t\" -> y for isinstance {", false, true, false, 2]}
+{"fn": "exprTree", "args": [": } for type \n   ] x True elif |", false, true, false, 1]}
+{"fn": "exprTree", "args": ["1 == , #c \n   1 :", false, true, false, 1]}
+{"fn": "exprTree", "args": ["break)xelifforpass\n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["None ) ]", false, false, true, 1]}
+{"fn": "exprTree", "args": ["break break ^ \"t\" load type * if 's'   load for |", false, false, false, 1]}
+{"fn": "exprTree", "args": ["or.True\tfory\n", false, false, false, 1]}
+{"fn": "exprTree", "args": ["\"t\" else , ... r'u' _a", false, true, true, 1]}
+{"fn": "exprTree", "args": ["not == 's' * type | ; #c ** f \n    ", false, true, false, 1]}
+{"fn": "exprTree", "args": ["1 for return return , \n   } if \t \n     's' -> 1 : def", false, true, false, 1]}
+{"fn": "exprTree", "args": ["def in _a \n\n ** | \"t\" type pass", false, true, false, 2]}
+{"fn": "exprTree", "args": ["pass & else x $ if isinstance ** for type -> , \"t\" =", false, true, false, 2]}
+{"fn": "exprTree", "args": ["type[in\"t\"r'u'.->isinstance...elif0x1ffisinstancecast}r'u'not>\n", false, true, false, 1]}
+{"fn": "exprTree", "args": [". \n     pass & ~ -> f | type pass ^ . if + * \t <=", false, false, true, 1]}
+{"fn": "exprTree", "args": ["~ if ) and True None - * ^ * ^", false, true, false, 2]}
+{"fn": "exprTree", "args": ["+= isinstance #c isinstance \n\n , or ) ~   #: d", false, true, false, 2]}
+{"fn": "exprTree", "args": ["/f~for->'s'return\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["<", false, true, false, 1]}
+{"fn": "exprTree", "args": ["xnot|~if[$return\tnot\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["<=*\"t\"else%\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["f #: d ** 's' None 1.5 \n  ", false, true, false, 1]}
+{"fn": "exprTree", "args": ["True[\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["> < for f and 1 $ None for  ", false, true, false, 1]}
+{"fn": "exprTree", "args": ["'s'->\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["+= type ] & if", false, true, true, 2]}
+{"fn": "exprTree", "args": ["+.->else+\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["$[:for[r'u'|'s'\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["+//type:def]break+=~%\n  lambdabreak's'[<in\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["<= )", false, true, false, 2]}
+{"fn": "exprTree", "args": ["\t + 0x1f or . / / \n   lambda ; break pass else .", false, true, false, 2]}
+{"fn": "exprTree", "args": ["(\"t\",\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["f\n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["load((not}[<=type0x1f:1\n", false, true, false, 2]}
+{"fn": "exprTree", "args": [":)\n", false, true, true, 1]}
+{"fn": "exprTree", "args": ["{*isinstance}if)'s' .\"t\"f$~//\n  \n", false, true, true, 2]}
+{"fn": "exprTree", "args": ["break &**:/_atype#: din//\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["cast|f]**1.5in=/$\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["  1.5 \n   \n += - if <= lambda lambda -> **   //", false, true, false, 2]}
+{"fn": "exprTree", "args": ["= % #: d ( \n   <= x == * pass pass break None /", false, true, false, 1]}
+{"fn": "exprTree", "args": ["isinstance ( , - True break break or ... // load \"t\"", false, true, false, 2]}
+{"fn": "exprTree", "args": ["def\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["type//*else.#: d\"t\"load{-True\n", false, false, false, 2]}
+{"fn": "exprTree", "args": ["type $ . type < 1.5 isinstance += for #: d return   , def :", false, true, false, 2]}
+{"fn": "exprTree", "args": ["< += += _a isinstance y < r'u' ] * return \"t\" _a ... + True lambda #: d", false, true, false, 1]}
+{"fn": "exprTree", "args": ["not~'s'\n\nTrueload's'$elif's'[y\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["passdefelif...[&\n    for\n    $\n\nreturn.../\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["not y \n     ; == pass   [ lambda < * pass // : \n     % ->", false, false, false, 2]}
+{"fn": "exprTree", "args": ["} \n     ; if == ; > 's' if #c", false, true, false, 1]}
+{"fn": "exprTree", "args": ["fcastfTrue~#cforf \n", false, true, false, 2]}
+{"fn": "exprTree", "args": ["in load \n 1.5 break for \t } x - -> x lambda -> elif True", true, true, false, 1]}
+{"fn": "exprTree", "args": ["/ y * y ) load if . return . | #c ... ,  ", false, true, false, 1]}
+{"fn": "exprTree", "args": ["y 's' isinstance 1 ) _a ~ and load += : lambda \n %", false, true, false, 1]}
+{"fn": "exprTree", "args": ["return . 0x1f break y <= type ( break \n\n -", true, true, false, 1]}
+{"fn": "exprTree", "args": ["if", false, true, false, 2]}
+{"fn": "exprTree", "args": ["elif _a not   pass #c return > _a ** return $ in % % { ^ pass", false, true, false, 2]}
+{"fn": "exprTree", "args": ["and \t not , else \n   1.5 { 1 : None 0x1f ==", false, false, false, 1]}
+{"fn": "exprTree", "args": ["< 1", false, true, true, 1]}
+{"fn": "exprTree", "args": ["-   - or", false, true, false, 2]}
+{"fn": "exprTree", "args": ["_af.\tifNone->*#c(~r'u'\n", false, true, false, 1]}
+{"fn": "exprTree", "args": ["< * \n\n #: d load ] if", false, true, true, 2]}
+{"fn": "exprTree", "args": ["in \t", true, false, false, 2]}

@@ -20,11 +20,23 @@ public final class ParserwireRsNative {
 
     // Typed methods: primitives and strings cross JNI directly, without JSON.
     public static native String n_tree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate, String[] slot);
+    public static native String n_exprTree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate, int mode, String[] slot);
 
     public static String call_tree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate) {
         try {
             String[] slot = RustAnythingError.slot();
             String out = n_tree(source, asciiOnly, typeSyntax, tolerate, slot);
+            RustAnythingError.check(slot);
+            return out;
+        } catch (RustAnythingError e) {
+            throw e.real();
+        }
+    }
+
+    public static String call_exprTree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate, int mode) {
+        try {
+            String[] slot = RustAnythingError.slot();
+            String out = n_exprTree(source, asciiOnly, typeSyntax, tolerate, mode, slot);
             RustAnythingError.check(slot);
             return out;
         } catch (RustAnythingError e) {

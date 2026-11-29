@@ -70,6 +70,16 @@ fn dispatch(name: &str, args: &[Value]) -> Result<Value, String> {
             let out = port::tree(arg(args, 0)?, arg(args, 1)?, arg(args, 2)?, arg(args, 3)?)?;
             Ok(serde_json::to_value(out).map_err(|e| e.to_string())?)
         }
+        "exprTree" => {
+            let out = port::expr_tree(
+                arg(args, 0)?,
+                arg(args, 1)?,
+                arg(args, 2)?,
+                arg(args, 3)?,
+                arg(args, 4)?,
+            )?;
+            Ok(serde_json::to_value(out).map_err(|e| e.to_string())?)
+        }
         _ => Err(format!("no function `{name}`")),
     }
 }
@@ -260,6 +270,39 @@ pub extern "system" fn Java_rustanything_ParserwireRsNative_n_1tree<'local>(
         return std::ptr::null_mut();
     };
     match run(|| port::tree(source, ascii_only != 0, type_syntax != 0, tolerate != 0)) {
+        Ok(out) => java_string(&mut env, &out),
+        Err(message) => {
+            report(&mut env, &slot, &message);
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// `net.starlark.java.syntax.ParserWire.exprTree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate, int mode)`: typed, no JSON.
+// SAFETY: the JNI symbol of `rustanything.ParserwireRsNative.n_exprTree`; nothing else defines it.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rustanything_ParserwireRsNative_n_1exprTree<'local>(
+    mut env: jni::JNIEnv<'local>,
+    _class: jni::objects::JClass<'local>,
+    source: jni::objects::JString<'local>,
+    ascii_only: jni::sys::jboolean,
+    type_syntax: jni::sys::jboolean,
+    tolerate: jni::sys::jboolean,
+    mode: jni::sys::jint,
+    slot: jni::objects::JObjectArray<'local>,
+) -> jni::sys::jstring {
+    let Some(source) = string_arg(&mut env, &source) else {
+        return std::ptr::null_mut();
+    };
+    match run(|| {
+        port::expr_tree(
+            source,
+            ascii_only != 0,
+            type_syntax != 0,
+            tolerate != 0,
+            i64::from(mode),
+        )
+    }) {
         Ok(out) => java_string(&mut env, &out),
         Err(message) => {
             report(&mut env, &slot, &message);

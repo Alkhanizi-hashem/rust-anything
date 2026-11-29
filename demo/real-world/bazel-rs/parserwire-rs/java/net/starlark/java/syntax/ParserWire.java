@@ -9,4 +9,10 @@ public final class ParserWire {
     public static String tree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate) {
         return rustanything.ParserwireRsNative.call_tree(source, asciiOnly, typeSyntax, tolerate);
     }
+
+    /** The Rust port of `net.starlark.java.syntax.ParserWire.exprTree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate, int mode)` (`src/main/java/net/starlark/java/syntax/ParserWire.java:19`). */
+    @SuppressWarnings("unchecked")
+    public static String exprTree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate, int mode) {
+        return rustanything.ParserwireRsNative.call_exprTree(source, asciiOnly, typeSyntax, tolerate, mode);
+    }
 }
