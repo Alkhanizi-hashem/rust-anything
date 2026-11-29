@@ -82,7 +82,7 @@ saved at `record` time, not read from a file the same edit can change.
 
 **A port that ran the original passed `diff` and `gate`.** Every answer was right, so nothing
 compared it with anything; the cheat guard read recorded values and tests, not what the port
-calls. `gate` now has `spawns`. A guard against a cheat is not finished until a planted port that
+calls. `gate` now has `spawns` (and `runtime`). A guard against a cheat is not finished until a planted port that
 does it, and one that does it with the escape hatch's mark, are both refused (`selftest`).
 
 **A planted bug can be refused for the wrong reason.** A planted port that did not build, or one

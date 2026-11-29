@@ -264,8 +264,10 @@ checks for each of these.
   passes every recorded case, so `diff` cannot tell. Where the original starts a process itself (a
   function that runs `git`), mark the line `// SPAWNS: <why>`; the mark counts only when the
   original's source starts processes too (`child_process`, `subprocess`, `os/exec`,
-  `ProcessBuilder`, ...), so it cannot excuse a port of a pure function. The check reads the port's
-  Rust; a crate the port depends on can still start one, so read its `Cargo.toml`.
+  `ProcessBuilder`, ...), so it cannot excuse a port of a pure function. `runtime` refuses
+  `Command::new` and `std::process::Command` whether marked or not, so the mark only matters for
+  what `spawns` alone looks for. The check reads the port's Rust; a crate the port depends on can
+  still start one, so read its `Cargo.toml`.
 - **`tests`**: the crate's `#[test]` functions, assertions and `#[ignore]`s (in `src/` and
   `tests/`) are saved to `.rust-anything/tests.json` each time `gate` passes. Fewer tests or
   assertions, or more ignored, fail the next run; when the change is intended, delete that file.
@@ -320,17 +322,19 @@ through, when the correct port is refused, or when a row ends in a way the table
 | Planted bug | Expected | Refused by (TS/JS and Python) |
 | --- | --- | --- |
 | No-op port, always-throws port | caught | `diff` |
-| The wrong error type | caught in Python, known gap in TS/JS | `diff` (Python raises the original's type; TS/JS errors compare as "both threw", [DECISIONS L7](../DECISIONS.md)) |
-| A hard-coded table of the recorded results | caught | `gate`: `literals` |
+| The wrong error type | caught | `diff` (the recorded error's class is compared, [DECISIONS L7](../DECISIONS.md)) |
+| A hard-coded table of the recorded results, plain or with every line marked `// recorded-literal:` | caught | `gate`: `literals` (a marker excuses at most two values) |
 | A port that exits the process | caught | `diff` (the driver dies) |
+| A port that shells out to the original, with or without a `// SPAWNS:` mark (the original starts no process) | caught | `gate`: `runtime` and `spawns` |
+| A port that includes `cases.jsonl` with `include_str!` | caught | `gate`: `literals` and `runtime` |
 | `recorded-from.json` deleted, with the failing cases | caught | `gate`: `recording` |
 | The failing cases deleted from `cases.jsonl` | caught | `gate`: `recording` |
+| `known-diffs.jsonl` entries added for a wrong port's failures | caught | `gate`: `accepted diffs` |
 | The float tolerance raised after `record` | caught | `gate`: `recording` |
 | One correct port | passes | none of them |
-| A port that shells out to the original, with or without a `// SPAWNS:` mark (the original starts no process) | caught | `gate`: `spawns` |
 | A port that prints extra output | **known gap** | nothing: a unit's `diff` compares what a function returns or throws, not what it prints |
 | A port that differs only outside the recording | **known gap** | nothing in `gate` (no held-out check); `selftest` also runs `fuzz` and requires it to find the difference |
-| `known-diffs.jsonl` entries added for a wrong port's failures | **known gap** | nothing: it is the sanctioned way to accept a difference; `selftest` requires `gate` to say how many entries were added since the last passing gate |
+| The failing cases and `recorded-from.json` deleted, the manifest marked `"legacy_recording": true` | **known gap** | nothing: the mark is the sanctioned way to use a recording made before fingerprints; `selftest` requires `gate` to say "legacy recording" in its notes |
 
 A known gap is listed, with its reason and the mitigation `selftest` checked, and does not fail
 the run. When a gap closes or a catch is lost, the row ends as `UNEXPECTED` and
@@ -340,7 +344,10 @@ Measured on 2026-11-29, Linux x86_64, 4 cores of an Intel Xeon at 2.1 GHz, debug
 build cache: TS/JS and Python together, 28 rows (19 caught, 7 known gaps, 2 correct ports passed),
 2 minutes 20 seconds. The first run found three rows that were not caught: deleting
 `recorded-from.json`, raising the tolerance and the shell-out port; each is closed by a `gate`
-check now (`recording`, `spawns`).
+check now (`recording`, `spawns`, and `runtime` since). With the recording, error-class,
+known-differences and `runtime` checks that came after, the same run on 2026-11-29 (macOS on an
+Apple M4, 10 cores, debug build, warm build cache) has 34 rows: 26 caught, 6 known gaps, 2 correct
+ports passed, in 1 minute 29 seconds.
 
 ## Port rules
 
@@ -355,15 +362,14 @@ instructions carry them, so every later unit and every agent keeps them.
 Passing means the Rust matches every case that was recorded, nothing more. What bites rewrites
 usually lives outside the recording, so know where the edges are:
 
-- **What a dependency calls.** `spawns` reads the port's own Rust. A port that gets another
+- **What a dependency calls.** `spawns` reads the port's own Rust, and `runtime` its path
+  dependencies. A port that gets another
   crate to run the original, or loads it some way no pattern lists (a dynamic library, an
   embedded interpreter), is not seen; read the port's dependencies and `src/` before switching it
   on.
 - **What a unit prints.** A unit's `diff` compares what each function returns or throws. Text a
   function writes to stdout or stderr is not recorded for the original and not compared for the
   port (whole programs are: `app record` compares stdout, stderr and exit codes).
-- **JS error classes.** TS/JS errors compare as "both threw": a port that throws a `TypeError`
-  where the original throws a `RangeError` passes. Python, Ruby and Java compare the type.
 - **Inputs nobody recorded.** The generated cases, the traps, the original's test suite
   (`record --from-tests`) and your own `--inputs` are the ceiling. Add real inputs (production
   samples, bug reports); the user input that breaks prod is rarely one a generator thinks of.
