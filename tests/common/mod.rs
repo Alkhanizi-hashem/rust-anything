@@ -102,3 +102,26 @@ pub fn mark_built(crate_dir: &std::path::Path) {
         _ => {}
     }
 }
+
+/// A loopback port for a test that fixes the port itself, taken from 20000 to 29999. Every
+/// common ephemeral range starts higher (Linux 32768, macOS and Windows 49152), so a listener
+/// that binds port 0 elsewhere in the run is never handed one of these, which `free_port()`
+/// cannot promise: its port is free again the moment it returns (#963). Each call gives a port
+/// no earlier call in this process gave, and checks it is free on both loopbacks.
+#[allow(dead_code)]
+pub fn fixed_port() -> u16 {
+    use std::net::{Ipv6Addr, SocketAddr, TcpListener};
+    use std::sync::atomic::{AtomicU16, Ordering};
+    static NEXT: AtomicU16 = AtomicU16::new(0);
+    let base = 20_000 + (std::process::id() % 100) as u16 * 100;
+    for _ in 0..10_000 {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let port = 20_000 + (base - 20_000 + n) % 10_000;
+        let v4 = TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port)));
+        let v6 = TcpListener::bind(SocketAddr::from((Ipv6Addr::LOCALHOST, port)));
+        if v4.is_ok() && !matches!(&v6, Err(e) if e.kind() == std::io::ErrorKind::AddrInUse) {
+            return port;
+        }
+    }
+    panic!("no free loopback port between 20000 and 29999");
+}

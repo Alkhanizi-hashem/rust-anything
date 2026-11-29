@@ -23,8 +23,158 @@
     `not_bridged`, `not_recorded`, `not_found` and `failed`.
   - `rust-anything --version --json` prints the version and the schema of every output.
 
+- `analyze` looks type aliases up by name instead of scanning every type in scope, which was most
+  of its time on large TypeScript repositories (#1032, #1033 by @XiaoBinGan).
+- `analyze` (and `bridge`, which runs it first) parses each imported file once per run instead of
+  once per importer, so a monorepo where a package imports another workspace package no longer
+  takes minutes: LibreChat went from 134 s to 7.3 s in a release build, with identical output
+  (#1026, #1027 by @AyhamJo7).
+- `docs/how-it-works.md` and the skill say that batches are not available for C, PHP, C#,
+  PowerShell and Swift, as `bridge --batch` does (#926, #1020 by @AyhamJo7).
+- The skill says `profile` does not run C, Kotlin, PHP, C#, PowerShell or Swift workloads, not
+  only C (#928, #1019 by @AyhamJo7).
+- The skill's step 4 and the Shadow row of `docs/how-it-works.md` say that PHP, C#, PowerShell and
+  Swift have no shadow module, as `shadow` itself does (#927, #1018 by @AyhamJo7).
+- `analyze` calls the Ruby bridge `magnus` instead of `Fiddle (C ABI)`, which is what `bridge`
+  generates. `--json` still says `"bridge": "fiddle"` so existing readers keep working
+  (#997, #1015 by @AyhamJo7).
+- `record --inputs` says that a function that stays in the original (kept with `bridge --keep` or
+  blocked by `bridge`) stays there, with its reason, and is not recorded, names the classes of a unit that has any instead of printing `(exports: )`, and
+  lists the ported classes when a `"class"` is misspelled (#981, #1011 by @AyhamJo7).
+- A Ruby shadow written with `shadow --out` in another folder finds the built extension: its
+  `require_relative` now points at `<crate>/ruby/<lib>_native` from the shadow's own folder, where
+  it used to name the extension as if it sat next to the shadow and fail with a `LoadError`
+  (#992, #1005 by @AyhamJo7).
+- The mismatch reports of the generated Python shadow carry the keyword arguments of the call (a
+  `kwargs` object, for functions, methods and constructors) when it had any, so a report names a
+  call that can be replayed (#991, #1004 by @AyhamJo7).
+- `analyze` resolves Python imports from lookups built once per run instead of scanning every
+  file path for each import: a repository of about 9,000 Python files went from 153 s to 16 s in a
+  release build, with identical output (#1030, #1031 by @AyhamJo7).
+- `analyze` looks types up by name when it checks whether a type reaches a function member,
+  instead of scanning every type in scope for every word: on a folder that imports thousands of
+  generated types it no longer spends most of its time there, with identical output
+  (#1028, #1029 by @AyhamJo7).
+- `bridge` refuses two exports that become the same Rust function (`fooBar` and `foo_bar`, `$id`
+  and `_id`, `self` and `Self`), naming both and the way out (`--keep` one), instead of writing a
+  crate that fails `cargo check` with `the name ... is defined multiple times`; the C ABI keeps
+  its C names and is not affected (#1024, #1025 by @AyhamJo7).
+- `record --inputs`, `app record --inputs` and `known-diffs.jsonl` skip a UTF-8 byte order mark at
+  the start of the file instead of failing with `expected value at line 1 column 1`
+  (#1022, #1023 by @AyhamJo7).
+- The FAQ's runtime table lists Swift 5.9+ (`swiftc`) and its error table has a Swift row: a
+  port's `Err("Type: message")` is thrown as `<Crate>Error` with `typeName` and `message`
+  (#930, #1021 by @AyhamJo7).
+- The skill's list of MCP tools names `fuzz`, `map`, `log` and `package`, and a test keeps it equal
+  to what `rust-anything mcp` serves (#925, #1017 by @AyhamJo7).
+- `app record --help` and `app front-door --help` name servers (HTTP cases, the axum proxy) and
+  libraries next to CLIs, as the MCP tool descriptions already did (#971, #1016 by @AyhamJo7).
+- `analyze` words the dynamic regex and dynamic code risks for every language: the guidance, the
+  risk title and the note on a blocked unit no longer say "JS syntax", "keep this in JS" or
+  `new Function` for a Ruby, Python or PHP unit (#996, #1014 by @AyhamJo7).
+- `doctor`'s macOS fixes for `node`, `python3`, `java` and `javac` put the Homebrew formula on
+  `PATH` (`node@24` and `openjdk@21` are keg-only, `python@3.13` links only `python3.13`), as the
+  Ruby fix already did, so `doctor` finds the command after the fix (#982, #1013 by @AyhamJo7).
+- The README `bridge` writes lists the ported classes under `## Classes`, and leaves out a heading
+  that has nothing under it (a unit with only a class had an empty `## Functions`)
+  (#983, #1012 by @AyhamJo7).
+- `record --inputs` refuses a class line whose `ctor` or `calls` is missing or not an array, or
+  whose call lacks a `method` or `args`, with the path, the line and the expected shape, instead of
+  recording the driver's `Cannot read properties of undefined` as if the original had thrown it
+  (#980, #1010 by @AyhamJo7).
+- The card (`card.svg`) says `not switched by enable` for a unit that `enable` cannot switch (Go,
+  C, Ruby and the others), as `REPORT.md` does, instead of `switched off`, which read as if the
+  port could be turned on (#979, #1009 by @AyhamJo7).
+- `bridge` no longer adds an unused `serde` to the `Cargo.toml` of a napi crate: `serde` is added
+  only when the crate has `src/js.rs` (a function takes or returns JSON, or the file is already
+  there); the binary wire needs `serde_json` alone. A `Cargo.toml` that already lists `serde` keeps
+  it (#976, #1008 by @AyhamJo7).
+- `gate` gives the `size` and `fmt` advice once, in the `fix:` line: the `size` detail ends after
+  its explanation, and a failed `fmt` no longer prints a bare "run `cargo fmt`" above the
+  `cargo fmt --manifest-path ...` fix, which names the crate (#977, #1007 by @AyhamJo7).
+- `gate`'s clippy detail starts at the first `error` block (or the first warning) and keeps up to
+  15 lines from there, so it shows what is wrong and where (`--> src/port.rs:10:4`) instead of
+  the build summary and manifest warnings clippy prints last (#978, #1006 by @AyhamJo7).
+- The generated Ruby shadow module (`<lib>_shadow.rb`) indents each `prepend` block with two
+  spaces, not a mix of 15, 8, 6 and 4; the code is the same (#993, #1003 by @AyhamJo7).
+- `enable` says `<crate> was already on; nothing changed` when it writes no file, and `log` shows
+  `switched on (it was already on)` for that run, instead of `On: ...` and a second `switched on`
+  that never happened (#994, #1002 by @AyhamJo7).
+- `setup` says `rust-anything is already set up for <agents>` and does not ask for a restart when
+  every file was already as it should be; the restart hint is printed only when a file was added
+  or updated (#990, #1001 by @AyhamJo7).
+- `fuzz` says `No fresh cases` and suggests a larger `--cases` or another `--seed` when every case
+  it generated is already in the recording, instead of printing `0/0 fresh cases match`, which
+  reads like a pass when nothing was tested (#995, #1000 by @AyhamJo7).
+- `setup` sets an agent up once when `--agent` names it twice (`--agent claude --agent claude`),
+  instead of naming it twice in the header and listing every file twice (#989, #999 by
+  @AyhamJo7).
+- The MCP `diff` tool refuses a `float_tolerance` outside 0 to below 1 before it builds or
+  replays anything, with the words the CLI uses, instead of failing on the build check or
+  replaying every case first (#935, #998 by @AyhamJo7).
+- The MCP tools answer a bad `kind`, `profile`, `keep`, `allocator`, `end_state` or `lang`, and a
+  `timeout` that is not a whole number, with the code `invalid_arguments` instead of `failed`; a
+  string or fractional `timeout` no longer says `--timeout must be at least 1 second` (#938, #988
+  by @AyhamJo7).
+- The `rules` hint and the `map` footer name the repository folder you passed, so running the
+  suggested command from another folder no longer writes `./rust/RULES.md` (#960, #986 by
+  @m3lonxd).
+- `profile` and `go` say `<path> is a file; `profile` takes the folder of the repository` when
+  they get a file, instead of spawning the workload in it and reporting `running node: ... Not a
+  directory` as if the interpreter were missing (#950, #985 by @AyhamJo7).
+- `profile` prints one sentence instead of an empty table and an empty "What to port" heading
+  when nothing in the repository's code is hot (#961, #984 by @m3lonxd).
+- The MCP `go` tool refuses an `agent` or `function` that is not a string, and `record` and `diff`
+  a `device` or `jni_libs` that is not, naming the argument: a number used to be dropped, so `go`
+  profiled the workload and wrote a crate anyway (#937, #972 by @AyhamJo7).
+- `analyze --whole-app` reads the `install_requires` list of a `setup.py` (#939, #975 by
+  @m3lonxd).
+- Ruby `=begin` ... `=end` block comments no longer count as lines of code in `analyze`, `map` and
+  `gate`'s size check (#940, #974 by @m3lonxd).
+- `log` and map's Last change column say "lifted to pure Rust (1 unit)" for one unit (#951, #973
+  by @m3lonxd).
+- The MCP tools refuse a list argument (`keep`, `batch`, `command`, `node_args`, `only`, `crates`
+  and the others) that is not an array of strings, naming the key: a plain string or a number used
+  to be dropped, so `"keep": "add"` bridged with nothing kept (#936, #970 by @AyhamJo7).
+- `map` and `analyze --json` count the exports of a blocked or kept unit instead of showing 0
+  for it, as `svelte.ts` in the `mini` fixture exports `compileComponent`; the unit keeps its
+  status and stays out of `start_here` (#947, #968 by @AyhamJo7).
+- `analyze --whole-app` reads a .csproj's `<OutputType>Exe</OutputType>` without regard to case
+  and ignores one in an XML comment, as it does the web SDK: `exe` used to be planned as a
+  library and a commented-out `Exe` as a CLI (#943, #967 by @AyhamJo7).
+- Tamil (`ta`) translation: `docs/README_TA.md`, localized how-it-works graphics
+  (`docs/assets/how-it-works/ta-dark.svg`, `docs/assets/how-it-works/ta-light.svg`),
+  `docs/translations.md` entry, and full website locale (`website/lib/locales.ts`,
+  `website/lib/messages/ta.json`, `website/pages/ta/` with all 47 docs pages, and
+  `search-index.ta.json`) (#962 by @abiramcodes).
+- Website landing command pills keep their color and single-line layout across translated
+  locales (`website/components/landing/Home.tsx`, `website/components/landing/landing.css`), and
+  `website/lib/messages/en.ts` adds the missing `/docs/concepts/go` and `/docs/concepts/switch`
+  sidebar labels.
+- `docs/faq.md` reflects tested Swift unit support (`analyze`, `bridge`, `record`, `build`,
+  `diff`, `gate` over the C ABI module map on macOS arm64) consistent with `docs/STATUS.md`, and
+  `src/mcp.rs` and `docs/tools.md` wrap unquoted `<...>` path placeholders in code spans.
+- `analyze --whole-app` reads a `composer.json` `bin` written as a string (`"bin": "bin/demo"`)
+  as one CLI entry point, as it does the array form; the app used to be planned as a library
+  (#942, #964 by @AyhamJo7).
+- `bench` prints no overall speed and no "0 of 0 functions" when no function can be compared yet
+  (#946, #957 by @m3lonxd).
+- `bridge`, `profile` and `go` say `no folder /nope` for a folder that does not exist, as
+  `analyze`, `log` and `rules` do, instead of `resolving /nope: No such file or directory (os
+  error 2)` (#948, #966 by @AyhamJo7).
+- Lines inside a `/* ... */` block comment no longer count as code when they do not start with
+  `*` (a Go package doc, a license header), so `analyze`, `map` and `gate` report the size of a
+  unit without them; code after the closing `*/` still counts (#941, #965 by @AyhamJo7).
+- `diff`'s `N distinct differences in M cases` line counts every failing case, not only the 20 it
+  prints (#945, #956 by @m3lonxd).
+- `profile` says `0%` (and `"repo_pct": 0.0`) when no time is spent in the repository's code,
+  instead of `-0%` (#949, #955 by @m3lonxd).
 - `analyze` reads a `package.json` that starts with a UTF-8 byte order mark, as npm does, instead
   of failing on it (#944, #954 by @m3lonxd).
+- The other readers of a manifest skip a leading byte order mark too: `--whole-app` read a
+  `package.json` with one as having no entry points, a `composer.json` with one gave a package
+  named after its folder and no dependencies, and the `bin` names and the package version
+  came out empty (#944, #959 by @AyhamJo7).
 - `app wire` and `app lift` keep the helper modules of `rust/app/src/units/mod.rs`: a
   `mod name;` line (with the attributes above it) that is not one of the units' glue modules
   used to be deleted when the file was rewritten, so glue that used a helper stopped compiling

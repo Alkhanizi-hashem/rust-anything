@@ -27,7 +27,7 @@ Scaffold a Rust crate for one unit: napi-rs or wasm-bindgen bindings in src/lib.
 | `root` | string | yes | Repository root. |
 | `unit` | string | yes | Unit id from analyze. |
 | `kind` | string |  | TS/JS units only; defaults to the plan's bridge. Other languages have their own bridge. |
-| `out` | string |  | Crate folder; defaults to <root>/rust/<name>. |
+| `out` | string |  | Crate folder; defaults to `<root>/rust/<name>`. |
 | `name` | string |  | Crate name; defaults to `<unit>-rs`. |
 | `force` | boolean |  | Bridge a unit the plan marks blocked or keep. |
 | `keep` | string[] |  | Exports to keep in the source language: `name` or `name: reason`. |
@@ -86,7 +86,7 @@ Runs the original's code or commands.
 | `abi` | string[] |  | Android ABIs; defaults to arm64-v8a, armeabi-v7a and x86_64. |
 | `api` | integer |  | Android API level (at least 26; default 26). |
 | `ndk` | string |  | Android NDK root; found from ANDROID_NDK_HOME or the SDK when omitted. |
-| `jni_libs` | string |  | Where to install the Android libraries; defaults to <crate>/jniLibs. |
+| `jni_libs` | string |  | Where to install the Android libraries; defaults to `<crate>/jniLibs`. |
 
 ## Diff port against recording
 
@@ -101,7 +101,7 @@ Runs the original's code or commands.
 | `crate` | string | yes | Folder of the generated crate (holds rust-anything.json). |
 | `profile` | string |  | Diff on this machine (default) or on a connected Android device (JVM crates). |
 | `device` | string |  | Android device serial; picked automatically when only one is connected. |
-| `jni_libs` | string |  | Android libraries folder to diff; defaults to <crate>/jniLibs. |
+| `jni_libs` | string |  | Android libraries folder to diff; defaults to `<crate>/jniLibs`. |
 | `ignore_key_order` | boolean |  | Compare objects regardless of key order. |
 | `module` | string |  | Test this JS module instead of the crate's `index.cjs`. |
 | `node_args` | string[] |  | Extra arguments for node, e.g. ["--import=tsx"]. |
@@ -126,7 +126,7 @@ Runs the original's code or commands.
 
 Tool `go` · CLI `rust-anything go`
 
-The hot-path loop in one call: profile the workload, pick the top portable function (the outermost loop; batched where profile says so), bridge it into rust/<function>-rs, record generated cases plus the calls the workload makes, write TASK.md, hand the port to `agent` (claude, codex, or a command reading the prompt on stdin), then build, diff and gate, and switch the unit on with `enable` only when every case matches, gate passes and `bench` shows it is not slower as its callers call it. Without `agent` it stops at `waiting_for_port`: port src/port.rs as TASK.md says and call go again; finished steps are kept. Returns the stage (waiting_for_port, mismatch, gate_failed, slower, on, passed), the speedup, the pick, the steps and what to do next. TASK.md includes the repository's port rules (`rules`).
+The hot-path loop in one call: profile the workload, pick the top portable function (the outermost loop; batched where profile says so), bridge it into `rust/<function>-rs`, record generated cases plus the calls the workload makes, write TASK.md, hand the port to `agent` (claude, codex, or a command reading the prompt on stdin), then build, diff and gate, and switch the unit on with `enable` only when every case matches, gate passes and `bench` shows it is not slower as its callers call it. Without `agent` it stops at `waiting_for_port`: port src/port.rs as TASK.md says and call go again; finished steps are kept. Returns the stage (waiting_for_port, mismatch, gate_failed, slower, on, passed), the speedup, the pick, the steps and what to do next. TASK.md includes the repository's port rules (`rules`).
 
 Runs the original's code or commands.
 
@@ -144,7 +144,7 @@ Runs the original's code or commands.
 
 Tool `enable` · CLI `rust-anything enable`
 
-Switch a ported TS/JS, Python or PowerShell unit on: one marked block in each original source file rebinds the unit's functions to the built Rust module, for every caller, with no import changed. RUST_ANYTHING_MODE=old or RUST_ANYTHING_UNIT_<NAME>=original runs the original for one run. Refuses while recorded cases differ unless `force`, `partial`, or `only` names functions that match.
+Switch a ported TS/JS, Python or PowerShell unit on: one marked block in each original source file rebinds the unit's functions to the built Rust module, for every caller, with no import changed. `RUST_ANYTHING_MODE=old` or `RUST_ANYTHING_UNIT_<NAME>=original` runs the original for one run. Refuses while recorded cases differ unless `force`, `partial`, or `only` names functions that match.
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -167,7 +167,7 @@ Switch a unit off: removes exactly the lines enable added, leaving the source fi
 
 Tool `report` · CLI `rust-anything report`
 
-Write <crate>/report/REPORT.md and card.svg for a pull request or README: the unit, recorded cases matched (diff), speedup call included (bench), fallback rate, on or off, and the machine with its core count. Builds first; every number comes from this run.
+Write `<crate>/report/REPORT.md` and `card.svg` for a pull request or README: the unit, recorded cases matched (diff), speedup call included (bench), fallback rate, on or off, and the machine with its core count. Builds first; every number comes from this run.
 
 Runs the original's code or commands.
 
@@ -272,10 +272,10 @@ Lay out installable packages for a gated port; writes files only, never builds o
 | `crate` | string | yes | Folder of the generated crate (holds rust-anything.json). |
 | `name` | string |  | Package name on npm or PyPI; defaults to the crate name. |
 | `version` | string |  | Package version; defaults to the original package's. |
-| `out` | string |  | Output folder; defaults to <crate>/package. |
+| `out` | string |  | Output folder; defaults to `<crate>/package`. |
 | `fallback` | string |  | napi: module to load where no binary fits; defaults to the original file when it is plain JS that imports nothing. |
 | `bin` | string[] |  | CLI front door: the commands the package installs; defaults to the package name without its scope. |
-| `original` | string |  | CLI front door: the original npm package it falls back to, as <name>@<version>; defaults to the one in the repository's node_modules. |
+| `original` | string |  | CLI front door: the original npm package it falls back to, as `<name>@<version>`; defaults to the one in the repository's node_modules. |
 | `dry_run` | boolean |  | List the files, write nothing. |
 
 ## Check definition of done
@@ -295,7 +295,7 @@ Runs the original's code or commands.
 
 Tool `app_record` · CLI `rust-anything app record`
 
-Record a whole CLI or server's behavior (with optional HTTP, SMTP and database effects): run the original on its own documented examples, an inputs file and semantic traps (non-ASCII and emoji, negative division, overflow, float extremes, map order), twice each. What differs between runs is reported by kind in `noise`: values (now [..] wildcards), order (lines compared in any order) and lines (a ... that matches anything): show every one to the user. Cases are trycmd files in <repo>/rust/app-cases/ for CLIs (argv, stdin, env, files in; stdout, stderr, exit code, files out) or HTTP cases in <repo>/rust/app-cases/http/, with recorded effects alongside.
+Record a whole CLI or server's behavior (with optional HTTP, SMTP and database effects): run the original on its own documented examples, an inputs file and semantic traps (non-ASCII and emoji, negative division, overflow, float extremes, map order), twice each. What differs between runs is reported by kind in `noise`: values (now [..] wildcards), order (lines compared in any order) and lines (a ... that matches anything): show every one to the user. Cases are trycmd files in `<repo>/rust/app-cases/` for CLIs (argv, stdin, env, files in; stdout, stderr, exit code, files out) or HTTP cases in `<repo>/rust/app-cases/http/`, with recorded effects alongside.
 
 Runs the original's code or commands.
 
@@ -328,7 +328,7 @@ Runs the original's code or commands.
 
 Tool `app_replay` · CLI `rust-anything app replay`
 
-Replay <repo>/rust/app-cases/ against a build (the original, the front door, the final Rust binary): passed/total, fallback rate when the build reports it, and a report with a diff per failing case (rust/app-cases/replay-report.md).
+Replay `<repo>/rust/app-cases/` against a build (the original, the front door, the final Rust binary): passed/total, fallback rate when the build reports it, and a report with a diff per failing case (rust/app-cases/replay-report.md).
 
 Runs the original's code or commands.
 
@@ -345,7 +345,7 @@ Runs the original's code or commands.
 
 Tool `app_front_door` · CLI `rust-anything app front-door`
 
-Scaffold <repo>/rust/app, the Rust entry point for a CLI, server or library (wiring recorded effects too): for a CLI, a clap parser for the recorded commands and flags, every command running the original with the same argv, stdin and env (each fallback counted); for a server, an axum app that starts the original on a port of its own and proxies every route no unit answers; for a library, a Rust crate re-exporting each wired unit's port. Builds it and replays the cases: 100% passed at 100% fallback. Needs app_record first; never overwrites rust/app.
+Scaffold `<repo>/rust/app`, the Rust entry point for a CLI, server or library (wiring recorded effects too): for a CLI, a clap parser for the recorded commands and flags, every command running the original with the same argv, stdin and env (each fallback counted); for a server, an axum app that starts the original on a port of its own and proxies every route no unit answers; for a library, a Rust crate re-exporting each wired unit's port. Builds it and replays the cases: 100% passed at 100% fallback. Needs app_record first; never overwrites rust/app.
 
 Runs the original's code or commands.
 
@@ -359,7 +359,7 @@ Runs the original's code or commands.
 
 Tool `app_wire` · CLI `rust-anything app wire`
 
-After a unit passes gate, hand its commands to its port.rs: adds the unit crate to rust/app as a library, writes a glue stub (src/units/<unit>.rs, yours to write: parse args, call <crate>::port, print what the original prints), regenerates the routing with a kill switch RUST_ANYTHING_UNIT_<NAME>=original, then builds and replays. Run it again after writing the glue: 100% passed and a lower fallback rate.
+After a unit passes gate, hand its commands to its port.rs: adds the unit crate to rust/app as a library, writes a glue stub (`src/units/<unit>.rs`, yours to write: parse args, call `<crate>::port`, print what the original prints), regenerates the routing with a kill switch `RUST_ANYTHING_UNIT_<NAME>=original`, then builds and replays. Run it again after writing the glue: 100% passed and a lower fallback rate.
 
 Runs the original's code or commands.
 

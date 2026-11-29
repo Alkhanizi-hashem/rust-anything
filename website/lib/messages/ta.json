@@ -1,0 +1,402 @@
+{
+  "meta": {
+    "title": "உங்க முழு app-ஐயும் step by step Rust-ல மாற்றி எழுதுங்க",
+    "description": "உங்க app-ஐ பகுதி பகுதியா Rust-க்கு மாற்றி, ஒவ்வொரு step-லயும் original code கூட ஒப்பிட்டு check பண்ணுங்க. TypeScript/JavaScript, Python, C, Go, Ruby, Java, Kotlin, PHP, PowerShell மற்றும் C#-க்கான CLI, server மற்றும் libraries."
+  },
+  "ui": {
+    "docs": "Docs",
+    "languages": "மொழிகள்",
+    "realWorld": "Real-world ports",
+    "searchButton": "Docs-ல தேடுங்க…",
+    "searchDocs": "Docs-ல தேடுங்க",
+    "searchPlaceholder": "தேடுங்க: record, known-diffs, front door…",
+    "searchQuery": "தேடல் வார்த்தை",
+    "searchEmpty": "எல்லா docs பக்கங்களிலும் தேட type பண்ணுங்க.",
+    "searchNone": "பொருந்தற பக்கங்கள் எதுவும் இல்ல.",
+    "openMenu": "Menu திறக்க",
+    "closeMenu": "Menu மூட",
+    "menu": "Menu",
+    "language": "மொழி",
+    "home": "Rust Anything முகப்பு",
+    "github": "GitHub-ல Rust Anything",
+    "onThisPage": "இந்தப் பக்கத்தில்",
+    "editPage": "GitHub-ல இந்தப் பக்கத்தை edit பண்ணுங்க",
+    "previous": "முந்தையது",
+    "next": "அடுத்தது",
+    "pager": "முந்தைய மற்றும் அடுத்த பக்கம்",
+    "breadcrumb": "Breadcrumb",
+    "themeDark": "Dark",
+    "themeLight": "Light",
+    "themeSystem": "System",
+    "theme": "Theme",
+    "themeSwitch": "மாற்றுங்க:",
+    "copy": "Copy",
+    "copied": "Copy ஆயிடுச்சு",
+    "copyInstall": "Install commands-ஐ copy பண்ணுங்க",
+    "installWith": "இதன் மூலம் install பண்ணுங்க",
+    "skip": "Content-க்கு போங்க",
+    "legal": "MIT license. உங்க repo-ல இருக்கும் ports மற்றும் generate ஆன code உங்களோடது. இது ஒரு தனிப்பட்ட project; Rust Project அல்லது Rust Foundation கூட இணைக்கப்படல, அவங்க ஆதரவும் இல்ல. \"Rust\" என்பது Rust Foundation-ஓட trademark.",
+    "quickStart": "Quick start",
+    "footerTagline": "உங்க app-ஐ Rust-ல மாற்றி எழுதுங்க, ஒவ்வொரு step-லயும் original code கூட check பண்ணப்படும்.",
+    "footerProduct": "Product",
+    "footerProject": "Project",
+    "footerCommunity": "Community",
+    "footerLanguages": "மொழிகள்",
+    "footerPorts": "Real-world ports",
+    "footerChangelog": "Changelog",
+    "footerDecisions": "Design decisions",
+    "footerLicense": "MIT அல்லது Apache-2.0",
+    "footerEmail": "எங்களுக்கு email பண்ணுங்க",
+    "cliReference": "CLI reference",
+    "issues": "Issues",
+    "status": "Status",
+    "sponsor": "Sponsor",
+    "madeBy": "உருவாக்கியவர்"
+  },
+  "nav": {
+    "groups": {
+      "introduction": "அறிமுகம்",
+      "concepts": "Concepts",
+      "languages": "மொழிகள்",
+      "wholeApps": "முழு apps",
+      "reference": "Reference",
+      "realWorld": "Real-world ports",
+      "project": "Project"
+    },
+    "items": {
+      "/docs/introduction/what-is-rust-anything": "Rust Anything-ன்னா என்ன",
+      "/docs/introduction/quick-start": "Quick start",
+      "/docs/introduction/install": "Install",
+      "/docs/introduction/agents": "Agent set up பண்ணுங்க",
+      "/docs/introduction/doctor": "Doctor",
+      "/docs/concepts/the-loop": "The loop",
+      "/docs/concepts/go": "Slow பகுதி மட்டும்",
+      "/docs/concepts/analyze": "Profile மற்றும் analyze",
+      "/docs/concepts/bridge": "Bridge",
+      "/docs/concepts/record": "Record",
+      "/docs/concepts/port": "Port",
+      "/docs/concepts/diff": "Diff மற்றும் known diffs",
+      "/docs/concepts/bench": "Bench",
+      "/docs/concepts/shadow": "Shadow",
+      "/docs/concepts/switch": "On மற்றும் off பண்ணுங்க",
+      "/docs/concepts/gate": "Gate",
+      "/docs/concepts/coverage": "Coverage",
+      "/docs/concepts/batches": "Batches மற்றும் hot paths",
+      "/docs/concepts/float-tolerance": "Float tolerance",
+      "/docs/concepts/limits": "இதால எதைப் பிடிக்க முடியாது",
+      "/docs/languages/overview": "Overview",
+      "/docs/languages/typescript": "TypeScript/JavaScript",
+      "/docs/languages/python": "Python",
+      "/docs/languages/c": "C",
+      "/docs/languages/go": "Go",
+      "/docs/languages/ruby": "Ruby",
+      "/docs/languages/java": "Java",
+      "/docs/languages/php": "PHP",
+      "/docs/languages/csharp": "C#",
+      "/docs/whole-apps/overview": "முழு app-ஐயும் port பண்ணுங்க",
+      "/docs/whole-apps/record-replay": "Record மற்றும் replay",
+      "/docs/whole-apps/front-door": "Front door மற்றும் wire",
+      "/docs/whole-apps/lift": "Lift",
+      "/docs/whole-apps/servers": "Servers",
+      "/docs/whole-apps/libraries": "Libraries",
+      "/docs/reference/cli": "CLI",
+      "/docs/reference/mcp-tools": "MCP tools",
+      "/docs/real-world/overview": "Overview",
+      "/docs/real-world/json-server": "json-server",
+      "/docs/real-world/fuse-js": "Fuse.js",
+      "/docs/real-world/vercel-ms": "vercel/ms",
+      "/docs/real-world/x18n": "x18n",
+      "/docs/real-world/six-languages": "ஆறு மொழிகள்",
+      "/docs/real-world/fixtures": "Fixtures மற்றும் static runs",
+      "/docs/project/status": "Status",
+      "/docs/project/faq": "FAQ",
+      "/docs/project/contributing": "Contributing"
+    }
+  },
+  "hero": {
+    "title1": "உங்க app-ஐ Rust-ல மாற்றி எழுதுங்க.",
+    "title2": "அதே மாதிரி வேலை செய்யுதுன்னு நிரூபிங்க.",
+    "sub": "உங்க code என்ன செய்யுதுன்னு Rust Anything record பண்ணி, record ஆன எல்லா case-ஐயும் Rust port மேல replay பண்ணும். உங்க agent Rust எழுதும். Outputs match ஆகுற வரை எதுவும் ship ஆகாது.",
+    "cta": "Quick start படிங்க",
+    "source": "GitHub-ல Source",
+    "discord": "Discord-ல சேருங்க",
+    "sourceLanguage": "Source language",
+    "bridge": "bridge",
+    "verified": "சரிபார்க்கப்பட்ட {lang} port, {what}: {count} record ஆன cases match ஆகுது",
+    "tested": "{lang} ports original code-ஓட recordings கூட end to end test செய்யப்படுது.",
+    "agentLabel": "இல்லன்னா இதை உங்க coding agent-ல paste பண்ணுங்க",
+    "agentPrompt": "Install Rust Anything with npm i -g rust-anything, then run rust-anything setup. Run rust-anything go -- <slow command of this app> and finish the port until rust-anything gate passes.",
+    "copy": "Copy",
+    "copied": "Copy ஆயிடுச்சு"
+  },
+  "home": {
+    "stats": [
+      {
+        "v": "32",
+        "unit": "x",
+        "k": "50,000 strings-ல ஒரு query-க்கான Fuse.js search வேகம், Apple M4, 10 cores"
+      },
+      {
+        "v": "3.5",
+        "unit": "MB",
+        "k": "lift-க்கு அப்புறம் json-server idle memory, Node-ல 74 MB இருந்தது"
+      },
+      {
+        "v": "514/514",
+        "unit": "",
+        "k": "ஒரு pure Rust binary-ல match ஆகுற json-server HTTP cases"
+      },
+      {
+        "v": "10",
+        "unit": "",
+        "k": "மொழிகள்: எட்டு verified ports, Kotlin மற்றும் PowerShell end to end test செய்யப்பட்டது"
+      }
+    ],
+    "installTitle": "Install",
+    "installDesc": "CLI install பண்ணி, Claude Code, Codex, Cursor, Gemini CLI மற்றும் OpenCode-ல MCP server-ஐயும் workflow skill-ஐயும் register பண்ணுங்க.",
+    "installNote": "macOS, Linux மற்றும் Windows-க்கான prebuilt binaries ஒவ்வொரு [GitHub release]({releases})-லயும் இருக்கு.",
+    "agentPrompt": "Rust Anything install பண்ணுங்க: `cargo install rust-anything` run பண்ணிட்டு, அப்புறம் `rust-anything setup` run பண்ணுங்க.",
+    "agentRestart": "எப்போ restart பண்ணணும்னு சொல்லுங்க.",
+    "loopTitle": "ஒரு port எப்படி முடியும்",
+    "loopDesc": "Original code தான் எப்பவுமே source of truth. Rust Anything code-ஐ translate பண்ணாது: ஒரு agent-ஆல guess பண்ண முடியாததைக் கொடுக்கும், அப்புறம் port எப்ப முடிஞ்சதுன்னு `gate` சொல்லும்.",
+    "steps": [
+      {
+        "title": "Record",
+        "text": "`record` original code-ஐ generated edge cases, semantic traps மற்றும் உங்க inputs-ல run பண்ணி, அது return பண்றதையும் throw பண்றதையும் save பண்ணும்."
+      },
+      {
+        "title": "Port",
+        "text": "`bridge` ஒரு Rust crate-ஐயும் wrapper-ஐயும் உருவாக்கும், அதனால callers பழைய API-ஐயே use பண்ணலாம். நீங்களோ உங்க agent-ஓ Rust எழுதுவீங்க."
+      },
+      {
+        "title": "Verify",
+        "text": "`diff` record ஆன எல்லா case-ஐயும் Rust மேல replay பண்ணும்; எல்லாம் match ஆகி `gate` pass ஆகுற வரை எதுவும் ship ஆகாது."
+      },
+      {
+        "title": "Lift",
+        "text": "Fallback இல்லாம replay pass ஆகி, எல்லா unit-உம் gate pass பண்ணும்போது `app lift` அதை ஒரு pure Rust app-ஆ மாத்திரும். Original code-ஐ தொடவே மாட்டோம்."
+      }
+    ],
+    "vizSameApi": "அதே API",
+    "vizCheck": "Fuse.js cases match ஆகுது, முதல் build",
+    "vizGate": "gate pass ஆச்சு",
+    "vizLift": "json-server fallback, 514/514 pass",
+    "vizLiftSteps": [
+      "front door",
+      "reads connect ஆச்சு",
+      "எல்லா route-உம்"
+    ],
+    "demoTitle": "Recording எதைப் பிடிக்கும்",
+    "demoDesc": "x18n-ஓட `fuzzyScore`-க்கு போட்ட முதல் port Rust `char` வச்சு index பண்ணுச்சு. சாதாரண tests-ல pass ஆச்சு, ஆனா `diff`-ல fail ஆயிடுச்சு.",
+    "demoComments": {
+      "profile": "# எங்க நேரம் போகுது, யார் call பண்றாங்க",
+      "write": "# src/port.rs எழுதுங்க (இல்ல உங்க agent எழுதட்டும்), அப்புறம்:",
+      "first": "# diff, முதல் port",
+      "matchLine": "198/200 cases match ஆகுது",
+      "why": "# JS indexOf UTF-16 code units-ஐ எண்ணும்,\n# அதனால ஒரு emoji ரெண்டு position எடுக்கும்.",
+      "fixed": "# generate ஆன utf16 helpers கூட:\n# 2000/2000 cases, gate-உம் pass ஆச்சு"
+    },
+    "portsTitle": "உண்மையான projects-ல அளந்தது",
+    "portsDesc": "ஒவ்வொரு நம்பர் பின்னாடியும் முடிவுகள் ஒரே மாதிரி இருக்கான்னு முதல்ல check பண்ற benchmark இருக்கு. மெதுவான cases-உம் இங்க இருக்கு: ஒரு சின்ன function-க்கு ஒவ்வொரு முறையும் Rust-ஐ call பண்றது வழக்கமா JIT-ஐ விட மெதுவா இருக்கும்.",
+    "ports": [
+      {
+        "href": "/docs/real-world/json-server",
+        "kind": "json-server · ஒரு முழு Node server",
+        "big": "514/514",
+        "text": "`app lift`-க்கு அப்புறம் pure Rust binary-ல (5.3 MB) HTTP cases 0% fallback-ல match ஆகுது. ஆறு units `gate` pass ஆகுது.",
+        "rows": [
+          {
+            "k": "Idle memory, fixture database",
+            "v": "74 MB → 3.5 MB"
+          },
+          {
+            "k": "Start-ல இருந்து முதல் response வரை",
+            "v": "85 / 79 ms → 9.9 / 7.9 ms"
+          },
+          {
+            "k": "முழு 10,000-post list, 1 connection",
+            "v": "1.2x",
+            "slow": true
+          }
+        ]
+      },
+      {
+        "href": "/docs/real-world/fuse-js",
+        "kind": "Fuse.js · string-list search",
+        "big": "32x",
+        "text": "50,000 strings-ல ஒரு query-க்கு வேகமானது (91.2 ms → 2.8 ms, Apple M4, 10 cores). 3,414/3,414 record ஆன cases match ஆகுது; 360 searches-ல Fuse கூட byte-க்கு-byte ஒரே முடிவுகள்.",
+        "rows": [
+          {
+            "k": "10,000 strings, எல்லா cores-உம்",
+            "v": "27 முதல் 30x"
+          },
+          {
+            "k": "1,000 strings, எல்லா cores-உம்",
+            "v": "18x"
+          },
+          {
+            "k": "50,000 strings, ஒரு core",
+            "v": "5.3x",
+            "slow": true
+          }
+        ]
+      },
+      {
+        "href": "/docs/real-world/vercel-ms",
+        "kind": "vercel/ms · ஒரு சின்ன library",
+        "big": "975/975",
+        "text": "Cases match ஆகுது, அதுல 340 அதோட சொந்த Jest tests-ல இருந்து எடுத்தது. நல்ல port, ஆனா speed-க்கு சரியான target இல்ல; அதையே `bench` சொல்லும்.",
+        "rows": [
+          {
+            "k": "ஒரு call-க்கு, record ஆன cases-ல",
+            "v": "0.56x",
+            "slow": true
+          },
+          {
+            "k": "Batch, parse x100,000, எல்லா cores-உம்",
+            "v": "18x"
+          },
+          {
+            "k": "Batch, format x100,000, எல்லா cores-உம்",
+            "v": "0.8x",
+            "slow": true
+          }
+        ]
+      }
+    ],
+    "slowLegend": "ஆரஞ்சு வரிசைகள் Rust-ல பெருசா லாபம் இல்லாத அல்லது தோற்கிற இடங்கள்: வேண்டுமென்றே காட்டியிருக்கிற நேர்மையான cases.",
+    "benchTitle": "json-server benchmark · வினாடிக்கு requests, run 1 / run 2 · Apple M4, Node 24.15.0",
+    "benchHead": [
+      "Request (fixture database)",
+      "Node, 1 conn.",
+      "Rust, 1 conn.",
+      "Node, 50 conn.",
+      "Rust, 50 conn."
+    ],
+    "benchPostRow": "POST /comments, 10 connections",
+    "benchNote": "வித்தியாசம் சின்னதா இருக்கிற இடங்கள்: முழு 10,000-post list-ஐப் படிக்கிற 1 connection (1.2x), மற்றும் பெரிய database-ல writes (1.1 முதல் 1.2x), ஏன்னா ரெண்டுமே ஒவ்வொரு write-லயும் முழு file-ஐயும் திருப்பி எழுதும். [முழு tables](/docs/real-world/json-server)",
+    "langsTitle": "மொழிகள்",
+    "langsDesc": "மொழி repo-ல இருந்து தானா detect ஆகும். C, PHP, C# மற்றும் PowerShell தவிர மத்த எல்லா மொழிகளுக்கும் batches கிடைக்கும்: items ஒரு தடவை boundary தாண்டி எல்லா cores-லயும் Rust-க்குள்ளயே இருக்கும்.",
+    "verified": "Verified",
+    "wholeApps": "முழு apps",
+    "tested": "Tested",
+    "langMeta": {
+      "typescript": "napi-rs அல்லது wasm-bindgen. json-server, Fuse.js, vercel/ms, x18n",
+      "python": "PyO3. CPython colorsys: 2,400/2,400",
+      "c": "extern \"C\". glibc facade: 1,859/1,859",
+      "go": "cgo மற்றும் binary wire. Go path: 2,642/2,642",
+      "ruby": "magnus. shellwords: 1,617/1,617",
+      "java": "JNI மற்றும் binary wire. JDK facade: 4,492/4,492",
+      "php": "ext-ffi. PEAR XML_Util: 1,838/1,838",
+      "csharp": "P/Invoke. Google.Protobuf: 2,941/2,941",
+      "kotlin": "Java bridge வழியா JNI. Gradle fixture-ல test செய்யப்பட்டது",
+      "powershell": "P/Invoke, pwsh 7.4+. ஒரு .psm1 fixture-ல test செய்யப்பட்டது"
+    },
+    "sponsoredBy": "Sponsor செய்தவர்",
+    "prettierTitle": "Prettier, Rust-க்கு port செய்யப்பட்டது",
+    "prettierDesc": "Prettier-உம் அதோட Rust port-உம் ஒரே 59 real files-ஐ, ஒரு file-க்கு ஒரு process-ன்னு format பண்ணுது: Prettier 3.63 s எடுக்கும், Rust port 0.20 s-ல முடிக்கும்; output byte-க்கு-byte ஒண்ணே.",
+    "prettierAlt": "Prettier-உம் அதோட Rust port-உம் ஒரே 59 files-ஐ format பண்ணுது; ஒரே output கூட Rust port 19x வேகம்.",
+    "sponsorWallAlt": "GitHub-ல Rust Anything-க்கு sponsor பண்றவங்க",
+    "contributorsTitle": "{n} contributors சேர்ந்து உருவாக்கியது",
+    "contributorsDesc": "இதை use பண்றவங்க கிட்ட இருந்து வந்த ports, parser fixes, translations மற்றும் bug reports. உள்ள வர ஈஸியான வழி ஒரு good first issue.",
+    "contributorsAll": "எல்லா {n} contributors-ஐயும் பாருங்க",
+    "sponsorsTitle": "Sponsors",
+    "sponsorsDesc": "Rust Anything free மற்றும் open source. உங்க வேலைக்கு இது உதவுதுன்னா sponsor பண்ண நினைச்சுப் பாருங்க. உங்க support தான் development-ஐ தொடர்ந்து ஓட வைக்குது.",
+    "companySponsor": "Company sponsor",
+    "bandText": "Free மற்றும் open source, MIT அல்லது Apache-2.0. வேலையில use பண்றீங்களா?",
+    "bandLink": "Project-க்கு sponsor பண்ணுங்க",
+    "raceFiles": "files format ஆச்சு",
+    "raceSame": "ஒரே output, byte-க்கு-byte",
+    "raceFaster": "இந்த set-ல வேகம்",
+    "raceHow": "இதை எப்படி அளந்தோம்",
+    "sponsorEmail": "Company-ஆ sponsor பண்ணணுமா? இங்க எழுதுங்க:",
+    "howTabs": [
+      "Record",
+      "Port",
+      "Verify",
+      "Lift"
+    ],
+    "howYourCode": "உங்க code",
+    "howYourCodeSub": "Node, Python, Go, Ruby, Java, C மற்றும் பல",
+    "howPort": "Rust port",
+    "howPortSub": "அதே API, case by case check பண்ணப்பட்டது",
+    "howDocs": "மேலும் படிங்க",
+    "howBullets": [
+      [
+        "Generate ஆன edge cases-ல original code-ஐ run பண்ணும்",
+        "உங்க real run பண்ற calls-ஐ சேர்க்கும்",
+        "ஒவ்வொரு return, throw மற்றும் side effect-ஐயும் save பண்ணும்"
+      ],
+      [
+        "Crate-ஐயும் ஒரு wrapper-ஐயும் generate பண்ணும்",
+        "Callers-க்கு பழைய API-ஐயே வச்சுக்கும்",
+        "உங்க agent src/port.rs எழுதும்"
+      ],
+      [
+        "Record ஆன ஒவ்வொரு case-ஐயும் replay பண்ணும்",
+        "Outputs எங்க மாறுதுன்னு இடம் காட்டும்",
+        "Copy அடிச்ச பதில்களை Gate block பண்ணும்"
+      ],
+      [
+        "Wrapper பின்னாடி ஒவ்வொரு port-ஐயும் on பண்ணும்",
+        "ஒரே command-ல அதைத் திருப்பி off பண்ணலாம்",
+        "முழு apps-உம் ஒரே Rust binary ஆகும்"
+      ]
+    ],
+    "howExample": [
+      "{\"fn\":\"wordCount\",\"args\":[\"a\\u00a0b\"],\"ok\":1}",
+      "rust-anything bridge . src/words.ts",
+      "3,414 / 3,414 cases ஒண்ணே, gate pass ஆச்சு",
+      "json-server-ல மிச்சம் இருந்த JavaScript: 99.8% -> 22.6% -> 0%"
+    ],
+    "installSteps": [
+      {
+        "title": "CLI install பண்ணுங்க",
+        "text": "cargo அல்லது npm-ல இருந்து ஒரே ஒரு binary."
+      },
+      {
+        "title": "உங்க agent-ல register பண்ணுங்க",
+        "text": "`rust-anything setup` Claude Code, Codex, Cursor, Gemini CLI மற்றும் OpenCode-ல MCP server-ஐயும் skill-ஐயும் சேர்க்கும்."
+      },
+      {
+        "title": "Slow-ஆ இருக்கிற பகுதியைக் கேளுங்க",
+        "text": "\"hot loop-ஐ Rust-க்கு மாத்து\"ன்னு சொல்லுங்க. Agent profile பண்ணி, record பண்ணி, port பண்ணி, எல்லா cases-உம் match ஆனதும் நிறுத்திரும்."
+      }
+    ],
+    "commands": [
+      {
+        "cmd": "rust-anything go",
+        "tag": "போர்ட்",
+        "text": "Real run-ஐ profile பண்ணி slow part-ஐ முழுசா port பண்ணும்"
+      },
+      {
+        "cmd": "rust-anything record",
+        "tag": "ரெக்கார்ட்",
+        "text": "Original code return, throw மற்றும் செய்யறதை save பண்ணும்"
+      },
+      {
+        "cmd": "rust-anything diff",
+        "tag": "செக்",
+        "text": "Port மேல ஒவ்வொரு case-ஐயும் replay பண்ணிப் பார்க்கும்"
+      },
+      {
+        "cmd": "rust-anything gate",
+        "tag": "தடுப்பு",
+        "text": "Copy அடிச்ச பதில்கள், unsafe code இல்ல tests இல்லாத ports-ஐ fail பண்ணும்"
+      },
+      {
+        "cmd": "rust-anything app lift",
+        "tag": "ஷிப்",
+        "text": "ஒரு முழு server-ஐயும் ஒரே Rust binary-ஆ மாத்திரும்"
+      }
+    ],
+    "ctaTitle1": "உங்க சொந்த slow code-லயே",
+    "ctaTitle2": "try பண்ணிப் பாருங்க.",
+    "ctaSub": "Free மற்றும் open source. உங்க original code தான் நடுவர்; ஒரே command எந்த port-ஐயும் திருப்பி off பண்ணிரும்.",
+    "ctaDocs": "Docs படிங்க",
+    "domainSponsor": "Domain sponsor",
+    "peopleSponsors": "Individual sponsors",
+    "buyCoffee": "எனக்கு ஒரு coffee வாங்கித் தாங்க",
+    "becomeSponsor": "Sponsor ஆகுங்க"
+  }
+}

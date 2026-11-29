@@ -57,8 +57,10 @@ pub enum Bridge {
     CAbi,
     /// Go through cgo over a C ABI.
     Cgo,
-    /// Ruby through Fiddle over a C ABI.
-    Fiddle,
+    /// Ruby through a magnus native extension. `--json` keeps the value `fiddle`, which the
+    /// bridge was called before it generated magnus crates, so readers of it keep working.
+    #[serde(rename = "fiddle")]
+    Magnus,
     Jni,
     /// PHP through its FFI extension over a C ABI.
     PhpFfi,
@@ -78,7 +80,7 @@ impl Bridge {
             Self::Pyo3 => "PyO3",
             Self::CAbi => "C ABI",
             Self::Cgo => "cgo",
-            Self::Fiddle => "Fiddle (C ABI)",
+            Self::Magnus => "magnus",
             Self::Jni => "JNI",
             Self::PhpFfi => "PHP FFI (C ABI)",
             Self::DotnetFfi => "P/Invoke (C ABI)",
@@ -94,7 +96,7 @@ impl Bridge {
             Lang::Python => Self::Pyo3,
             Lang::C => Self::CAbi,
             Lang::Go => Self::Cgo,
-            Lang::Ruby => Self::Fiddle,
+            Lang::Ruby => Self::Magnus,
             Lang::Java | Lang::Kotlin => Self::Jni,
             Lang::Php => Self::PhpFfi,
             Lang::Csharp => Self::DotnetFfi,
@@ -352,17 +354,16 @@ fn check_bridgeable(root: &Path, report: &mut Report, lang: Lang) {
     if lang == Lang::C {
         crate::lang::c::use_typedefs(root);
     }
+    // Every file of every unit reaches the same barrels and workspace packages: parse each once.
+    let mut type_cache = crate::bridge::TypeCache::default();
     for unit in &mut report.units {
-        if matches!(unit.status, Status::Keep | Status::Blocked) {
-            continue;
-        }
         let (mut exports, mut bridgeable) = (0, 0);
         let mut foreign = Vec::new();
         for file in &unit.files {
             let Ok(text) = std::fs::read_to_string(root.join(file)) else {
                 continue;
             };
-            let types = crate::bridge::types_in_scope(root, file, &text);
+            let types = crate::bridge::types_in_scope_cached(root, file, &text, &mut type_cache);
             if lang != Lang::Ts {
                 let (functions, classes) = crate::lang::exports(lang, file, &text);
                 exports += functions.len() + classes.len();
@@ -373,11 +374,13 @@ fn check_bridgeable(root: &Path, report: &mut Report, lang: Lang) {
                     .count();
                 continue;
             }
-            for f in crate::bridge::ts_functions(root, file, &text, &types) {
+            // A component's markup is not TypeScript: count from its `<script>` blocks, as the scan does.
+            let code = crate::ts::script_of(file, &text);
+            for f in crate::bridge::ts_functions(root, file, &code, &types) {
                 exports += 1;
                 bridgeable += usize::from(crate::bridge::js_only_reason(&f, &types).is_none());
             }
-            for class in exported_classes(file, &text) {
+            for class in exported_classes(file, &code) {
                 exports += 1;
                 bridgeable +=
                     usize::from(crate::bridge::class_reason(&class, &types, true).is_none());
@@ -390,6 +393,10 @@ fn check_bridgeable(root: &Path, report: &mut Report, lang: Lang) {
             .count();
         unit.exports = exports;
         unit.bridgeable = bridgeable;
+        // A unit that stays in the original keeps its status, but its exports are still there.
+        if matches!(unit.status, Status::Keep | Status::Blocked) {
+            continue;
+        }
         if exports > 0 && bridgeable == 0 {
             unit.status = Status::Caution;
             unit.notes.insert(
@@ -440,9 +447,18 @@ fn build(
     let workspace_names: HashSet<&str> = ws.packages.iter().map(|p| p.name.as_str()).collect();
     let alias_cache: std::cell::RefCell<HashMap<String, crate::ts::tsconfig::PathAliases>> =
         std::cell::RefCell::new(HashMap::new());
+    // Every import of a run asks the same questions of the same file paths: answer them once.
+    let resolve_cache = crate::lang::ResolveCache::default();
     let classify = |from: &str, spec: &str| -> Target {
         if lang != Lang::Ts {
-            return match crate::lang::resolve(lang, from, spec, &file_index, ws) {
+            return match crate::lang::resolve_cached(
+                lang,
+                from,
+                spec,
+                &file_index,
+                ws,
+                &resolve_cache,
+            ) {
                 crate::lang::Resolution::File(i) => Target::File(i),
                 crate::lang::Resolution::External(name) => Target::External(name),
                 crate::lang::Resolution::Stdlib => Target::Platform,
@@ -771,7 +787,9 @@ fn score(u: usize, ctx: &Ctx) -> UnitReport {
             notes.push(format!("`{dep}` has no Rust equivalent."));
         }
         if unit.risks.contains_key(&Risk::DynamicCode) {
-            notes.push("Uses dynamic code (eval, new Function or computed imports).".into());
+            notes.push(
+                "Uses dynamic code (eval, code built at runtime or computed imports).".into(),
+            );
         }
         Status::Blocked
     } else if readiness < 50.0 || unit.parse_errors > 0 {

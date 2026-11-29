@@ -102,7 +102,14 @@ fn fit_label(fit: Option<Fit>) -> &'static str {
 }
 
 fn read(root: &Path, file: &str) -> String {
-    std::fs::read_to_string(root.join(file)).unwrap_or_default()
+    let text = std::fs::read_to_string(root.join(file)).unwrap_or_default();
+    crate::lang::without_bom(&text).to_string()
+}
+
+/// Whether a .csproj (without its comments) sets `<OutputType>` to `Exe`; MSBuild reads the
+/// value without regard to case.
+fn output_type_is_exe(csproj: &str) -> bool {
+    Regex::new(r"(?i)<OutputType>\s*Exe\s*</OutputType>").is_ok_and(|re| re.is_match(csproj))
 }
 
 /// Entry points named by the manifests.
@@ -174,12 +181,13 @@ fn manifest_entries(root: &Path, lang: Lang) -> Vec<EntryPoint> {
     }
     if lang == Lang::Php {
         if let Ok(doc) = serde_json::from_str::<Value>(&read(root, "composer.json")) {
-            for bin in doc["bin"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-            {
+            // Composer takes one `bin` as a string or several as an array.
+            let bins: Vec<&str> = match &doc["bin"] {
+                Value::String(one) => vec![one.as_str()],
+                Value::Array(many) => many.iter().filter_map(Value::as_str).collect(),
+                _ => Vec::new(),
+            };
+            for bin in bins {
                 out.push(EntryPoint {
                     kind: "cli",
                     path: bin.trim_start_matches("./").to_string(),
@@ -202,7 +210,9 @@ fn manifest_entries(root: &Path, lang: Lang) -> Vec<EntryPoint> {
     }
     if lang == Lang::Csharp {
         for project in csproj_files(root) {
-            let text = read(root, &project);
+            // A commented-out `<OutputType>` or SDK is not the project's.
+            // A commented-out `<OutputType>` or SDK is not the project's.
+            let text = crate::lang::syntax::without_xml_comments(&read(root, &project));
             let dir = project
                 .rsplit_once('/')
                 .map_or(".".to_string(), |(d, _)| d.to_string());
@@ -219,7 +229,7 @@ fn manifest_entries(root: &Path, lang: Lang) -> Vec<EntryPoint> {
                     name: Some(name),
                     evidence: format!("`{project}` uses the web SDK"),
                 });
-            } else if text.contains("<OutputType>Exe</OutputType>") {
+            } else if output_type_is_exe(&text) {
                 out.push(EntryPoint {
                     kind: "cli",
                     path: dir,
@@ -637,6 +647,70 @@ mod tests {
             std::fs::write(p, text).unwrap();
         }
         dir
+    }
+
+    #[test]
+    fn a_composer_bin_may_be_a_string_or_an_array() {
+        let entries = |bin: &str| {
+            let dir = repo(&[(
+                "composer.json",
+                &format!(r#"{{"name":"acme/demo","bin":{bin}}}"#),
+            )]);
+            let found = manifest_entries(&dir, Lang::Php);
+            let _ = std::fs::remove_dir_all(&dir);
+            found
+                .into_iter()
+                .map(|e| (e.kind, e.path, e.name))
+                .collect::<Vec<_>>()
+        };
+        let one = entries(r#""bin/demo""#);
+        assert_eq!(
+            one,
+            [("cli", "bin/demo".to_string(), Some("demo".to_string()))]
+        );
+        assert_eq!(entries(r#"["bin/demo"]"#), one);
+        assert_eq!(entries(r#"["./bin/a","bin/b"]"#).len(), 2);
+        assert!(entries("null").is_empty());
+    }
+
+    #[test]
+    fn a_manifest_with_a_byte_order_mark_still_names_its_entry_points() {
+        let dir = repo(&[(
+            "package.json",
+            "\u{feff}{\"name\":\"demo\",\"bin\":{\"demo\":\"./cli.js\"}}",
+        )]);
+        let entries = manifest_entries(&dir, Lang::Ts);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].path, "cli.js");
+        assert_eq!(entries[0].name.as_deref(), Some("demo"));
+    }
+
+    #[test]
+    fn a_csproj_output_type_is_read_without_case_and_without_comments() {
+        let kinds = |project: &str| {
+            let dir = repo(&[("Tool/Tool.csproj", project)]);
+            let found = manifest_entries(&dir, Lang::Csharp);
+            let _ = std::fs::remove_dir_all(&dir);
+            found.into_iter().map(|e| e.kind).collect::<Vec<_>>()
+        };
+        let project = |body: &str| {
+            format!(
+                r#"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>{body}</PropertyGroup></Project>"#
+            )
+        };
+        assert_eq!(kinds(&project("<OutputType>Exe</OutputType>")), ["cli"]);
+        assert_eq!(kinds(&project("<OutputType>exe</OutputType>")), ["cli"]);
+        assert_eq!(kinds(&project("<OutputType> EXE </OutputType>")), ["cli"]);
+        // Only in a comment: a library.
+        assert!(kinds(&project("<!-- <OutputType>Exe</OutputType> -->")).is_empty());
+        assert!(kinds(&project("<OutputType>Library</OutputType>")).is_empty());
+        // The web SDK named only in a comment is not a server either.
+        let commented_web =
+            r#"<Project Sdk="Microsoft.NET.Sdk"><!-- Microsoft.NET.Sdk.Web --></Project>"#;
+        assert!(kinds(commented_web).is_empty());
+        let web = r#"<Project Sdk="Microsoft.NET.Sdk.Web"></Project>"#;
+        assert_eq!(kinds(web), ["server"]);
     }
 
     #[test]
