@@ -338,12 +338,19 @@ pub fn record(
     let ran = run_cases(&exe, cases, &work, "Swift driver (record)", sandbox)?;
     let mut lines = String::new();
     let mut timed_out = Vec::new();
+    let mut dropped = Vec::new();
     let mut recorded = std::collections::HashSet::new();
     for (case, ran) in cases.iter().zip(ran) {
         let fields = match ran {
             Ran::Fields(fields) => fields,
             Ran::Trap(message) => trap_fields(&message),
-            Ran::Skipped => continue,
+            Ran::Skipped => {
+                dropped.push(crate::harness::dropped_case(
+                    crate::harness::NOT_ENCODED,
+                    case,
+                ));
+                continue;
+            }
             Ran::TimedOut => {
                 timed_out.push(case.clone());
                 continue;
@@ -366,6 +373,7 @@ pub fn record(
         work.join(crate::harness::TIMED_OUT),
         serde_json::to_string(&timed_out)?,
     )?;
+    crate::harness::write_dropped(&work, cases.len(), &dropped)?;
     let mut asked: Vec<&str> = cases.iter().filter_map(|c| c["fn"].as_str()).collect();
     asked.sort_unstable();
     asked.dedup();
