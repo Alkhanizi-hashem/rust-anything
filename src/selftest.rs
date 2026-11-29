@@ -1176,6 +1176,9 @@ pub fn text(report: &Report) -> String {
     for n in &report.not_run {
         let _ = writeln!(out, "not run: {}", n.reason);
     }
+    if let Some(scratch) = &report.scratch {
+        let _ = writeln!(out, "scratch folder kept: {}", scratch.display());
+    }
     let _ = writeln!(
         out,
         "\n{} caught, {} not caught (known gaps), {} NOT CAUGHT, {} unexpected; correct port {}.",
@@ -1337,5 +1340,14 @@ mod tests {
         assert!(text.contains("not run: go missing"), "{text}");
         assert!(text.contains("correct port did NOT pass"), "{text}");
         assert!(text.trim_end().ends_with("Selftest failed."), "{text}");
+        assert!(!text.contains("scratch folder"), "{text}");
+        let kept = Report {
+            scratch: Some(PathBuf::from("/tmp/ra-selftest-kept")),
+            ..report
+        };
+        assert!(
+            super::text(&kept).contains("scratch folder kept: /tmp/ra-selftest-kept"),
+            "the path is printed with --keep"
+        );
     }
 }
