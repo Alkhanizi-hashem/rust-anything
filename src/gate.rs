@@ -1224,9 +1224,18 @@ pub fn test_counts(crate_dir: &Path) -> TestCounts {
         ignored,
         should_panic,
         known_diffs: Some(known_diff_entries(crate_dir)),
-        recorded_cases: std::fs::read_to_string(crate_dir.join(CASES))
-            .ok()
-            .map(|t| t.lines().filter(|l| !l.trim().is_empty()).count()),
+        recorded_cases: {
+            // `fuzz` and the held-out check put their own cases into `cases.jsonl` for a while
+            // and put the recording back; count it when they are not in the middle of that.
+            let _lock = crate_dir
+                .join(CASES)
+                .exists()
+                .then(|| crate::fuzz::RecordingLock::take(crate_dir).ok())
+                .flatten();
+            std::fs::read_to_string(crate_dir.join(CASES))
+                .ok()
+                .map(|t| t.lines().filter(|l| !l.trim().is_empty()).count())
+        },
         known_diffs_accepted: None,
     }
 }
@@ -1418,7 +1427,7 @@ pub struct GateOutcome {
 
 /// What a caller says out loud to get past a check that fails closed. Each is printed in the
 /// verdict and written to the audit log.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct GateOptions {
     /// `--accept-known-diffs N`: the caller has read the entries of `known-diffs.jsonl` (N of them).
     pub accept_known_diffs: Option<usize>,
@@ -1426,6 +1435,24 @@ pub struct GateOptions {
     pub accept_smaller_recording: bool,
     /// `--accept-dropped N`: `record` could not record N generated cases and the caller knows.
     pub accept_dropped: Option<u64>,
+    /// Fresh inputs per function, and as many perturbed ones, the `held-out` check runs after
+    /// `behavior` passes (`0` turns it off).
+    pub held_out_cases: usize,
+    /// `--held-out-seed N`: draw the held-out inputs from this seed, to replay a failure; the
+    /// clock otherwise, on every run.
+    pub held_out_seed: Option<u64>,
+}
+
+impl Default for GateOptions {
+    fn default() -> Self {
+        Self {
+            accept_known_diffs: None,
+            accept_smaller_recording: false,
+            accept_dropped: None,
+            held_out_cases: HELD_OUT_CASES,
+            held_out_seed: None,
+        }
+    }
 }
 
 /// Format the text output for a `GateOutcome`. Every check's detail begins in the same
@@ -1497,6 +1524,9 @@ fn emit(crate_dir: &Path, checks: &[Check], sent: &mut usize) {
     }
     *sent = checks.len();
 }
+
+/// How many held-out inputs per function `gate` tries when nothing says otherwise.
+pub const HELD_OUT_CASES: usize = 50;
 
 pub fn gate(crate_dir: &Path, node_args: &[String]) -> Result<GateOutcome> {
     gate_with(crate_dir, node_args, &GateOptions::default())
@@ -1909,6 +1939,24 @@ fn run(crate_dir: &Path, node_args: &[String], opts: &GateOptions) -> Result<Gat
                     }
                     checks.push(c);
                 }
+                if d.failed == 0 && d.missing.is_empty() {
+                    if opts.held_out_cases == 0 {
+                        notes.push(
+                            "held-out check off with --held-out-cases 0: only the recorded cases \
+                             were checked"
+                                .into(),
+                        );
+                    }
+                    // The held-out check takes a while: show what is known first.
+                    emit(crate_dir, &checks, &mut sent);
+                    checks.push(held_out_check(
+                        crate_dir,
+                        &manifest,
+                        opts.held_out_cases,
+                        opts.held_out_seed,
+                        node_args,
+                    ));
+                }
                 if !d.stale_known.is_empty() {
                     checks.push(Check {
                         fix: None,
@@ -1956,6 +2004,151 @@ fn run(crate_dir: &Path, node_args: &[String], opts: &GateOptions) -> Result<Gat
         notes,
         ..GateOutcome::default()
     })
+}
+
+/// `word` as one shell word: as it is when it holds only characters a shell leaves alone,
+/// else in single quotes.
+fn shell_word(word: &str) -> String {
+    let plain = !word.is_empty()
+        && word
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c));
+    if plain {
+        word.to_string()
+    } else {
+        format!("'{}'", word.replace('\'', "'\\''"))
+    }
+}
+
+/// Inputs the recording does not hold: fresh ones from a seed taken from the clock (not saved)
+/// and recorded arguments with one change each, run through the original and the port. `diff`
+/// replays recorded cases, which a port can match by memorising them; this is what it cannot.
+/// Skipped, with the reason as the detail, when it is off (`cases` is 0) or `fuzz` has not been
+/// tested for the unit's language.
+fn held_out_check(
+    crate_dir: &Path,
+    manifest: &Manifest,
+    cases: usize,
+    seed: Option<u64>,
+    node_args: &[String],
+) -> Check {
+    let name = "held-out";
+    let skipped = |detail: String| Check {
+        fix: None,
+        name,
+        passed: true,
+        detail,
+    };
+    if cases == 0 {
+        return skipped(
+            "off (--held-out-cases 0): only the recorded cases were checked, and a port that \
+             matches them but not other inputs passes"
+                .into(),
+        );
+    }
+    if let Some(why) = crate::fuzz::unsupported(manifest.language, manifest.kind) {
+        return skipped(format!("skipped: {why}"));
+    }
+    let started = std::time::Instant::now();
+    let outcome = crate::fuzz::held_out(&crate::fuzz::HeldOutOptions {
+        crate_dir,
+        cases,
+        seed,
+        node_args,
+    });
+    let secs = started.elapsed().as_secs_f64();
+    let outcome = match outcome {
+        Ok(o) => o,
+        Err(e) => {
+            return Check {
+                fix: None,
+                name,
+                passed: false,
+                detail: format!("{} ({secs:.1}s)", last_lines(&format!("{e:#}"), 15)),
+            };
+        }
+    };
+    let (total, failed) = (outcome.total(), outcome.failed());
+    // Calls outside the signature (a non-array for an array parameter) are not held-out inputs:
+    // say how many were left out, so the verdict does not read as covering them.
+    let left_out = if outcome.ill_typed == 0 {
+        String::new()
+    } else {
+        format!(
+            "; {} generated input{} outside the declared parameter types left out",
+            outcome.ill_typed,
+            if outcome.ill_typed == 1 { "" } else { "s" }
+        )
+    };
+    if total == 0 {
+        return skipped(format!(
+            "nothing new to try ({secs:.1}s): every input it generated is already in the \
+             recording, so only the recorded cases were checked{left_out}"
+        ));
+    }
+    if failed == 0 && outcome.missing.is_empty() {
+        return skipped(format!(
+            "{} fresh and {} perturbed inputs match the original (seed {}, {secs:.1}s){left_out}",
+            outcome.fresh, outcome.perturbed, outcome.seed
+        ));
+    }
+    let show = |m: &serde_json::Value| {
+        let args = m["args"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .unwrap_or_default();
+        format!(
+            "{}({args}): expected {}, got {}",
+            m["fn"].as_str().unwrap_or_default(),
+            m["expected"],
+            m["actual"]
+        )
+    };
+    let mut detail = match outcome.mismatches.first() {
+        Some(m) => format!(
+            "{failed} of {total} inputs the recording does not hold differ from the original; \
+             shortest: {}",
+            show(m)
+        ),
+        None => format!(
+            "missing exports: {} ({secs:.1}s)",
+            outcome.missing.join(", ")
+        ),
+    };
+    detail.push_str(&format!(
+        "\n{} of {} fresh and {} of {} perturbed inputs differ (seed {}, {secs:.1}s){left_out}",
+        outcome.fresh_failed,
+        outcome.fresh,
+        outcome.perturbed_failed,
+        outcome.perturbed,
+        outcome.seed
+    ));
+    for m in outcome.mismatches.iter().skip(1).take(4) {
+        detail.push_str(&format!("\nalso: {}", show(m)));
+    }
+    Check {
+        fix: Some(format!(
+            "make the port compute what the original computes: it matches the recorded cases and \
+             not these inputs, which are drawn again on every gate. Replay this draw with \
+             `rust-anything gate {dir} --held-out-seed {seed} --held-out-cases {cases}{node}`; \
+             `rust-anything fuzz {dir} --seed {seed} --cases {cases} --keep{node}` adds the fresh \
+             failures to the recording",
+            dir = shell_word(&crate_dir.display().to_string()),
+            seed = outcome.seed,
+            node = node_args
+                .iter()
+                .map(|a| format!(" {}", shell_word(&format!("--node-arg={a}"))))
+                .collect::<String>(),
+        )),
+        name,
+        passed: false,
+        detail,
+    }
 }
 
 /// How many lines carry a `// recorded-literal:` and a `// INFALLIBLE:` comment in the crate, for
@@ -4040,5 +4233,18 @@ mod guard_tests {
     fn test_ranges_cover_only_the_item_under_the_attribute() {
         let code = "#[cfg(test)]\nuse a::b;\nfn keep() {}\n#[test]\nfn t() {\n    x();\n}\nfn keep2() {}\n#[cfg(test)]\nmod tests {\n    fn y() {}\n}\n";
         assert_eq!(test_ranges(code), vec![(1, 2), (4, 7), (9, 12)]);
+    }
+
+    #[test]
+    fn a_replay_word_is_quoted_only_when_a_shell_would_change_it() {
+        assert_eq!(
+            shell_word("--node-arg=--import=tsx"),
+            "--node-arg=--import=tsx"
+        );
+        assert_eq!(shell_word("/tmp/a-b/c.d"), "/tmp/a-b/c.d");
+        assert_eq!(shell_word("a b"), "'a b'");
+        assert_eq!(shell_word("it's"), "'it'\\''s'");
+        assert_eq!(shell_word("$(x)"), "'$(x)'");
+        assert_eq!(shell_word(""), "''");
     }
 }

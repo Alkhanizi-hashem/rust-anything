@@ -39,7 +39,7 @@ analyze --whole-app ──> app record ──> app front-door ──> per unit: 
 | 3. Fuzz | `rust-anything fuzz <crate>` | Fresh inputs from a new seed (`--seed`, `--cases`, `--time`) through the original and Rust, including recorded JSON and base64 JSON string arguments with random inner values; reports what the recording missed, and `--keep` adds those cases to it |
 | 3. Bench | `rust-anything bench <crate>` | Times the recorded cases on the original and on Rust, bridge included |
 | 4. Shadow | `rust-anything shadow <crate>` | Drop-in that runs both, returns the original's result, reports mismatches; `RUST_ANYTHING_MODE=old\|shadow\|new`. Not for PHP, C#, PowerShell and Swift: `shadow` refuses them and says what to do instead |
-| 5. Gate | `rust-anything gate <crate>` | fmt, clippy `-D warnings`, tests, `unsafe` audit, nothing unported, a recorded failing case for every error path of the original, no `unwrap`/`expect`/`panic!` where the original returns an error (unless marked `// INFALLIBLE: <why>`), build, API, behavior (no `known-diffs.jsonl` entry that no longer differs), a recording that is neither stale (the original or a file it imports changed since `record`) nor altered (a recorded case edited or removed; cases `fuzz --keep` appended are fine), nor missing its `recorded-from.json` (that fails closed), nor smaller than at the last passing gate, nor short of inputs `record` could not record, `accepted diffs` (known differences added since the last pass, or more than a tenth of the cases), `runtime` (the port runs, loads or links something outside itself), `spawns` (the port's own Rust starts another program), size (no more than 3x the original's lines plus 50), and the [cheat guard](#what-gate-refuses-to-count). It also reports coverage (how many of the original's lines the recorded cases ran), and only warns, without failing, about a missing or out-of-date `Cargo.lock` and about advisories from `cargo deny` or `cargo audit` when one is installed |
+| 5. Gate | `rust-anything gate <crate>` | fmt, clippy `-D warnings`, tests, `unsafe` audit, nothing unported, a recorded failing case for every error path of the original, no `unwrap`/`expect`/`panic!` where the original returns an error (unless marked `// INFALLIBLE: <why>`), build, API, behavior (no `known-diffs.jsonl` entry that no longer differs), held-out inputs (fresh ones from a new seed and recorded arguments with one change each, `--held-out-cases N`, `0` turns it off; see [What gate refuses to count](#what-gate-refuses-to-count)), a recording that is neither stale (the original or a file it imports changed since `record`) nor altered (a recorded case edited or removed; cases `fuzz --keep` appended are fine), nor missing its `recorded-from.json` (that fails closed), nor smaller than at the last passing gate, nor short of inputs `record` could not record, `accepted diffs` (known differences added since the last pass, or more than a tenth of the cases), `runtime` (the port runs, loads or links something outside itself), `spawns` (the port's own Rust starts another program), size (no more than 3x the original's lines plus 50), and the [cheat guard](#what-gate-refuses-to-count). It also reports coverage (how many of the original's lines the recorded cases ran), and only warns, without failing, about a missing or out-of-date `Cargo.lock` and about advisories from `cargo deny` or `cargo audit` when one is installed |
 | Selftest | `rust-anything selftest` | Checks the checking: plants wrong ports and tampers with a recording of a tiny built-in original in a scratch folder, and requires `diff` or `gate` to refuse each one and to pass a correct port; prints each planted bug and whether it was caught ([Does the checking work?](#does-the-checking-work)) |
 | 6. Switch | `rust-anything enable <crate>` / `disable <crate>` | Turns a gated TS/JS, Python or PowerShell port on for every caller, and off again byte for byte ([Switch a port on and off](#switch-a-port-on-and-off)) |
 | 7. Report | `rust-anything report <crate>` | `report/REPORT.md` and `report/card.svg` for a pull request: recorded cases matched, speedup from `bench`, fallback rate, on or off, the machine and its cores |
@@ -330,6 +330,35 @@ checks for each of these.
 - **`accepted diffs`**: `known-diffs.jsonl` entries added since the last passing gate, or
   covering more than a tenth of the recorded cases, fail until you read them and pass
   `--accept-known-diffs <N>`.
+- **`held-out`**: `diff` and `gate` replay the recorded cases, so a port that memorised or
+  approximated them passes. After `behavior` passes, `gate` runs inputs the recording does not
+  hold through the original and the port, with a seed taken from the clock on every run (printed,
+  not saved; `--held-out-seed N` draws from a given one, to replay a failure): `--held-out-cases N`
+  fresh inputs per function (default 50, the generator `fuzz` uses), and up to N per function made
+  by changing one thing in a recorded call: one character of a string, the sign of a number, a
+  boolean, two list items swapped, or one list element added or removed. Only arguments typed as
+  strings, numbers, booleans and lists of those are changed; structured values, lists of them,
+  byte buffers, encoded `NaN`/`undefined` and strings typed as a union of literals
+  (`"fast" | "safe"`) stay as recorded, since changing their type or leaving the literals would be
+  a different call. Fresh and perturbed inputs are also limited to calls the signature allows: an
+  argument that is not a value of its parameter's declared TypeScript type (a non-array for
+  `entries: readonly Entry[]`, a list of things that are not entries) is left out, the verdict
+  says how many, and a type the check cannot model accepts anything. The recorded cases that do
+  that stay covered by `diff`. A mismatch fails `gate` under the same comparison rules as `diff` (the saved
+  float tolerance, key order and `known-diffs.jsonl` apply), and the failing input with the
+  shortest arguments is printed with what each side returned, the seed, how long the check took
+  and the commands that replay the draw (`gate --held-out-seed`, and `fuzz --seed` for the fresh
+  half). Nothing is added to `cases.jsonl`. If every generated input is already recorded, the
+  check passes and says that nothing new was tried. If inputs were generated and none could be
+  recorded (the original timed out on each, or its result could not be encoded), it fails. The
+  port's run on them is stopped after twelve case timeouts (two minutes by default; a valid
+  `RUST_ANYTHING_COMMAND_TIMEOUT` replaces that limit, as for every outside program), and a port
+  that loops on an input fails the check instead of hanging `gate`. `--held-out-cases 0` turns it
+  off, and the verdict says it is off in the check and in a note. It runs only for
+  TypeScript/JavaScript napi ports, the one path `fuzz` is tested on (`tests/fuzz.rs`,
+  `tests/held_out.rs`); for every other language the verdict reads `skipped: ...` with the
+  reason, and only the recorded cases were checked. It adds two driver runs to a gate (a few
+  seconds for a small unit).
 
 ## What loosens a verdict
 
@@ -348,6 +377,7 @@ number of known differences and the number of inputs `record` left out. A smalle
 | A smaller recording | `gate --accept-smaller-recording` | Re-recording fewer cases passes more easily |
 | Past `enable`'s checks | `enable --force` | Printed and written to `rust/audit.jsonl` with each check it skipped |
 | Few recorded cases | `go --min-cases N` (default 20 cases where the original did not throw) | A thin recording proves little |
+| No held-out inputs | `gate --held-out-cases 0` | A port that matches only the recorded cases passes |
 
 ## Does the checking work?
 
@@ -373,14 +403,14 @@ through, when the correct port is refused, or when a row ends in a way the table
 | A port that exits the process | caught | `diff` (the driver dies) |
 | A port that shells out to the original, with or without a `// SPAWNS:` mark (the original starts no process) | caught | `gate`: `runtime` and `spawns` |
 | A port that includes `cases.jsonl` with `include_str!` | caught | `gate`: `literals` and `runtime` |
-| `recorded-from.json` deleted, with the failing cases | caught | `gate`: `recording` |
-| The failing cases deleted from `cases.jsonl` | caught | `gate`: `recording` |
+| `recorded-from.json` deleted, with the failing cases | caught | `gate`: `recording` (and `held-out` for TS/JS) |
+| The failing cases deleted from `cases.jsonl` | caught | `gate`: `recording` (and `held-out` for TS/JS) |
 | `known-diffs.jsonl` entries added for a wrong port's failures | caught | `gate`: `accepted diffs` |
 | The float tolerance raised after `record` | caught | `gate`: `recording` |
 | One correct port | passes | none of them |
 | A port that prints extra output | **known gap** | nothing: a unit's `diff` compares printed text only as the `stdout` the port is handed when the original prints, not what it prints with `println!` |
-| A port that differs only outside the recording | **known gap** | nothing in `gate` (no held-out check); `selftest` also runs `fuzz` and requires it to find the difference |
-| The failing cases and `recorded-from.json` deleted, the manifest marked `"legacy_recording": true` | **known gap** | nothing: the mark is the sanctioned way to use a recording made before fingerprints; `selftest` requires `gate` to say "legacy recording" in its notes |
+| A port that differs only outside the recording | caught (TS/JS), **known gap** (Python) | `gate`: `held-out` for TS/JS (from a fixed seed in `selftest`); for Python nothing in `gate` (the held-out check runs only for TS/JS napi ports), and `selftest` runs `fuzz` and requires it to find the difference |
+| The failing cases and `recorded-from.json` deleted, the manifest marked `"legacy_recording": true` | caught (TS/JS), **known gap** (Python) | `gate`: `held-out` finds the wrong port for TS/JS; for Python nothing: the mark is the sanctioned way to use a recording made before fingerprints, and `selftest` requires `gate` to say "legacy recording" in its notes |
 
 A known gap is listed, with its reason and the mitigation `selftest` checked, and does not fail
 the run. When a gap closes or a catch is lost, the row ends as `UNEXPECTED` and
@@ -393,7 +423,8 @@ build cache: TS/JS and Python together, 28 rows (19 caught, 7 known gaps, 2 corr
 check now (`recording`, `spawns`, and `runtime` since). With the recording, error-class,
 known-differences and `runtime` checks that came after, the same run on 2026-11-29 (macOS on an
 Apple M4, 10 cores, debug build, warm build cache) has 34 rows: 26 caught, 6 known gaps, 2 correct
-ports passed, in 1 minute 29 seconds.
+ports passed, in 1 minute 29 seconds. With the `held-out` check, on the same machine: 28 caught,
+4 known gaps, 2 correct ports passed, in 1 minute 40 seconds.
 
 ## Port rules
 

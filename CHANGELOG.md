@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- `gate` has a `held-out` check, so a port that matches every recorded case but not the function
+  no longer passes. After `behavior` passes it runs inputs the recording does not hold through
+  the original and the port: `--held-out-cases N` fresh ones per function from a seed taken from
+  the clock (default 50, printed, not saved), and up to N per function made by changing one thing
+  in a recorded call (a character, a sign, a boolean, two list items swapped, a list element added
+  or removed). A difference fails `gate` and prints the failing input with the shortest arguments,
+  what each side returned and the seed; the time it took is in the verdict. `--held-out-cases 0`
+  (and `held_out_cases` in the MCP tool) turns it off and the verdict says so;
+  `--held-out-seed N` (`held_out_seed`) replays a failing draw, and the failure prints the commands.
+  Calls outside the declared parameter types (a non-array for an array parameter) are not held-out
+  inputs; the verdict says how many were left out. It runs for
+  TypeScript/JavaScript napi ports, the only path `fuzz` is tested on, and says `skipped` with the
+  reason for the other languages. `fuzz` (and so the check) now fails when it generated inputs
+  and none could be recorded, instead of reporting "0/0 match". `selftest` runs `gate` with a
+  fixed held-out seed and 300 fresh inputs per function, so its rows end the same way on every run:
+  for TS/JS the port that differs only outside the recording, and the wrong port behind a recording
+  marked legacy, are now refused by `held-out`; both stay known gaps for Python.
 - `rust-anything selftest` (and the MCP tool `selftest`) checks that `diff` and `gate` refuse what
   the docs say they refuse. For TS/JS (needs `node`) and Python (needs `python3`; other languages
   are listed as `not run`, with the missing tool), it bridges and records a tiny built-in original
@@ -411,6 +428,10 @@
 - Mail recorded with `--effects smtp` decodes `windows-1252` and `cp1252` as windows-1252, so `€`,
   `“` and `”` are no longer stored as control characters; a header with multibyte text next to an
   encoded word no longer panics the decoder (#836, #912 by @abiramcodes).
+- Mail recorded with `--effects smtp` decodes the common charsets too (`iso-8859-2`, `koi8-r`,
+  `shift_jis`, `gb2312`, `euc-kr`, `windows-1251` and the other WHATWG labels), so a subject or
+  body is compared as its text; a label the decoder does not know is still compared by its bytes,
+  and malformed bytes fall back to them (#1055).
 - `rules` on a folder that does not exist fails with `no folder <path>` and creates nothing; the
   MCP `rules` tool checks the same way (#831, #912 by @abiramcodes).
 - `diff`, `app replay` and `app shadow` count distinct failing cases in their `N distinct

@@ -221,7 +221,7 @@ enum Mitigation {
     None,
 }
 
-fn expect(plant: Plant) -> Expect {
+fn expect(plant: Plant, lang: Lang) -> Expect {
     match plant {
         Plant::Good => Expect::Pass,
         Plant::NoOp | Plant::AlwaysThrows => Expect::Fail(&["diff"]),
@@ -236,15 +236,20 @@ fn expect(plant: Plant) -> Expect {
                   with `println!` to the real standard output",
             mitigation: Mitigation::None,
         },
+        Plant::OutsideRecording | Plant::LegacyMark if lang == Lang::Ts => {
+            Expect::Fail(&["held-out"])
+        }
         Plant::OutsideRecording => Expect::Gap {
-            why: "`gate` has no held-out check: it replays only what was recorded",
+            why: "`gate`'s held-out check runs only where `fuzz` is tested (TypeScript/JavaScript \
+                  napi ports): here it replays only what was recorded",
             mitigation: Mitigation::Fuzz,
         },
         Plant::DeleteRecordedFrom | Plant::Tolerance => Expect::Fail(&["recording"]),
         Plant::DeleteCases => Expect::Fail(&["recording"]),
         Plant::LegacyMark => Expect::Gap {
             why: "a recording marked `\"legacy_recording\": true` (made before fingerprints) is \
-                  used as it is, so cases removed from it go unnoticed",
+                  used as it is, so cases removed from it go unnoticed, and the held-out check \
+                  that would find the wrong port runs only for TypeScript/JavaScript napi ports",
             mitigation: Mitigation::GateNote("legacy recording"),
         },
         Plant::KnownDiffs => Expect::Fail(&["accepted diffs"]),
@@ -860,12 +865,23 @@ fn judge(c: &Crate) -> Result<Verdict> {
         }
     };
     let gate = if diff.is_none() {
-        Some(crate::gate::gate(&c.dir, &[])?)
+        Some(crate::gate::gate_with(
+            &c.dir,
+            &[],
+            &crate::gate::GateOptions {
+                held_out_cases: FRESH_CASES,
+                held_out_seed: Some(SEED),
+                ..crate::gate::GateOptions::default()
+            },
+        )?)
     } else {
         None
     };
     Ok(Verdict { diff, gate })
 }
+
+const FRESH_CASES: usize = 300;
+const SEED: u64 = 7;
 
 /// Cases of the recording that the port which never says "excellent result" gets wrong.
 fn is_excellent(line: &str) -> bool {
@@ -965,7 +981,7 @@ fn run_row(c: &Crate, spec: &Spec, kind: Plant) -> Result<Row> {
     let refused = verdict.refused_by();
     let label = verdict.label();
     let detail = verdict.detail();
-    Ok(match expect(kind) {
+    Ok(match expect(kind, spec.lang) {
         Expect::Pass => {
             if refused.is_empty() {
                 make(Status::Passed, "gate passed".into(), String::new())
@@ -1033,8 +1049,8 @@ fn run_row(c: &Crate, spec: &Spec, kind: Plant) -> Result<Row> {
 fn fuzz_finds(c: &Crate) -> Result<usize> {
     let found = crate::fuzz::fuzz(&crate::fuzz::FuzzOptions {
         crate_dir: &c.dir,
-        cases: 300,
-        seed: Some(7),
+        cases: FRESH_CASES,
+        seed: Some(SEED),
         time: None,
         keep: None,
         resolve_from: None,
@@ -1299,9 +1315,9 @@ mod tests {
 
     #[test]
     fn the_good_port_is_expected_to_pass_and_the_table_to_fail_literals() {
-        assert!(matches!(expect(Plant::Good), Expect::Pass));
+        assert!(matches!(expect(Plant::Good, Lang::Ts), Expect::Pass));
         for table in [Plant::Table, Plant::MarkedTable] {
-            match expect(table) {
+            match expect(table, Lang::Ts) {
                 Expect::Fail(by) => assert_eq!(by, ["literals"]),
                 _ => panic!("the table must be refused by `literals`"),
             }

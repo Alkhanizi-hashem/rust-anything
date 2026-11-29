@@ -173,6 +173,19 @@ struct TypesByName<'a> {
     by_name: std::collections::HashMap<&'a str, &'a LocalType>,
 }
 
+// How many `walk` steps this thread ran: the count a timing test cannot give (issue #1058).
+// Per thread, not per process: tests run in parallel, and other tests walk types of their own, so a
+// shared counter would mix their steps into this one's.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static WALK_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn take_walk_steps() -> usize {
+    WALK_STEPS.with(|steps| steps.replace(0))
+}
+
 impl<'a> TypesByName<'a> {
     /// The first type of each name, which is the one a linear search finds.
     fn new(types: &'a [LocalType]) -> Self {
@@ -263,6 +276,10 @@ impl<'a> TypesByName<'a> {
         if !seen.insert(name) {
             return false;
         }
+        // A type is visited once, whatever the graph: an unwinding walk visits it again per edge,
+        // which is the quadratic shape this counts (issue #1058).
+        #[cfg(test)]
+        WALK_STEPS.with(|steps| steps.set(steps.get() + 1));
         let Some(t) = self.by_name.get(name) else {
             return false;
         };
@@ -3145,28 +3162,66 @@ mod tests {
     }
 
     #[test]
-    fn has_functions_stays_fast_when_thousands_of_types_mention_each_other() {
-        // 1,000 types each mentioning all the others, none with a function member: the whole graph
-        // is explored. A scan of the type list and of the visited list per step takes billions of
-        // comparisons; a lookup per step takes a couple of million.
-        let count = 1_000;
-        let names: Vec<String> = (0..count).map(|i| format!("T{i}")).collect();
-        let types: Vec<LocalType> = names
-            .iter()
-            .map(|n| {
-                let body: Vec<String> = names.iter().map(|m| format!("  f{m}: {m}")).collect();
-                local_type(n, &format!("interface {n} {{\n{}\n}}", body.join("\n")))
-            })
-            .collect();
-        let started = std::time::Instant::now();
-        assert!(!TypesByName::new(&types).has_functions("T0"));
-        // About 1 s in a debug build on a quiet machine (about 5 s on a macOS runner while the
-        // other tests run beside it). The slow version this guards against needs minutes, so the
-        // limit leaves a loaded machine room without letting a quadratic scan through.
+    fn the_walk_counter_belongs_to_the_thread_that_walked() {
+        // Issue #1058's review: the count has to be per thread, and the test has to show it even when
+        // the storage is shared — so the main thread leaves its count pending while the child walks.
+        let types = vec![local_type("T0", "interface T0 {\n  f: number\n}")];
+        let by_name = TypesByName::new(&types);
+        // How many steps this fixture costs in the main thread.
+        take_walk_steps();
+        assert!(!by_name.has_functions("T0"));
+        let mine = take_walk_steps();
+        assert!(mine > 0, "the fixture walks something");
+
+        // Start again and leave the counter pending: a shared counter would then hold the child's
+        // steps as well, and the final read would be larger than `mine`.
+        take_walk_steps();
+        assert!(!by_name.has_functions("T0"));
+        let child = std::thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    take_walk_steps();
+                    assert!(!by_name.has_functions("T0"));
+                    take_walk_steps()
+                })
+                .join()
+                .unwrap()
+        });
+        assert!(child > 0, "the child counts its own steps");
+        assert_eq!(
+            take_walk_steps(),
+            mine,
+            "the main thread's count is its own: the child's {child} steps are not in it"
+        );
+    }
+
+    #[test]
+    fn has_functions_walks_each_type_once_per_size() {
+        let steps = |count: usize| {
+            let names: Vec<String> = (0..count).map(|i| format!("T{i}")).collect();
+            let types: Vec<LocalType> = names
+                .iter()
+                .map(|n| {
+                    let body: Vec<String> = names.iter().map(|m| format!("  f{m}: {m}")).collect();
+                    local_type(n, &format!("interface {n} {{\n{}\n}}", body.join("\n")))
+                })
+                .collect();
+            let by_name = TypesByName::new(&types);
+            take_walk_steps();
+            assert!(
+                !by_name.has_functions("T0"),
+                "no type has a function member"
+            );
+            take_walk_steps()
+        };
+        let small = steps(250);
+        let large = steps(1_000);
+        assert!(small >= 250, "250 types took only {small} steps");
+        assert!(small <= 3 * 250, "250 types took {small} steps");
+        assert!(large <= 3 * 1_000, "1,000 types took {large} steps");
         assert!(
-            started.elapsed() < std::time::Duration::from_secs(30),
-            "took {:?}",
-            started.elapsed()
+            large <= 6 * small,
+            "1,000 types took {large} steps against {small} for 250: that is not linear"
         );
     }
 

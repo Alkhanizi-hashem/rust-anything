@@ -1,5 +1,6 @@
 //! Mail decoding for recorded SMTP effects: encoded-word headers and part bodies in
-//! windows-1252 (printable punctuation in 0x80..=0x9F) and Latin-1 (byte for byte).
+//! windows-1252 (printable punctuation in 0x80..=0x9F), Latin-1 (byte for byte) and the
+//! common charsets, with an unknown label kept as its bytes.
 
 use rust_anything::mime::format_email;
 
@@ -23,6 +24,24 @@ fn latin1_header_decodes_byte_for_byte() {
 }
 
 #[test]
+fn iso_2022_jp_encoded_words_stay_separate_in_a_header() {
+    let out = format_email(
+        "Subject: =?iso-2022-jp?Q?=1B$B$\"=1B(B?= =?iso-2022-jp?Q?=1B$B$\"=1B(B?=\r\n\r\n",
+    );
+    assert!(out.contains("Subject: ああ\n"), "{out}");
+}
+
+#[test]
+fn utf_16_body_reads_the_bom() {
+    let mail = "Content-Type: text/plain; charset=\"utf-16\"\r\n\
+                Content-Transfer-Encoding: base64\r\n\
+                \r\n\
+                /v8AQQ==\r\n";
+    let out = format_email(mail);
+    assert!(out.contains("part text/plain\nA\n"), "{out}");
+}
+
+#[test]
 fn headers_with_multibyte_text_around_encoded_words_decode() {
     // Plain multibyte text, as a mailer that needs no encoding writes it.
     let out = format_email("Subject: é\r\n\r\n");
@@ -39,12 +58,11 @@ fn headers_with_multibyte_text_around_encoded_words_decode() {
     assert!(out.contains("Subject: é a\n"), "{out}");
 }
 
-/// A message in a charset the parser has no table for, with the subject and the body in
-/// windows-1251 as an encoded word and base64.
-fn cyrillic(subject_b64: &str, body_b64: &str) -> String {
+/// A message with the subject and the body in `charset`, as an encoded word and base64.
+fn encoded(charset: &str, subject_b64: &str, body_b64: &str) -> String {
     format!(
-        "Subject: =?windows-1251?B?{subject_b64}?=\r\n\
-         Content-Type: text/plain; charset=\"windows-1251\"\r\n\
+        "Subject: =?{charset}?B?{subject_b64}?=\r\n\
+         Content-Type: text/plain; charset=\"{charset}\"\r\n\
          Content-Transfer-Encoding: base64\r\n\
          \r\n\
          {body_b64}\r\n"
@@ -52,13 +70,51 @@ fn cyrillic(subject_b64: &str, body_b64: &str) -> String {
 }
 
 #[test]
-fn two_different_texts_in_an_undecoded_charset_do_not_read_as_the_same() {
-    // "Привет" and "Прощай" in windows-1251: the same length, different bytes.
-    let privet = cyrillic("0O7odeI=", "0O7odeI=");
-    let proschai = cyrillic("0O7vYXk=", "0O7vYXk=");
+fn common_charsets_decode_in_headers_and_bodies() {
+    // ISO-8859-2 "Zażółć".
+    let out = format_email("Subject: =?iso-8859-2?B?WmG/87Pm?=\r\n\r\n");
+    assert!(out.contains("Subject: Zażółć\n"), "{out}");
+
+    // KOI8-R "привет" in a quoted-printable body.
+    let mail = "Content-Type: text/plain; charset=\"koi8-r\"\r\n\
+                Content-Transfer-Encoding: quoted-printable\r\n\
+                \r\n\
+                =D0=D2=C9=D7=C5=D4\r\n";
+    let out = format_email(mail);
+    assert!(out.contains("part text/plain\nпривет\n"), "{out}");
+
+    // Shift_JIS "こんにちは" in a base64 body.
+    let mail = "Content-Type: text/plain; charset=\"shift_jis\"\r\n\
+                Content-Transfer-Encoding: base64\r\n\
+                \r\n\
+                grGC8YLJgr+CzQ==\r\n";
+    let out = format_email(mail);
+    assert!(out.contains("part text/plain\nこんにちは\n"), "{out}");
+
+    // windows-1251 "Привет" in both a header and a body.
+    let out = format_email(&encoded("windows-1251", "z/Do4uXy", "z/Do4uXy"));
+    assert!(out.contains("Subject: Привет\n"), "{out}");
+    assert!(out.contains("part text/plain\nПривет\n"), "{out}");
+}
+
+#[test]
+fn windows_1251_texts_decode_and_stay_distinct() {
+    let privet = format_email(&encoded("windows-1251", "z/Do4uXy", "z/Do4uXy"));
+    let proschai = format_email(&encoded("windows-1251", "z/Du+eDp", "z/Du+eDp"));
+    assert!(privet.contains("Subject: Привет\n"), "{privet}");
+    assert!(privet.contains("part text/plain\nПривет\n"), "{privet}");
+    assert!(proschai.contains("Subject: Прощай\n"), "{proschai}");
+    assert_ne!(privet, proschai, "{privet}\n{proschai}");
+}
+
+#[test]
+fn two_different_texts_in_an_unknown_charset_do_not_read_as_the_same() {
+    // The same words, declared in a label the parser does not know.
+    let privet = encoded("x-no-such-charset", "z/Do4uXy", "z/Do4uXy");
+    let proschai = encoded("x-no-such-charset", "z/Du+eDp", "z/Du+eDp");
     let (a, b) = (format_email(&privet), format_email(&proschai));
     assert_ne!(a, b, "{a}\n{b}");
-    assert!(a.contains("windows-1251 bytes:"), "{a}");
+    assert!(a.contains("x-no-such-charset bytes:"), "{a}");
     assert!(!a.contains('\u{fffd}'), "{a}");
     assert_eq!(a, format_email(&privet));
 }

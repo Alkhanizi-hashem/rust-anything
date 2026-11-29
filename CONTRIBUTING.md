@@ -73,7 +73,8 @@ paths in what you commit. CI runs it on every file.
   - `tests/library.rs`: whole-library ports.
   - `tests/effects.rs`: side effects (mail sent, rows written) that make a replay fail even when
     the output matches.
-  - `tests/mime.rs`: mail headers and parts decoded for recording, in windows-1252 and Latin-1.
+  - `tests/mime.rs`: mail headers and parts decoded for recording, in windows-1252, Latin-1 and
+    the common charsets, with an unknown label kept as its bytes.
   - `tests/fuzz.rs`: `fuzz` and `record --pin-clock`.
   - `tests/audit.rs`: the audit log (`rust/audit.jsonl`) that `enable`/`disable` append to, and
     what `log` and the MCP `log` tool read back from it.

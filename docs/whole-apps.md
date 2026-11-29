@@ -248,7 +248,7 @@ rust-anything app lift .
   difference (`optional_headers` lists the ones only some runs of the original sent); a case you
   wrote by hand lists the headers it cares about and ignores the rest. `curl` examples the recorder
   cannot read are named when recording (and in `--json` as `skipped_examples`). Mail in a charset
-  the parser has no table for (windows-1251, Shift_JIS...) is compared by its bytes, and
+  the parser does not know is compared by its bytes; the common charsets are decoded, and
   `Reply-To`, `Sender`, `In-Reply-To`, `References`, `List-Unsubscribe`, `List-Id`, `X-Priority`
   and `Importance` are part of the recorded message.
 - The front door is an axum server that starts the original on a port of its own and proxies
