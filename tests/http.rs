@@ -539,6 +539,52 @@ fn http_replay_compares_the_headers_the_original_sent_and_those_it_did_not() {
 }
 
 #[test]
+fn curl_examples_the_recorder_cannot_read_are_listed() {
+    let Some(python) = common::python() else {
+        return;
+    };
+    let repo = std::env::temp_dir().join(format!("rust-anything-http-curl-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&repo);
+    std::fs::create_dir_all(&repo).unwrap();
+    std::fs::write(repo.join("server.py"), HEADER_SERVER).unwrap();
+    std::fs::write(
+        repo.join("README.md"),
+        "```sh\ncurl http://localhost:8080/a\ncurl --compressed -u admin:secret http://localhost:8080/admin\ncurl --frobnicate http://localhost:8080/b\n```\n",
+    )
+    .unwrap();
+    let out = app::record(&RecordOptions {
+        repo: &repo,
+        run: &[python.to_string(), "server.py".to_string()],
+        inputs: None,
+        normalize: &[],
+        name: None,
+        traps: false,
+        timeout_secs: None,
+        http: Some(true),
+        server_args: None,
+        fresh: None,
+        pace_ms: None,
+        port: None,
+        float_tolerance: None,
+        float_files: &[],
+        effects: None,
+        ready_secs: None,
+        ready_request: None,
+        sandbox: false,
+    })
+    .unwrap();
+    let _ = std::fs::remove_dir_all(&repo);
+    assert_eq!(out.examples, 1, "{out:?}");
+    assert!(
+        out.skipped_examples
+            .iter()
+            .any(|l| l.contains("--frobnicate")),
+        "{:?}",
+        out.skipped_examples
+    );
+}
+
+#[test]
 fn http_replay_sends_cases_in_the_order_they_were_recorded() {
     // Recording sends requests in case-name order. Replay must too: sorted as file names,
     // `add-again.toml` comes before `add.toml`, and a server with state answers differently.

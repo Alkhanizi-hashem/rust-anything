@@ -1820,6 +1820,10 @@ pub struct RecordOutcome {
     pub timed_out: Vec<String>,
     /// The cases this recording wrote.
     pub recorded: Vec<String>,
+    /// `curl` lines in the README or scripts the recorder could not read (an option it does not
+    /// know, a shell operator): they are not cases, so nothing checks what they show.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped_examples: Vec<String>,
     /// Cases the last recording in this folder wrote and this one did not (a timeout included):
     /// removed, apart from files a case that stays reads (`fs.base`).
     pub stale: Vec<String>,
@@ -2425,6 +2429,7 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
         unstable: Vec::new(),
         timed_out: Vec::new(),
         recorded: Vec::new(),
+        skipped_examples: Vec::new(),
         stale: Vec::new(),
         kept: Vec::new(),
     };

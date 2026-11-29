@@ -1036,6 +1036,37 @@ impl Drop for HiddenOriginal {
     }
 }
 
+/// What the recording checks that the lifted `cargo test` (trycmd) does not: it reads command
+/// lines, standard streams and written files, and nothing the recording added besides.
+fn trycmd_gaps(repo: &Path, config: Option<&app::Config>) -> Vec<&'static str> {
+    let mut gaps = Vec::new();
+    if let Some(config) = config {
+        if config.effects.is_some() {
+            gaps.push("the effects (HTTP calls, mail, database)");
+        }
+        if config.float_tolerance.is_some() || !config.float_files.is_empty() {
+            gaps.push("the float tolerance");
+        }
+        if !config.normalizers.is_empty() || config.normalize.iter().any(|n| n != "key-order") {
+            gaps.push("the normalizers (timestamps, ids, patterns)");
+        }
+    }
+    let has = |ext: &str| {
+        std::fs::read_dir(app::cases_dir(repo))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|e| e.path().extension().is_some_and(|x| x == ext))
+    };
+    if has("removed") {
+        gaps.push("the files a case removes");
+    }
+    if has(crate::effects::EXT) && !gaps.iter().any(|g| g.starts_with("the effects")) {
+        gaps.push("the effects (HTTP calls, mail, database)");
+    }
+    gaps
+}
+
 /// Lifts the app and, when it did, appends the lift to the repository's audit log.
 pub fn lift(opts: &LiftOptions) -> Result<LiftOutcome> {
     let outcome = lift_app_dir(opts)?;
@@ -1293,14 +1324,26 @@ fn lift_app_dir(opts: &LiftOptions) -> Result<LiftOutcome> {
     for check in gate::rust_checks(&stage_app, &target_dir) {
         checklist.push(Item::from_check("rust/app", check));
     }
+    let gaps = trycmd_gaps(&repo, config.as_ref());
     checklist.push(Item::new(
         "replay in CI",
-        if state.kind != AppKind::Cli || key_order || !skipped.is_empty() || reset.is_some() {
+        if state.kind != AppKind::Cli
+            || key_order
+            || !skipped.is_empty()
+            || reset.is_some()
+            || !gaps.is_empty()
+        {
             Mark::Warn
         } else {
             Mark::Pass
         },
-        if library {
+        if !gaps.is_empty() && state.kind == AppKind::Cli && !library {
+            format!(
+                "rust/app/tests/app_cases.rs runs the cases with trycmd on `cargo test`, which does not check {}: run `rust-anything app replay <repo> --build <the binary>` in CI for those",
+                gaps.join(", ")
+            )
+        } else {
+            String::from(if library {
             "the recorded cases ran through the units' bindings, which the lift removes: `cargo test` on the crates is what CI keeps; turn the cases that matter into Rust tests"
         } else if state.kind == AppKind::Http {
             "trycmd runs command lines only: run `rust-anything app replay <repo> --build <the binary>` in CI for the HTTP cases"
@@ -1314,6 +1357,7 @@ fn lift_app_dir(opts: &LiftOptions) -> Result<LiftOutcome> {
             "rust/app/tests/app_cases.rs runs the cases with trycmd on `cargo test`, which compares JSON as text: also run `rust-anything app replay` in CI for the key-order normalizer"
         } else {
             "rust/app/tests/app_cases.rs runs the recorded cases with trycmd on `cargo test`"
+        })
         },
     ));
     checklist.extend(target_items(&repo, &stage_app, &target_dir));
@@ -1614,6 +1658,29 @@ mod tests {
         // A program that is not the original's is shown, not refused: the hidden replay decides.
         assert_eq!(warnings.len(), 1, "{warnings:?}");
         assert!(warnings[0].contains("`git`"), "{warnings:?}");
+    }
+
+    #[test]
+    fn the_checks_trycmd_does_not_run_are_named() {
+        let repo = crate::app::temp_dir("lift-gaps").unwrap();
+        let config: app::Config = serde_json::from_str(
+            r#"{"schema":"s","name":"t","run":["x"],"normalizers":{"id":"\\d+"},"effects":{}}"#,
+        )
+        .unwrap();
+        let none = trycmd_gaps(&repo, None);
+        assert!(none.is_empty(), "{none:?}");
+        std::fs::create_dir_all(app::cases_dir(&repo)).unwrap();
+        std::fs::write(app::cases_dir(&repo).join("a.removed"), "x\n").unwrap();
+        let gaps = trycmd_gaps(&repo, Some(&config));
+        std::fs::remove_dir_all(&repo).unwrap();
+        assert_eq!(
+            gaps,
+            [
+                "the effects (HTTP calls, mail, database)",
+                "the normalizers (timestamps, ids, patterns)",
+                "the files a case removes"
+            ]
+        );
     }
 
     #[test]
