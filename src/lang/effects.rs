@@ -675,7 +675,17 @@ fn mutated_param(lang: Lang, params: &[&str], code: &str) -> Option<String> {
 /// the source language ([`reason`]). A language is added here only with a test that plants a no-op
 /// port of a mutator and of a printer and expects `diff` to fail (`tests/post_call_state.rs`).
 pub fn observes(lang: Lang) -> bool {
-    matches!(lang, Lang::Ts | Lang::Python | Lang::Ruby)
+    matches!(
+        lang,
+        Lang::Ts
+            | Lang::Python
+            | Lang::Ruby
+            | Lang::Go
+            | Lang::Java
+            | Lang::Php
+            | Lang::Csharp
+            | Lang::Kotlin
+    )
 }
 
 /// What a function does that the recording sees: the parameters it changes in place, and whether
@@ -702,6 +712,24 @@ fn stdout_printers(lang: Lang) -> &'static [&'static str] {
         // `STDOUT` is the constant, which swapping `$stdout` does not reach: it stays unseen.
         Lang::Ruby => &[
             "puts ", "puts(", "print ", "print(", "pp ", "pp(", "$stdout",
+        ],
+        // `fmt.Fprint*` goes where its writer says, `log` and `println` to standard error.
+        Lang::Go => &["fmt.Print"],
+        // `System.err` is standard error.
+        Lang::Java => &["System.out."],
+        // `println` and `print` write to `System.out`, which the driver swaps.
+        Lang::Kotlin => &["println(", "print(", "System.out."],
+        // `Console.Error` is standard error; `Debug` and `Trace` go to listeners.
+        Lang::Csharp => &["Console.Write"],
+        // `error_log` goes to the log. `print_r($x, true)` returns its text and prints nothing,
+        // which only makes the function "print" for a port that need not.
+        Lang::Php => &[
+            "echo ",
+            "print ",
+            "print(",
+            "printf(",
+            "var_dump(",
+            "print_r(",
         ],
         _ => &[],
     }
@@ -732,6 +760,9 @@ pub fn observed(lang: Lang, params: &[&str], code: &str) -> Observed {
         return Observed::default();
     }
     let code = blank(lang, code);
+    // A PHP array or string is a value: changing the parameter changes a copy. The parameters a
+    // function changes for its caller are the ones taken by reference, which the plugin lists.
+    let params: &[&str] = if lang == Lang::Php { &[] } else { params };
     let mutates = params
         .iter()
         .filter(|p| !p.is_empty() && mutated_param(lang, &[**p], &code).is_some())
@@ -1040,19 +1071,21 @@ mod tests {
 
     #[test]
     fn only_languages_with_a_post_call_test_are_observed() {
-        for lang in [Lang::Ts, Lang::Python, Lang::Ruby] {
-            assert!(observes(lang));
-        }
         for lang in [
+            Lang::Ts,
+            Lang::Python,
+            Lang::Ruby,
             Lang::Go,
             Lang::Java,
             Lang::Kotlin,
             Lang::Php,
             Lang::Csharp,
-            Lang::Powershell,
-            Lang::Swift,
-            Lang::C,
         ] {
+            assert!(observes(lang), "{lang:?}");
+        }
+        // PowerShell and Swift have no toolchain here to plant a no-op port with, and C has
+        // no way to hand printed text back through its ABI.
+        for lang in [Lang::Powershell, Lang::Swift, Lang::C] {
             assert!(
                 !observes(lang),
                 "{lang:?} has no test that plants a no-op port yet"

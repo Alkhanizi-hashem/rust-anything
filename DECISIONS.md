@@ -113,8 +113,8 @@ Choices made so far, with reasons. Each one can be revisited.
 - Shadow mode compares synchronous Rust results; functions that mutate their arguments are run on
   already-mutated input by the second implementation (the generated shadow runs Rust on copies
   taken before the original runs, for the exports that change arguments or print). For TS/JS,
-  Python and Ruby functions `record` keeps the arguments after the call and what the call printed, and
-  `diff` compares both. For every other language `record` and `diff` compare return values only,
+  Python, Ruby, Go, Java, Kotlin, PHP and C# functions `record` keeps the arguments after the call and what the call printed, and
+  `diff` compares both. For PowerShell and Swift `record` and `diff` compare return values only (C also records its out arguments),
   so `bridge` keeps in the original every export that returns nothing, prints or changes an
   argument in place; and in every language one that reads the environment or module state, or takes
   a callback or class instance. The rule is one function (`bridge::js_only_reason` and the

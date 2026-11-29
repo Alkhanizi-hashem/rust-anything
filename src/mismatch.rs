@@ -337,6 +337,7 @@ pub fn locate_value(expected: &Value, actual: &Value) -> At {
             ("args_after", "arguments after the call"),
             ("kwargs_after", "keyword arguments after the call"),
             ("stdout", "stdout"),
+            ("output", "output"),
         ] {
             let (e, a) = (expected.get(key), actual.get(key));
             if e != a {
