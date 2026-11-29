@@ -1207,6 +1207,177 @@ x: list[int] = [1]; y: list[str] = x
 ---
 '''
 
+EXTRA_PROGRAMS = r'''
+def f(a: int, *args, **kwargs) -> int:
+    return a
+x = f(1, 2, k=3)
+---
+def f(a: int, *args, b: str = "x", **kwargs: int):
+    return a
+---
+type D[T] = dict[str, T]
+type E[T] = Callable[[T], int]
+type F[T] = list[T] | None
+type G[T] = tuple[T, ...]
+type H[T] = tuple[int, T]
+x: D[int] = {"a": 1}
+y: E[str] = len
+z: F[int] = [1]
+w: G[int] = (1,)
+v: H[str] = (1, "a")
+u: D[int, int] = {}
+---
+x: {"a": int} = 1
+y: ... = 1
+z: () = ()
+w: [int, str] = 1
+v: (int) = 1
+u: ["a"] = 1
+---
+def f[T](x):
+    pass
+def g[T, U]():
+    pass
+def h[T](x: T) -> T:
+    return x
+---
+type T = int
+x, T = 1, 2
+T, y = 1, 2
+[a, T] = [1, 2]
+---
+t = (1, 2, 3)
+a = t[3:]
+b = t[:3]
+c = t[4:]
+d = t[-3:]
+e = t[-4:]
+f = t[:-4]
+g = t[2::-1]
+h = t[3::-1]
+i = t[4::-1]
+j = t[-1::-1]
+k = t[-4::-1]
+l = t[:-4:-1]
+m = t[:-3:-1]
+n = t[0::1]
+o = t[3:3]
+p = t[::3]
+q = t[1:3:2]
+r = t[:0:-1]
+s = t[:-1:-1]
+---
+def f(c: Callable, a: Any):
+    c(1 + "a")
+    a(1 + "a")
+    c(x=1 + "a")
+    return c(1)
+---
+def g(d: dict[str | int, int], e: dict[object, int], h: dict[Any, int], i: dict[str, int]):
+    print(**d)
+    print(**e)
+    print(**h)
+    print(**i)
+---
+def f(a: Any | int, b: Any | str, c: Never | int):
+    x = a[0]
+    y = a.b
+    z = a + 1
+    w = b[0]
+    v = c[0]
+---
+def f(a: tuple[int, str] | list[int], b: tuple[int] | str, c: tuple[int] | dict[str, int]):
+    x = a["k"]
+    y = b["k"]
+    z = c["k"]
+    w = a[5]
+    v = a[-5]
+---
+def f():
+    if 1 + "a":
+        pass
+    for i in 1:
+        pass
+    x = 1 + "a"
+    return [y for y in 1]
+---
+a, b, c = (1, 2)
+d, e = (1, 2, 3)
+f, g = (1,)
+h, i = ()
+j, k, l = (1, "a", 2.5)
+m: int = j
+n: str = k
+---
+x: list[int] | list[str] = []
+x[0] = 1.5
+x[0] = 1
+x[0] = "a"
+y: dict[str, int] | dict[int, int] = {}
+y["a"] = "b"
+y[1] = 2
+---
+def f(a, *, b=1):
+    pass
+def g(a, b=1, *, c, d=2):
+    pass
+def h(a, *args, b):
+    pass
+def i(**kw):
+    pass
+def j(a, *args, **kw):
+    pass
+def k(*, a):
+    pass
+x = f
+y = g
+z = h
+w = i
+v = j
+u = k
+---
+def f(a, *, b=1):
+    pass
+g: Callable[[int], None] = f
+h: Callable[..., None] = f
+def i(**kw):
+    pass
+j: Callable[[int], None] = i
+k: Callable[..., None] = i
+---
+x: int = 1
+print(*[1, 2])
+print(**{"a": 1})
+len(*[1])
+len(*[])
+str(*["a"])
+len(**{})
+x = len(*1)
+---
+def f(a: int, b: str):
+    pass
+f(*[1, "a"])
+f(*[1])
+f(**{"a": 1, "b": "x"})
+f(*[1], **{"b": "x"})
+f(1, *["a"])
+f(*(1, "a"))
+f(*["a", 1])
+f(*[1, 2, 3])
+---
+x = native
+y: Callable = native.glob
+z = glob
+w = glob(["a"], ["b"])
+v = glob(x=1)
+u = glob(include=["a"])
+t = select({})
+s = select()
+r = depset(a=1)
+q = provider(1, 2, x=3)
+---
+'''
+
 EXPRS = r'''
 1 + 1
 1 + "a"
@@ -1317,11 +1488,21 @@ struct(a=1).a
 ...
 a.b
 f(
+1 and fail('a')
+1 or fail('a')
+fail('a') and 1
+fail('a') or 1
+[1] and fail('a')
+len(*[1])
+len(**{})
+str(*[])
+(1, 2, 3)[3:]
+(1, 2, 3)[2::-1]
 '''
 
 
 def systematic():
-    vals = ["1", "1.5", "'a'", "[1]", "['a']", "(1, 2)", "(1, 'a')", "{'a': 1}", "{1}", "None", "True", "len", "[]", "{}"]
+    vals = ["fail('a')", "1", "1.5", "'a'", "[1]", "['a']", "(1, 2)", "(1, 'a')", "{'a': 1}", "{1}", "None", "True", "len", "[]", "{}"]
     binops = ["+", "-", "*", "/", "//", "%", "&", "|", "^", "<<", ">>", "in", "not in", "==", "!=", "<", "<=", ">", ">=", "and", "or"]
     for op in binops:
         for a in vals:
@@ -1392,7 +1573,7 @@ def main():
     seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1
     os.makedirs(out, exist_ok=True)
     rng = random.Random(seed)
-    programs = [p.strip("\n") + "\n" for p in PROGRAMS.split("\n---\n")]
+    programs = [p.strip("\n") + "\n" for p in (PROGRAMS + EXTRA_PROGRAMS.rstrip().rstrip("'").strip()).split("\n---\n") if p.strip()]
     exprs = [e for e in EXPRS.strip().split("\n")]
     small = []
     option_sets = [OPT, (True, False, False, False, False, False), (True, True, True, False, False, False), (True, False, True, True, True, True)]
@@ -1402,6 +1583,11 @@ def main():
         small.append(row(p, 1, 0))
         for o in option_sets[1:]:
             small.append(row(p, 1, 1, o))
+    for p in programs:
+        lines = p.rstrip("\n").split("\n")
+        if len(lines) > 1 and not any(l.startswith((" ", "def")) for l in lines):
+            for l in lines:
+                small.append(row(l + "\n", 1, 1))
     for e in exprs:
         small.append(row(e, 2, 0))
         small.append(row(e, 2, 1, option_sets[1]))
