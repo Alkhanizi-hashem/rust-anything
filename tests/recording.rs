@@ -1050,3 +1050,86 @@ fn record_inputs_rejects_non_object_kwargs_on_python_and_ruby() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A bridged and recorded Python unit, for the checks `gate` makes on the recording itself.
+fn recorded_twice(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    let root = project(
+        name,
+        &[
+            (
+                "pyproject.toml",
+                "[project]\nname = \"twice\"\nversion = \"0.1.0\"\n",
+            ),
+            ("twice.py", "def twice(n: int) -> int:\n    return n * 2\n"),
+        ],
+    );
+    let cli = env!("CARGO_BIN_EXE_rust-anything");
+    let crate_dir = root.join("port");
+    for args in [
+        vec![
+            "bridge".as_ref(),
+            root.as_os_str(),
+            "twice.py".as_ref(),
+            "--out".as_ref(),
+            crate_dir.as_os_str(),
+        ],
+        vec!["record".as_ref(), crate_dir.as_os_str()],
+    ] {
+        let out = Command::new(cli).args(&args).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+    (root, crate_dir)
+}
+
+#[test]
+fn a_recording_without_recorded_from_cannot_be_verified() {
+    if !common::have("python3") {
+        return;
+    }
+    let (root, crate_dir) = recorded_twice("unverifiable");
+    let manifest = Manifest::load(&crate_dir).unwrap();
+    assert_eq!(recording::unverifiable(&crate_dir, &manifest), None);
+    std::fs::remove_file(crate_dir.join(recording::RECORDED_FROM)).unwrap();
+    let why = recording::unverifiable(&crate_dir, &manifest).expect("a missing file is refused");
+    assert!(why.contains("recorded-from.json is missing"), "{why}");
+    // No cases, nothing to verify.
+    std::fs::remove_file(crate_dir.join(rust_anything::harness::CASES)).unwrap();
+    assert_eq!(recording::unverifiable(&crate_dir, &manifest), None);
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_float_tolerance_raised_after_recording_is_tampering() {
+    if !common::have("python3") {
+        return;
+    }
+    let (root, crate_dir) = recorded_twice("tolerance");
+    assert_eq!(recording::cases_tampered(&crate_dir), None);
+    let mut manifest = Manifest::load(&crate_dir).unwrap();
+    manifest.float_tolerance = Some(0.5);
+    manifest.save(&crate_dir).unwrap();
+    let why = recording::cases_tampered(&crate_dir).expect("a raised tolerance is refused");
+    assert!(why.contains("larger than the none"), "{why}");
+    // Recording under the tolerance makes it the recorded one; a smaller one is always fine.
+    let cli = env!("CARGO_BIN_EXE_rust-anything");
+    let out = Command::new(cli)
+        .args(["record", "--float-tolerance", "0.5"])
+        .arg(&crate_dir)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(recording::cases_tampered(&crate_dir), None);
+    manifest.float_tolerance = Some(0.25);
+    manifest.save(&crate_dir).unwrap();
+    assert_eq!(recording::cases_tampered(&crate_dir), None);
+    // A recording made before the tolerance was saved has nothing to compare with.
+    let path = crate_dir.join(recording::RECORDED_FROM);
+    let mut saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    saved.as_object_mut().unwrap().remove("float_tolerance");
+    std::fs::write(&path, saved.to_string()).unwrap();
+    manifest.float_tolerance = Some(0.9);
+    manifest.save(&crate_dir).unwrap();
+    assert_eq!(recording::cases_tampered(&crate_dir), None);
+    std::fs::remove_dir_all(&root).unwrap();
+}

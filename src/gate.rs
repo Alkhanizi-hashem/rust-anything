@@ -992,6 +992,14 @@ fn run(crate_dir: &Path, node_args: &[String]) -> Result<GateOutcome> {
             detail: why,
         });
     }
+    if let Some(why) = crate::recording::unverifiable(crate_dir, &manifest) {
+        checks.push(Check {
+            fix: None,
+            name: "recording",
+            passed: false,
+            detail: why,
+        });
+    }
     if let Some(why) = crate::recording::cases_tampered(crate_dir) {
         checks.push(Check {
             fix: None,

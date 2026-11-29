@@ -291,6 +291,21 @@ Runs the original's code or commands.
 | `crate` | string | yes | Folder of the generated crate (holds rust-anything.json). |
 | `node_args` | string[] |  | Extra arguments for node, e.g. ["--import=tsx"]. |
 
+## Check that diff and gate catch planted bugs
+
+Tool `selftest` · CLI `rust-anything selftest`
+
+Check the checking: bridge and record a tiny built-in original in a scratch folder (TS/JS and Python, each when node or python is on PATH; other languages are listed as `not_run`), then plant deliberately wrong ports and tamper with the recording, and require `diff` or `gate` to refuse each one: a no-op port, an always-throws port, the wrong error type, a hard-coded table of the recorded results, a port that exits the process, shells out to the original or prints extra output, a port that differs only outside the recording, deleted recorded-from.json or cases, added known-diffs entries and a raised float tolerance; one correct port must pass. Returns one row per planted bug (`caught`, `not-caught`, `known-gap`, `passed`, `failed` or `unexpected`, with the check that refused it) and `passed`; a documented known gap is reported but only fails the run with `strict`. Takes minutes: it builds real ports.
+
+Runs the original's code or commands.
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `lang` | string[] |  | Languages to test (`ts`, `python`); every supported one whose toolchain is on PATH when omitted. |
+| `keep` | boolean |  | Leave the scratch folder in place and return where it is. |
+| `strict` | boolean |  | Fail on a documented known gap too, not only on a bug that should have been caught. |
+| `only` | string[] |  | Run only the planted bugs with these ids (`hard-coded-table`, `delete-cases`, ...); all of them when omitted. |
+
 ## Record whole app
 
 Tool `app_record` · CLI `rust-anything app record`

@@ -63,6 +63,21 @@ over a class object, in `bridge`, `analyze` and `profile` alike. A plugin with s
 **A bridge found no functions in a module that exports a list.** `export { a, b as c }` was not
 read. `ts/exports.rs` reads export lists; check `bridge` on a unit written that way.
 
+## Checking the checks
+
+**`gate` kept passing after the recording it checks was deleted.** `cases_tampered` read
+`recorded-from.json` and returned nothing when it was missing, so removing the file and then the
+failing cases from `cases.jsonl` passed; the float tolerance in `rust-anything.json` could be
+raised after `record` for the same reason. `rust-anything selftest` found both. A check that reads
+a file to find tampering must fail when the file is gone, and what it compares against must be
+saved at `record` time, not read from a file the same edit can change.
+
+**A planted bug can be refused for the wrong reason.** A planted port that did not build, or one
+that a tolerance could not forgive (whole numbers match exactly), looked like a catch. Each
+`selftest` row names the check meant to refuse it and ends `UNEXPECTED` when another one did;
+a port that does not build is an error of the selftest, not a catch. When adding a row, run it
+once against the product with the check removed and see it go red.
+
 ## Recording
 
 **Capture code tripped the project's coverage threshold.** Code `record --from-tests` appends to

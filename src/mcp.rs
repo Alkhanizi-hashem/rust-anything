@@ -456,6 +456,11 @@ const TOOL_META: &[ToolMeta] = &[
         "Check definition of done",
         [false, false, true, true],
     ),
+    meta(
+        "selftest",
+        "Check that diff and gate catch planted bugs",
+        [false, false, true, true],
+    ),
     meta("map", "Map the port", [true, false, true, false]),
     meta("rules", "Port rules", [false, false, true, false]),
     meta("log", "Read the audit log", [true, false, true, false]),
@@ -698,6 +703,16 @@ fn tool_schemas() -> Value {
             "name": "gate",
             "description": "Definition of done: fmt, clippy -D warnings, cargo test, unsafe with SAFETY comments only, no unimplemented functions, build, API present, recorded behavior matches, no recorded values hard-coded in the port, no tests or assertions removed since the last passing gate, and the recorded cases not edited.",
             "inputSchema": { "type": "object", "properties": { "crate": crate_dir, "node_args": { "type": "array", "items": { "type": "string" }, "description": "Extra arguments for node, e.g. [\"--import=tsx\"]." } }, "required": ["crate"] },
+        },
+        {
+            "name": "selftest",
+            "description": "Check the checking: bridge and record a tiny built-in original in a scratch folder (TS/JS and Python, each when node or python is on PATH; other languages are listed as `not_run`), then plant deliberately wrong ports and tamper with the recording, and require `diff` or `gate` to refuse each one: a no-op port, an always-throws port, the wrong error type, a hard-coded table of the recorded results, a port that exits the process, shells out to the original or prints extra output, a port that differs only outside the recording, deleted recorded-from.json or cases, added known-diffs entries and a raised float tolerance; one correct port must pass. Returns one row per planted bug (`caught`, `not-caught`, `known-gap`, `passed`, `failed` or `unexpected`, with the check that refused it) and `passed`; a documented known gap is reported but only fails the run with `strict`. Takes minutes: it builds real ports.",
+            "inputSchema": { "type": "object", "properties": {
+                "lang": { "type": "array", "items": { "type": "string" }, "description": "Languages to test (`ts`, `python`); every supported one whose toolchain is on PATH when omitted." },
+                "keep": { "type": "boolean", "description": "Leave the scratch folder in place and return where it is." },
+                "strict": { "type": "boolean", "description": "Fail on a documented known gap too, not only on a bug that should have been caught." },
+                "only": { "type": "array", "items": { "type": "string" }, "description": "Run only the planted bugs with these ids (`hard-coded-table`, `delete-cases`, ...); all of them when omitted." },
+            } },
         },
         {
             "name": "app_record",
@@ -1317,6 +1332,20 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 resolve_from: opt_path("resolve_from")?.as_deref(),
             })?)?
         }
+        "selftest" => {
+            let langs = strings("lang")?
+                .iter()
+                .map(|l| serde_json::from_value(json!(l)))
+                .collect::<Result<Vec<crate::lang::Lang>, _>>()
+                .map_err(|e| anyhow::anyhow!("`lang` must name languages: {e}"))?;
+            serde_json::to_value(crate::selftest::selftest(&crate::selftest::Options {
+                langs: &langs,
+                keep: opt_bool(args, "keep")?.unwrap_or(false),
+                strict: opt_bool(args, "strict")?.unwrap_or(false),
+                only: &strings("only")?,
+                progress: None,
+            })?)?
+        }
         "gate" => serde_json::to_value(gate::gate(
             Path::new(&path("crate")?),
             &strings("node_args")?,
@@ -1903,6 +1932,7 @@ mod tests {
                 "rules",
                 "package",
                 "gate",
+                "selftest",
                 "app_record",
                 "app_replay",
                 "app_front_door",
@@ -2399,6 +2429,14 @@ mod tests {
         assert!(call("fuzz", &json!({ "crate": ".", "time": "10" })).is_err());
         assert!(call("fuzz", &json!({ "crate": ".", "seed": "42" })).is_err());
         assert!(call("fuzz", &json!({ "crate": ".", "cases": -1 })).is_err());
+        // `selftest` checks its arguments before it builds anything.
+        let refused = |args: Value| call("selftest", &args).unwrap_err().to_string();
+        assert!(refused(json!({ "only": ["nope"] })).contains("no planted bug named `nope`"));
+        assert!(refused(json!({ "only": "no-op-port" })).contains("only"));
+        assert!(refused(json!({ "keep": "yes" })).contains("keep"));
+        assert!(refused(json!({ "strict": 1 })).contains("strict"));
+        assert!(refused(json!({ "lang": ["klingon"] })).contains("`lang` must name languages"));
+        assert!(refused(json!({ "lang": ["go"] })).contains("no built-in original for Go"));
         assert!(call("bench", &json!({ "crate": ".", "min_ms": -5 })).is_err());
         assert!(call("report", &json!({ "crate": ".", "min_ms": "100" })).is_err());
         assert!(call("diff", &json!({ "crate": ".", "float_tolerance": "1e-9" })).is_err());

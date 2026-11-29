@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- `rust-anything selftest` (and the MCP tool `selftest`) checks that `diff` and `gate` refuse what
+  the docs say they refuse. For TS/JS (needs `node`) and Python (needs `python3`; other languages
+  are listed as `not run`, with the missing tool), it bridges and records a tiny built-in original
+  in a scratch folder, plants wrong ports one at a time (a no-op, always-throws, the wrong error
+  type, a hard-coded table of the recorded results, one that exits the process, shells out to the
+  original or prints extra output, one that differs only outside the recording) and tampers with the
+  recording (`recorded-from.json` deleted, cases deleted, `known-diffs.jsonl` entries added, the
+  float tolerance raised), and prints each planted bug against the check that refused it. It exits 1
+  when a bug gets through or the correct port is refused; five documented gaps (a port that shells
+  out to the original, one that prints, one that differs only outside the recording, entries in
+  `known-diffs.jsonl`, and in TS/JS the error class) are listed, and `--strict` fails on them too.
+  `tests/selftest.rs` runs it in CI.
+- `gate` now fails the `recording` check when `recorded-from.json` is deleted while `cases.jsonl`
+  is there (deleting it was a way to remove failing cases unnoticed), and when the float tolerance
+  in `rust-anything.json` is larger than the one `record` ran under. `selftest` found both. A port
+  recorded before this has to be recorded again only if it lost `recorded-from.json`; one recorded
+  before the tolerance was saved is not compared.
+
 - `bridge` keeps a Java method in Java when it reads the clock (`System.currentTimeMillis`,
   `Instant.now`, ...) or the machine's default locale, time zone or charset, since a port would read
   the machine it runs on (#745, #1036 by @XiaoBinGan).

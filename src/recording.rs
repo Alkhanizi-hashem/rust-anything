@@ -76,7 +76,14 @@ pub fn save_fingerprint(crate_dir: &Path, m: &Manifest, coverage: Option<&Value>
     let Some((hash, files)) = fingerprint(m) else {
         return Ok(());
     };
-    let mut saved = json!({ "unit": m.unit, "files": files, "fingerprint": hash });
+    // The float tolerance the recording was made under: a later, larger one is a way to make a
+    // wrong port match, so `gate` compares (`cases_tampered`).
+    let mut saved = json!({
+        "unit": m.unit,
+        "files": files,
+        "fingerprint": hash,
+        "float_tolerance": m.float_tolerance,
+    });
     if let Ok(text) = std::fs::read_to_string(crate_dir.join(crate::harness::CASES)) {
         let n = text.lines().count();
         saved["cases"] = json!(n);
@@ -313,12 +320,50 @@ pub fn stale(crate_dir: &Path, m: &Manifest) -> Option<String> {
     })
 }
 
+/// Why the recording cannot be checked against what `record` wrote, if it cannot: cases are
+/// there but `recorded-from.json` is gone, so neither the original's fingerprint nor the cases'
+/// hash can be compared (deleting it is the way to remove cases unnoticed). `None` when the file
+/// is there, or when `record` could not have written one (the original's files are not at hand).
+pub fn unverifiable(crate_dir: &Path, m: &Manifest) -> Option<String> {
+    (crate_dir.join(crate::harness::CASES).exists()
+        && !crate_dir.join(RECORDED_FROM).exists()
+        && fingerprint(m).is_some())
+    .then(|| {
+        format!(
+            "{RECORDED_FROM} is missing, so the {} cannot be checked against what `record` \
+             wrote: record again (`rust-anything record {}`) instead of deleting it",
+            crate::harness::CASES,
+            crate_dir.display()
+        )
+    })
+}
+
 /// Why `cases.jsonl` is no longer what `record` wrote, if it is not: its recorded lines were
-/// edited or removed. Cases appended after them (`fuzz --keep`) are fine. `None` for a recording
-/// made before cases were hashed.
+/// edited or removed, or the float tolerance in the manifest is larger than the one `record` ran
+/// under. Cases appended after them (`fuzz --keep`) are fine. `None` for a recording made before
+/// cases were hashed (or, for the tolerance, before it was saved).
 pub fn cases_tampered(crate_dir: &Path) -> Option<String> {
     let saved: Value =
         serde_json::from_str(&std::fs::read_to_string(crate_dir.join(RECORDED_FROM)).ok()?).ok()?;
+    if let Some(recorded) = saved.get("float_tolerance") {
+        let recorded = recorded.as_f64().unwrap_or(0.0);
+        let now = Manifest::load(crate_dir)
+            .ok()
+            .and_then(|m| m.float_tolerance)
+            .unwrap_or(0.0);
+        if now > recorded {
+            return Some(format!(
+                "the float tolerance is {now} in {}, larger than the {} `record` ran under: \
+                 record again with `--float-tolerance {now}` instead of raising it",
+                crate::bridge::MANIFEST,
+                if recorded > 0.0 {
+                    recorded.to_string()
+                } else {
+                    "none".to_string()
+                }
+            ));
+        }
+    }
     let n = usize::try_from(saved["cases"].as_u64()?).ok()?;
     let hash = saved["cases_hash"].as_str()?;
     let text = std::fs::read_to_string(crate_dir.join(crate::harness::CASES)).unwrap_or_default();
