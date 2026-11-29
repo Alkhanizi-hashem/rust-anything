@@ -1121,10 +1121,15 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 node_args: &node_args,
                 sandbox,
             };
-            let mut out = serde_json::to_value(match profile {
+            let recorded = match profile {
                 Profile::Host => harness::record(&opts)?,
                 Profile::Android => harness::record_android(&opts, device.as_deref())?,
-            })?;
+            };
+            let warning = recorded.mostly_threw();
+            let mut out = serde_json::to_value(recorded)?;
+            if let Some(warning) = warning {
+                out["warning"] = json!(warning);
+            }
             if let Some(c) = captured {
                 out["from_tests"] = c;
             }

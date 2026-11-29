@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `record` warns (CLI and MCP `warning`) when more than half of the recorded cases threw: the
+  generated inputs probably do not fit the function, so the recording mostly checks error paths.
 - A recording can no longer be weakened without a word. A missing or unreadable
   `recorded-from.json` fails `gate`, `diff`, `enable`, `report`, `go` and `map --check` (only
   `"legacy_recording": true` skips it, and the verdict says so); `record` fails and keeps the old

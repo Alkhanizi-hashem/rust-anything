@@ -2746,6 +2746,26 @@ pub struct DroppedCase {
     pub input: String,
 }
 
+impl RecordOutcome {
+    /// Said when most of the recorded cases threw: the generated inputs probably do not fit the
+    /// function (an untyped parameter is given values of every type), so `diff` would mostly check
+    /// an error path and a port that gets the normal path wrong could still match.
+    pub fn mostly_threw(&self) -> Option<String> {
+        mostly_threw(self.cases, self.errors)
+    }
+}
+
+fn mostly_threw(cases: usize, errors: usize) -> Option<String> {
+    (cases >= 5 && errors * 2 > cases).then(|| {
+        format!(
+            "{errors} of {cases} recorded cases threw: the generated inputs probably do not fit the \
+             function's parameters, so the recording mostly checks error paths. Add real inputs \
+             with --inputs, annotate the parameter types, or record the original's own tests \
+             with --from-tests"
+        )
+    })
+}
+
 pub(crate) const NOT_ENCODED: &str = "not recorded: the driver skipped it (its result could not be encoded as JSON, or the arguments did not decode)";
 const NOT_RUN: &str = "not run: the original ended the run early (exit, abort)";
 /// Arguments that do not fit the parameter types the original declares (a value out of the range
@@ -3549,6 +3569,20 @@ writeFileSync(outPath, JSON.stringify(summary, null, 2))
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_recording_that_mostly_threw_says_so() {
+        let warning = super::mostly_threw(12, 11).expect("11 of 12 threw");
+        assert!(
+            warning.starts_with("11 of 12 recorded cases threw"),
+            "{warning}"
+        );
+        assert!(warning.contains("--inputs"), "{warning}");
+        // Half or fewer, or too few cases to say anything, stay quiet.
+        assert_eq!(super::mostly_threw(12, 6), None);
+        assert_eq!(super::mostly_threw(4, 4), None);
+        assert_eq!(super::mostly_threw(0, 0), None);
+    }
+
     #[test]
     fn inputs_a_driver_did_not_record_are_named_by_function_and_hash_only() {
         let case = |n: i64| serde_json::json!({ "fn": "f", "args": [n, "secret-value"] });

@@ -1163,6 +1163,9 @@ fn run() -> Result<ExitCode> {
             for (name, n) in &outcome.per_function {
                 say!("  {name}: {n}");
             }
+            if let Some(warning) = outcome.mostly_threw() {
+                say!("Warning: {warning}.");
+            }
             if let Some(pin) = &outcome.pinned {
                 say!(
                     "Clock pinned at {} ms (UTC), random numbers from seed {} ({})",
