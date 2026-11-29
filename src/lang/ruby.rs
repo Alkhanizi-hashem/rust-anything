@@ -907,6 +907,10 @@ fn method_fn(
             blocker.get_or_insert_with(|| "yields to a block".into());
         }
     }
+    if blocker.is_none() {
+        let names: Vec<&str> = params.iter().map(|p| p.name.as_str()).collect();
+        blocker = super::effects::reason(super::Lang::Ruby, &names, text(node, source));
+    }
     Some(ExportedFn {
         name,
         file: path.to_string(),
