@@ -332,6 +332,13 @@ fn unrecorded_port_is_marked_not_recorded() {
     assert!(md.contains("none recorded yet."), "{md}");
 
     let m = Manifest::load(&crate_dir).unwrap();
+    // A recording is its cases plus the fingerprint over them; the fingerprint alone, with the
+    // cases gone, is a recording that cannot be trusted.
+    std::fs::write(
+        crate_dir.join(rust_anything::harness::CASES),
+        "{\"fn\":\"words\",\"args\":[\"a b\"],\"ok\":[\"a\",\"b\"]}\n",
+    )
+    .unwrap();
     recording::save_fingerprint(&crate_dir, &m, None).unwrap();
     let map = port_map::map(&repo, &[]).unwrap();
     assert!(map.ports[0].recorded);
