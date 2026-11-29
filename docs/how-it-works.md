@@ -281,7 +281,11 @@ the tests that fail, or edit `cases.jsonl` until it agrees. `gate` checks for ea
   strings, numbers, booleans and lists of those are changed; structured values, lists of them,
   byte buffers, encoded `NaN`/`undefined` and strings typed as a union of literals
   (`"fast" | "safe"`) stay as recorded, since changing their type or leaving the literals would be
-  a different call. A mismatch fails `gate` under the same comparison rules as `diff` (the saved
+  a different call. Fresh and perturbed inputs are also limited to calls the signature allows: an
+  argument that is not a value of its parameter's declared TypeScript type (a non-array for
+  `entries: readonly Entry[]`, a list of things that are not entries) is left out, the verdict
+  says how many, and a type the check cannot model accepts anything. The recorded cases that do
+  that stay covered by `diff`. A mismatch fails `gate` under the same comparison rules as `diff` (the saved
   float tolerance, key order and `known-diffs.jsonl` apply), and the failing input with the
   shortest arguments is printed with what each side returned, the seed, how long the check took
   and the commands that replay the draw (`gate --held-out-seed`, and `fuzz --seed` for the fresh

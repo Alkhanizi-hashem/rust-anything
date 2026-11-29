@@ -5,7 +5,7 @@
 //! its fresh cases there, diffs them, and puts the recording back. Whatever happens, the file
 //! the round started from is restored before anything is kept.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -15,6 +15,8 @@ use serde_json::Value;
 
 use crate::bridge::{Manifest, RType};
 use crate::harness::{self, CASES, DiffOptions, RecordOptions, WORK_DIR};
+use crate::ts::exports::{LocalType, Param};
+use crate::ts::shape::{self, Shape};
 
 /// Which fresh cases `--keep` appends to the recording.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, clap::ValueEnum)]
@@ -279,7 +281,7 @@ fn record_and_diff(
 }
 
 /// The error for a held-out run that generated inputs and recorded none.
-fn nothing_recorded(crate_dir: &Path, generated: usize) -> anyhow::Error {
+fn nothing_recorded(crate_dir: &Path, generated: usize, seed: u64) -> anyhow::Error {
     let timed_out = std::fs::read_to_string(crate_dir.join(WORK_DIR).join(harness::TIMED_OUT))
         .ok()
         .and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok())
@@ -288,8 +290,9 @@ fn nothing_recorded(crate_dir: &Path, generated: usize) -> anyhow::Error {
     anyhow::anyhow!(
         "{generated} input{} generated, and none could be recorded ({timed_out} timed out in the \
          original, {dropped} could not be recorded: its result could not be encoded, or it ended \
-         the run): nothing was compared, so this is not a pass. Raise RUST_ANYTHING_CASE_TIMEOUT \
-         (seconds), or check that the original runs",
+         the run): nothing was compared, so this is not a pass (seed {seed}, replay with \
+         --held-out-seed {seed}). Raise RUST_ANYTHING_CASE_TIMEOUT (seconds), or check that the \
+         original runs",
         if generated == 1 { " was" } else { "s were" },
     )
 }
@@ -457,6 +460,9 @@ pub struct HeldOutOutcome {
     pub missing: Vec<String>,
     /// Every mismatch, the one with the shortest arguments first.
     pub mismatches: Vec<Value>,
+    /// Inputs left out because an argument does not fit its parameter's declared type (a
+    /// non-array for an array parameter): a call outside the signature, not one the port owes.
+    pub ill_typed: usize,
 }
 
 impl HeldOutOutcome {
@@ -546,6 +552,114 @@ fn change_list(items: &[Value], inner: &RType, pick: &mut Pick) -> Option<Value>
     None
 }
 
+/// Whether `v` is one of the record codec's markers (`{"$undefined": true}`, `{"$num": "NaN"}`,
+/// `{"$utf16": [..]}`): the key it carries says which kind of value it stands for.
+fn marker(v: &Value) -> Option<&str> {
+    let o = v.as_object().filter(|o| o.len() == 1)?;
+    o.keys().next().and_then(|k| k.strip_prefix('$'))
+}
+
+/// Whether `v` is a value of the TypeScript type `shape`, as far as the type says. A type this
+/// module does not model (`unknown`, a library type, a name not in scope) accepts anything: only
+/// what the signature rules out is ruled out. Deeper than a few levels nothing is judged.
+fn conforms(v: &Value, shape: &Shape, types: &[LocalType], depth: usize) -> bool {
+    if depth > 8 {
+        return true;
+    }
+    let undefined = marker(v) == Some("undefined");
+    let next = depth + 1;
+    match shape {
+        Shape::Any | Shape::Bytes | Shape::Path => true,
+        Shape::Union(items) => {
+            items.is_empty() || items.iter().any(|i| conforms(v, i, types, next))
+        }
+        Shape::Ref(name, args) => match shape::resolve(name, args, types) {
+            Shape::Any => true,
+            resolved => conforms(v, &resolved, types, next),
+        },
+        Shape::Undefined => undefined,
+        Shape::Null => v.is_null(),
+        _ if undefined => false,
+        Shape::Str => v.is_string() || marker(v) == Some("utf16"),
+        Shape::Num | Shape::Int => v.is_number() || marker(v) == Some("num"),
+        Shape::Bool => v.is_boolean(),
+        Shape::LitStr(text) => v.as_str() == Some(text.as_str()),
+        Shape::LitNum(n) => v.as_f64() == Some(*n),
+        Shape::LitBool(b) => v.as_bool() == Some(*b),
+        Shape::Array(item) => v
+            .as_array()
+            .is_some_and(|a| a.iter().all(|x| conforms(x, item, types, next))),
+        Shape::Tuple(items) => v.as_array().is_some_and(|a| {
+            a.iter()
+                .zip(items)
+                .all(|(x, i)| conforms(x, i, types, next))
+        }),
+        Shape::Object(props, index) => {
+            let Some(o) = v.as_object().filter(|_| marker(v).is_none()) else {
+                return false;
+            };
+            let absent = serde_json::json!({ "$undefined": true });
+            props
+                .iter()
+                .all(|(name, optional, prop)| match o.get(name) {
+                    Some(x) => conforms(x, prop, types, next),
+                    None => *optional || conforms(&absent, prop, types, next),
+                })
+                && index.as_ref().is_none_or(|item| {
+                    o.iter()
+                        .filter(|(k, _)| !props.iter().any(|(name, _, _)| name == *k))
+                        .all(|(_, x)| conforms(x, item, types, next))
+                })
+        }
+    }
+}
+
+/// Whether every argument is a value of its parameter's declared type. A rest parameter and
+/// arguments beyond the declared ones are not judged; an optional parameter also takes `null`
+/// and `undefined`.
+fn call_conforms(args: &[Value], params: &[Param], types: &[LocalType]) -> bool {
+    args.iter().zip(params).all(|(a, p)| {
+        p.rest
+            || (p.optional && (a.is_null() || marker(a) == Some("undefined")))
+            || conforms(a, &shape::parse(&p.ts_type), types, 0)
+    })
+}
+
+/// The declared parameters of each export, with the types of its file in scope, to tell a call
+/// the signature allows from one it does not.
+struct Signatures(HashMap<String, (Vec<Param>, Vec<LocalType>)>);
+
+impl Signatures {
+    fn of(manifest: &Manifest) -> Self {
+        let mut types: HashMap<&str, Vec<LocalType>> = HashMap::new();
+        let mut by_fn = HashMap::new();
+        for f in &manifest.exports {
+            let in_scope = types.entry(f.file.as_str()).or_insert_with(|| {
+                let text = std::fs::read_to_string(manifest.root.join(&f.file)).unwrap_or_default();
+                crate::bridge::types_in_scope(&manifest.root, &f.file, &text)
+            });
+            by_fn.insert(f.name.clone(), (f.params.clone(), in_scope.clone()));
+        }
+        Self(by_fn)
+    }
+
+    /// Whether a call to `name` with `args` is within its signature. A function this does not
+    /// know is not judged.
+    fn allows(&self, name: &str, args: &[Value]) -> bool {
+        self.0
+            .get(name)
+            .is_none_or(|(params, types)| call_conforms(args, params, types))
+    }
+
+    /// [`Self::allows`] for a generated case; class scenarios are not judged.
+    fn allows_case(&self, case: &Value) -> bool {
+        match (case["fn"].as_str(), case["args"].as_array()) {
+            (Some(name), Some(args)) => self.allows(name, args),
+            _ => true,
+        }
+    }
+}
+
 /// One change to a value of type `ty`, or `None` when it cannot be changed without leaving the
 /// type (structured values, byte buffers, encoded `NaN` or `undefined`): changing a value's
 /// content is a held-out input, changing its type is a different function call.
@@ -597,6 +711,7 @@ fn perturb_args(
 fn perturbed_cases(
     recorded: &str,
     manifest: &Manifest,
+    signatures: &Signatures,
     per_function: usize,
     seed: u64,
     seen: &mut HashSet<String>,
@@ -607,7 +722,7 @@ fn perturbed_cases(
         let calls: Vec<Vec<Value>> = lines(recorded)
             .filter(|(_, c)| c["fn"].as_str() == Some(f.name.as_str()) && c.get("kwargs").is_none())
             .filter_map(|(_, c)| c["args"].as_array().cloned())
-            .filter(|a| !a.is_empty())
+            .filter(|a| !a.is_empty() && signatures.allows(&f.name, a))
             .collect();
         if calls.is_empty() {
             continue;
@@ -659,15 +774,22 @@ pub fn held_out(opts: &HeldOutOptions) -> Result<HeldOutOutcome> {
         perturbed_failed: 0,
         missing: Vec::new(),
         mismatches: Vec::new(),
+        ill_typed: 0,
     };
     // The same salt as the first round of `fuzz --seed`, so the fresh half replays with it.
     let salt = splitmix(seed) | 0x100;
     let recorded: Vec<Value> = lines(&original).map(|(_, c)| c).collect();
     let generated = harness::generate_cases_salted(&record_opts, &manifest, salt, &recorded)?;
+    let signatures = Signatures::of(&manifest);
     let mut fresh_keys = HashSet::new();
     let mut cases: Vec<Value> = generated
         .cases
         .into_iter()
+        .filter(|c| {
+            let fits = signatures.allows_case(c);
+            outcome.ill_typed += usize::from(!fits);
+            fits
+        })
         .filter(|c| {
             case_keys(c).into_iter().next().is_some_and(|k| {
                 let new = seen.insert(k.clone());
@@ -679,7 +801,12 @@ pub fn held_out(opts: &HeldOutOptions) -> Result<HeldOutOutcome> {
         })
         .collect();
     cases.extend(perturbed_cases(
-        &original, &manifest, opts.cases, seed, &mut seen,
+        &original,
+        &manifest,
+        &signatures,
+        opts.cases,
+        seed,
+        &mut seen,
     ));
     if cases.is_empty() {
         return Ok(outcome);
@@ -694,7 +821,7 @@ pub fn held_out(opts: &HeldOutOptions) -> Result<HeldOutOutcome> {
         ]);
         (ran, d) = record_and_diff(&record_opts, &diff_opts, &manifest, &cases)?;
         if lines(&ran).next().is_none() {
-            return Err(nothing_recorded(&crate_dir, cases.len()));
+            return Err(nothing_recorded(&crate_dir, cases.len(), seed));
         }
     }
     let _ = std::fs::remove_dir_all(crate_dir.join(WORK_DIR).join("coverage"));
@@ -954,6 +1081,104 @@ mod tests {
             let c = perturb_value(&same, &RType::Vec(Box::new(RType::Str)), &mut pick);
             assert_ne!(c.unwrap(), same);
         }
+    }
+
+    #[test]
+    fn a_call_outside_its_declared_types_is_not_a_held_out_input() {
+        // The demo fixture's signature: `normalize(entries: readonly Entry[], prefix?: string)`.
+        let types = [LocalType {
+            name: "Entry".into(),
+            text: "export interface Entry { readonly key: string; readonly value: string | null }"
+                .into(),
+            alias: false,
+        }];
+        let params = [
+            param("readonly Entry[]"),
+            Param {
+                optional: true,
+                ..param("string")
+            },
+        ];
+        let ok = |args: &[Value]| call_conforms(args, &params, &types);
+        let entry = json!({ "key": "k", "value": null });
+        assert!(ok(&[json!([]), json!("p")]));
+        assert!(ok(&[
+            json!([entry.clone(), { "key": "a", "value": "b" }]),
+            json!("p")
+        ]));
+        assert!(ok(&[json!([entry]), json!({ "$undefined": true })]));
+        assert!(ok(&[json!([]), json!(null)]));
+        // A non-list for a list, a list of things that are not entries, a number for a string.
+        for bad in [json!(0), json!(true), json!({}), json!("x"), json!(null)] {
+            assert!(!ok(&[bad.clone(), json!("p")]), "{bad}");
+        }
+        for bad in [
+            json!(["a", 1]),
+            json!([null]),
+            json!([1]),
+            json!([{ "key": 1, "value": null }]),
+        ] {
+            assert!(!ok(&[bad.clone(), json!("p")]), "{bad}");
+        }
+        assert!(
+            !ok(&[json!([{ "value": "v" }]), json!("p")]),
+            "a required property is missing"
+        );
+        assert!(!ok(&[json!([]), json!(3)]));
+        // A type nobody models accepts anything, so nothing is dropped for lack of knowledge: an
+        // unknown element type takes any element, though the parameter is still a list.
+        let unknown_list = [param("readonly Unknown[]")];
+        assert!(call_conforms(&[json!([0, "x", null])], &unknown_list, &[]));
+        assert!(!call_conforms(&[json!(0)], &unknown_list, &[]));
+        assert!(call_conforms(&[json!(0)], &[param("unknown")], &[]));
+        assert!(call_conforms(&[json!(0)], &[param("Unknown")], &[]));
+        // Literals, unions and numbers; the record codec's markers stand for what they encode.
+        assert!(call_conforms(
+            &[json!("fast")],
+            &[param("'fast' | 'safe'")],
+            &[]
+        ));
+        assert!(!call_conforms(
+            &[json!("slow")],
+            &[param("'fast' | 'safe'")],
+            &[]
+        ));
+        assert!(call_conforms(
+            &[json!({ "$num": "NaN" })],
+            &[param("number")],
+            &[]
+        ));
+        assert!(call_conforms(
+            &[json!({ "$utf16": [55357] })],
+            &[param("string")],
+            &[]
+        ));
+        assert!(!call_conforms(
+            &[json!({ "$num": "NaN" })],
+            &[param("string")],
+            &[]
+        ));
+        assert!(!call_conforms(
+            &[json!({ "$undefined": true })],
+            &[param("string")],
+            &[]
+        ));
+        assert!(!call_conforms(
+            &[json!([1, "2"])],
+            &[param("number[]")],
+            &[]
+        ));
+        // A rest parameter and extra arguments are not judged.
+        let rest = [Param {
+            rest: true,
+            ..param("number")
+        }];
+        assert!(call_conforms(&[json!("anything")], &rest, &[]));
+        assert!(call_conforms(
+            &[json!("a"), json!(1)],
+            &[param("string")],
+            &[]
+        ));
     }
 
     #[test]

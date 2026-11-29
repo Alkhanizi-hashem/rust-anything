@@ -1932,15 +1932,26 @@ fn held_out_check(
         }
     };
     let (total, failed) = (outcome.total(), outcome.failed());
+    // Calls outside the signature (a non-array for an array parameter) are not held-out inputs:
+    // say how many were left out, so the verdict does not read as covering them.
+    let left_out = if outcome.ill_typed == 0 {
+        String::new()
+    } else {
+        format!(
+            "; {} generated input{} outside the declared parameter types left out",
+            outcome.ill_typed,
+            if outcome.ill_typed == 1 { "" } else { "s" }
+        )
+    };
     if total == 0 {
         return skipped(format!(
             "nothing new to try ({secs:.1}s): every input it generated is already in the \
-             recording, so only the recorded cases were checked"
+             recording, so only the recorded cases were checked{left_out}"
         ));
     }
     if failed == 0 && outcome.missing.is_empty() {
         return skipped(format!(
-            "{} fresh and {} perturbed inputs match the original (seed {}, {secs:.1}s)",
+            "{} fresh and {} perturbed inputs match the original (seed {}, {secs:.1}s){left_out}",
             outcome.fresh, outcome.perturbed, outcome.seed
         ));
     }
@@ -1973,7 +1984,7 @@ fn held_out_check(
         ),
     };
     detail.push_str(&format!(
-        "\n{} of {} fresh and {} of {} perturbed inputs differ (seed {}, {secs:.1}s)",
+        "\n{} of {} fresh and {} of {} perturbed inputs differ (seed {}, {secs:.1}s){left_out}",
         outcome.fresh_failed,
         outcome.fresh,
         outcome.perturbed_failed,

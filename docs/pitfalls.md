@@ -60,6 +60,11 @@ needs the draw to reach one region (a planted port that differs only where all t
 above 1) pins `--held-out-seed`: a seed from the clock missed that region in 32 of 20,000 draws.
 A timed `fuzz` run that has one round record nothing keeps what earlier rounds found, and fails
 only if no round compared anything.
+The held-out check draws only calls the signature allows (`conforms` against the declared
+TypeScript types): the first demo fixture to run it, `demo/fixtures/async-rs`, matched its legacy
+recording only because that recording compares errors loosely, and failed 13 of 216 fresh inputs on
+a non-array for `entries: readonly Entry[]`. A new input source is tried on every demo fixture
+(`rust-anything gate demo/fixtures/*-rs`) before it is pushed.
 
 **`profile` advised porting a function that was waiting.** A loop of `execSync("sleep 0.2")`
 took 41% of a run and was "port it", and `go` picked it when it was the hottest; the same loop in
