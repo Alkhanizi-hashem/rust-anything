@@ -547,6 +547,25 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Start a new app in Rust, spec first: a binary crate with `spec/` (SPEC.md, cases the app
+    /// must pass) and a `main` that fails them until the app is written.
+    /// `rust-anything new my-tool`
+    New {
+        /// Folder for the app: empty or not there yet.
+        #[arg(value_parser = absolute)]
+        dir: PathBuf,
+        /// Package and binary name; defaults to the folder's name.
+        #[arg(long)]
+        name: Option<String>,
+        /// Print the machine-readable report as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// A new app's spec: the user approves its cases, and `check` says whether the app is done.
+    Spec {
+        #[command(subcommand)]
+        command: SpecCmd,
+    },
     /// Show the port rules every agent prompt includes (rust/RULES.md), or add one: behavior the
     /// port must keep exactly, learned from a correction.
     Rules {
@@ -556,6 +575,38 @@ enum Cmd {
         /// Append a rule (repeatable); an exact duplicate is skipped.
         #[arg(long = "add", value_name = "TEXT")]
         add: Vec<String>,
+        /// Print the machine-readable report as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum SpecCmd {
+    /// The user's step: approve the cases in spec/cases (all, or those named with --case). An
+    /// approved case counts toward done; editing it later fails `spec check` until it is
+    /// approved again. Not an MCP tool, so the approval stays with the user.
+    Approve {
+        /// The app's folder.
+        #[arg(default_value = ".", value_parser = absolute)]
+        dir: PathBuf,
+        /// Approve only this case (repeatable).
+        #[arg(long = "case", value_name = "NAME")]
+        case: Vec<String>,
+        /// Print the machine-readable report as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Build the app, run every case in spec/cases against it, run fmt, clippy, tests and the
+    /// unsafe audit, and say whether it is done: every case approved and passing, none changed
+    /// since its approval, no open question in SPEC.md. Otherwise it names the next step.
+    Check {
+        /// The app's folder.
+        #[arg(default_value = ".", value_parser = absolute)]
+        dir: PathBuf,
+        /// Run only this case.
+        #[arg(long)]
+        case: Option<String>,
         /// Print the machine-readable report as JSON.
         #[arg(long)]
         json: bool,
@@ -1228,6 +1279,13 @@ fn run() -> Result<ExitCode> {
                     pin.now_ms,
                     pin.seed,
                     rust_anything::pin::FILE
+                );
+            }
+            if outcome.nested > 0 {
+                say!(
+                    "{} change values inside string arguments that hold JSON or base64 JSON \
+                     (dates in other shapes, numbers, strings)",
+                    counted(outcome.nested, "case")
                 );
             }
             if !outcome.regex_functions.is_empty() {
@@ -2034,6 +2092,41 @@ fn run() -> Result<ExitCode> {
                 return Ok(ExitCode::FAILURE);
             }
         }
+        Cmd::New { dir, name, json } => {
+            let outcome = rust_anything::spec::new_app(&dir, name.as_deref())?;
+            if json {
+                say!("{}", serde_json::to_string_pretty(&outcome)?);
+            } else {
+                say!("Made {} in {}:", outcome.name, outcome.dir.display());
+                for file in &outcome.files {
+                    say!("  {file}");
+                }
+                say!(
+                    "Next: write what the app does in spec/SPEC.md and its cases in spec/cases (hello is an example to replace), then approve them with `rust-anything spec approve`."
+                );
+            }
+        }
+        Cmd::Spec { command } => match command {
+            SpecCmd::Approve { dir, case, json } => {
+                let outcome = rust_anything::spec::approve(&dir, &case)?;
+                if json {
+                    say!("{}", serde_json::to_string_pretty(&outcome)?);
+                } else {
+                    say_raw!("{}", rust_anything::spec::approve_text(&outcome));
+                }
+            }
+            SpecCmd::Check { dir, case, json } => {
+                let outcome = rust_anything::spec::check(&dir, case.as_deref())?;
+                if json {
+                    say!("{}", serde_json::to_string_pretty(&outcome)?);
+                } else {
+                    say_raw!("{}", rust_anything::spec::text(&outcome));
+                }
+                if !outcome.done {
+                    return Ok(ExitCode::FAILURE);
+                }
+            }
+        },
         Cmd::Rules { root, add, json } => {
             let outcome = rust_anything::rules::add(&root, &add)?;
             if json {

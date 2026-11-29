@@ -44,6 +44,9 @@ fn tools() -> Vec<Value> {
 }
 
 fn subcommand(tool: &str) -> Vec<String> {
+    if let Some(rest) = tool.strip_prefix("spec_") {
+        return vec!["spec".into(), rest.replace('_', "-")];
+    }
     match tool.strip_prefix("app_") {
         Some(rest) => vec!["app".into(), rest.replace('_', "-")],
         None => vec![tool.into()],
