@@ -604,6 +604,10 @@ pub fn exports(path: &str, source: &str) -> Vec<ExportedFn> {
             if out.iter().any(|f: &ExportedFn| f.name == name) {
                 blocker = Some(super::OVERLOADED.into());
             }
+            if blocker.is_none() {
+                let names: Vec<&str> = params.iter().map(|p| p.name.as_str()).collect();
+                blocker = super::effects::reason(super::Lang::Java, &names, text(method, source));
+            }
             out.push(ExportedFn {
                 name,
                 file: path.to_string(),

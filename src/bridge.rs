@@ -248,7 +248,7 @@ pub fn class_reason(class: &ExportedClass, types: &[LocalType], ts: bool) -> Opt
         constructor
             .iter()
             .chain(&class.methods)
-            .find_map(|m| js_only_reason(m, types).map(|r| format!("`{}`: {r}", m.name)))
+            .find_map(|m| signature_reason(m, types).map(|r| format!("`{}`: {r}", m.name)))
     })
 }
 
@@ -257,6 +257,29 @@ pub fn class_reason(class: &ExportedClass, types: &[LocalType], ts: bool) -> Opt
 /// Functions, iterators, RegExp objects and objects with function members are JS values a
 /// Rust function can neither take nor return; porting them would change the public API.
 pub fn js_only_reason(f: &ExportedFn, local_types: &[LocalType]) -> Option<String> {
+    signature_reason(f, local_types).or_else(|| unobserved_reason(f))
+}
+
+/// Why a top-level function cannot be checked by `record`, which compares return values only:
+/// it returns nothing. (Printing and changing an argument in place are found by the language
+/// plugins and arrive as the function's blocker.) C records its `out` and `buffer` arguments
+/// back after the call, and a Go function that returns only an `error` returns that error.
+fn unobserved_reason(f: &ExportedFn) -> Option<String> {
+    if !crate::lang::effects::returns_nothing(&f.returns) {
+        return None;
+    }
+    let observed_args = f.prototype.is_some()
+        && f.native_return.as_deref() == Some("void")
+        && f.params
+            .iter()
+            .any(|p| p.ts_type == "buffer" || p.ts_type.starts_with("out"));
+    let go_error_only = f.native_return.as_deref() == Some("(error)");
+    (!observed_args && !go_error_only).then(|| crate::lang::effects::RETURNS_NOTHING.to_string())
+}
+
+/// The part of [`js_only_reason`] that judges the signature, which holds for a class's methods
+/// as well: a method that returns nothing is seen through the calls that follow it.
+fn signature_reason(f: &ExportedFn, local_types: &[LocalType]) -> Option<String> {
     if let Some(blocker) = &f.blocker {
         return Some(blocker.clone());
     }

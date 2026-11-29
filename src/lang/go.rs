@@ -534,6 +534,10 @@ pub fn exports(path: &str, source: &str) -> Vec<ExportedFn> {
             || text(node, source),
             |b| source[node.start_byte()..b.start_byte()].trim(),
         );
+        if blocker.is_none() {
+            let names: Vec<&str> = params.iter().map(|p| p.name.as_str()).collect();
+            blocker = super::effects::reason(super::Lang::Go, &names, text(node, source));
+        }
         out.push(ExportedFn {
             name,
             file: path.to_string(),

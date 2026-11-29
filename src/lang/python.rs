@@ -1410,14 +1410,27 @@ fn function(
     {
         blocker = blocker.or_else(|| Some(format!("decorated with `@{d}`")));
     }
+    let mut returns: String = node
+        .child_by_field_name("return_type")
+        .map_or_else(|| "unknown".into(), |r| to_ts_type(text(r, source)));
+    // The annotation says `None`, or there is none and the body never returns a value.
+    if !generator
+        && returns == "unknown"
+        && let Some(body) = body
+        && !super::effects::has_value_return(super::Lang::Python, text(body, source))
+    {
+        returns = "undefined".into();
+    }
+    if blocker.is_none() {
+        let names: Vec<&str> = params.iter().map(|p| p.name.as_str()).collect();
+        blocker = super::effects::reason(super::Lang::Python, &names, text(node, source));
+    }
     Some(ExportedFn {
         name,
         file: path.to_string(),
         line: syntax::line(node),
         params,
-        returns: node
-            .child_by_field_name("return_type")
-            .map_or_else(|| "unknown".into(), |r| to_ts_type(text(r, source))),
+        returns,
         is_async: text(node, source).starts_with("async"),
         is_generator: generator,
         blocker,
