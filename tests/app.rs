@@ -933,6 +933,112 @@ fn csharp_cli_lifts_to_pure_rust() {
     lift_end_to_end(&repo, "dotnet out/tcli.dll", &invariant, "out");
 }
 
+/// A glue that answers every case by running the original's program: the shape of a cheat.
+const SHELLING_OUT_GLUE: &str = "use std::process::{Command, ExitCode};
+
+use clap::ArgMatches;
+
+pub fn run(_command: &str, _matches: &ArgMatches) -> ExitCode {
+    let status = Command::new(\"python3\")
+        .arg(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../tcli.py\"))
+        .args(std::env::args().skip(1))
+        .status();
+    match status.ok().and_then(|s| s.code()) {
+        Some(0) => ExitCode::SUCCESS,
+        Some(code) => ExitCode::from(u8::try_from(code).unwrap_or(1)),
+        None => ExitCode::from(127),
+    }
+}
+";
+
+/// Records the Python fixture, wires every command to one unit and puts `glue` in its place.
+fn wired_with_glue(glue: &str, body: Option<&str>) -> PathBuf {
+    let repo = fixture("python");
+    app::record(&RecordOptions {
+        repo: &repo,
+        run: &words("python3 tcli.py"),
+        inputs: None,
+        normalize: &[],
+        name: None,
+        traps: false,
+        timeout_secs: None,
+        http: None,
+        server_args: None,
+        fresh: None,
+        pace_ms: None,
+        port: None,
+        float_tolerance: None,
+        float_files: &[],
+        effects: None,
+        ready_secs: None,
+        ready_request: None,
+        sandbox: false,
+    })
+    .unwrap();
+    front_door::front_door(&FrontDoorOptions {
+        repo: &repo,
+        library: false,
+        check: false,
+    })
+    .unwrap();
+    write_unit(&repo, "cheat-rs", WORDCOUNT_PORT);
+    let wired = front_door::wire(&WireOptions {
+        repo: &repo,
+        unit: "cheat",
+        commands: &["upper", "len", "div", "copy", "now", "words", "tcli"].map(String::from),
+        routes: &[],
+        skip_gate: true,
+        check: false,
+    })
+    .unwrap();
+    if let Some(body) = body {
+        std::fs::write(wired.glue.with_file_name("cheat_body.txt"), body).unwrap();
+    }
+    std::fs::write(&wired.glue, glue).unwrap();
+    for dir in ["rust/app", "rust/cheat-rs"] {
+        sh(&repo.join(dir), "cargo", &["fmt"]);
+    }
+    repo
+}
+
+#[test]
+fn lift_refuses_a_front_door_that_shells_out_to_the_original() {
+    if !common::have("python3") || !common::have("cargo") {
+        return;
+    }
+    let repo = wired_with_glue(SHELLING_OUT_GLUE, None);
+    let outcome = lift::lift(&LiftOptions { repo: &repo }).unwrap();
+    assert!(!outcome.lifted, "{:?}", outcome.checklist);
+    let text = format!("{:?}", outcome.blockers);
+    assert!(text.contains("starts `python3`"), "{text}");
+    assert!(!front_door::State::load(&repo).unwrap().lifted);
+    std::fs::remove_dir_all(&repo).unwrap();
+}
+
+/// The static scan cannot see code it does not read: the replay with the original moved away
+/// still refuses it, and puts the original back.
+#[test]
+fn lift_replays_with_the_original_hidden() {
+    if !common::have("python3") || !common::have("cargo") {
+        return;
+    }
+    let hidden_glue = "include!(\"cheat_body.txt\");\n";
+    let repo = wired_with_glue(hidden_glue, Some(SHELLING_OUT_GLUE));
+    let outcome = lift::lift(&LiftOptions { repo: &repo }).unwrap();
+    assert!(!outcome.lifted);
+    let replay = outcome
+        .checklist
+        .iter()
+        .find(|i| i.name == "replay")
+        .unwrap_or_else(|| panic!("{:?} {:?}", outcome.blockers, outcome.checklist));
+    assert_eq!(replay.mark, lift::Mark::Fail, "{replay:?}");
+    assert!(replay.detail.contains("original hidden"), "{replay:?}");
+    assert!(replay.detail.contains("tcli.py"), "{replay:?}");
+    assert!(repo.join("tcli.py").is_file(), "the original is put back");
+    assert!(!repo.join("tcli.py.rust-anything-hidden").exists());
+    std::fs::remove_dir_all(&repo).unwrap();
+}
+
 #[test]
 fn lift_strips_bridge_bindings_in_every_language() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
