@@ -2,6 +2,44 @@
 
 ## Unreleased
 
+- `bridge`, `analyze` and `profile` keep in the original every export whose effects `record`
+  cannot see, with the reason: it returns nothing, prints, changes an argument in place, reads the
+  environment or module state, or (with no arguments) reads the clock. The rule is one function
+  for every language (`lang::effects` and `bridge::js_only_reason`), `--force` does not bypass it,
+  and C still records its `out` and `buffer` arguments back. A function that returns only an `error`
+  (Go) is bridged: the error is recorded. Before, a no-op port of `sort_in_place(xs) -> None` passed
+  `diff` on every recorded case.
+- `bridge` keeps TS/JS exports whose parameters or results are a class, a library type, an
+  interface with methods, or an untyped parameter the body calls; classes with a rest parameter;
+  C functions that take an array pointer and its count, or a string and its length; Go functions
+  that take a named type the bridge cannot generate; Ruby `Symbol` parameters. Python parameters
+  used as `int(s)`, `float(s)` or `s * n` are no longer typed as numbers, so strings are recorded.
+- `analyze` lists the TS/JS traps it was silent on (`\d`, `\w`, `\s`, `\b` in a regex, `.sort()`
+  without a comparator, `==`, the `Math` functions whose last digit differs, `toString(radix)`,
+  local-time `Date` methods, `process.env` and module-level mutable state), finds Python and Java
+  risks however the module was imported, Go ranges over a map held in a variable, and
+  environment, clock and state reads in every language (new risk: state outside the arguments).
+  A unit with more than 25 high-severity hits is `caution`, string-offset operations no longer
+  raise a unit's priority, and a `caution` unit listed under start here says so.
+- A source file that is not UTF-8 is decoded (UTF-16 by its byte-order mark, otherwise with
+  replacement characters) and counted as a parse error instead of vanishing from `analyze`;
+  `bridge` refuses a unit with a parse error unless `--force`, and says so when forced.
+- `profile` counts sleeps, sockets, locks, queues and thread joins as waiting (Python), says when
+  a function hands work to threads, and no longer advises porting a function under 5% of the run
+  or any function of a run under 100 ms; the report says how short the run was and that cProfile
+  slows call-heavy code.
+- Docs: the risk table lists all 35 titles and `tests/risks_doc.rs` keeps it in step with
+  `src/risks.rs`; STATUS applies its own Verified rubric (go, shadow, `--batch`, `analyze` and the
+  whole-app rows), the "gate passes" rows say which crate they ran on and that they predate the
+  5.0.0 cheat checks; the Java 3x and Go 4x batch speedups are withdrawn everywhere; errors are
+  compared by type, not message (the FAQ says so); the sandbox has no memory limit on macOS;
+  `--redact` hashes are not anonymisation; SECURITY.md supports 5.x; the website no longer says
+  PHP and C# cannot be bridged; the skills no longer suggest editing `cases.jsonl`.
+- CI requires `swiftc` on macOS, `release.yml` runs clippy and the unit tests before it publishes,
+  and the GitHub Action fails when its `crates` input is empty.
+- `crates.toml`: `fit = "good"` is now `partial` for dayjs/moment, lodash, minimist/yargs,
+  fast-xml-parser, pino, marked and ora; PHP's `symfony/yaml` maps to `serde_yaml_ng`.
+
 - `analyze` looks type aliases up by name instead of scanning every type in scope, which was most
   of its time on large TypeScript repositories (#1032, #1033 by @XiaoBinGan).
 - `analyze` (and `bridge`, which runs it first) parses each imported file once per run instead of
