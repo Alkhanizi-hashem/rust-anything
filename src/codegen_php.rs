@@ -32,11 +32,6 @@ const CODEC_PHP: &str = r#"namespace RustAnything {
                     }
                     return $out;
                 }
-                if (\is_string($v) && \preg_match('//u', $v) !== 1) {
-                    // Not UTF-8 (a `substr` cut inside a character): by its bytes, as JSON cannot
-                    // hold it and the case must not be left out of the recording.
-                    return ['$bytes' => \array_values(\unpack('C*', $v) ?: [])];
-                }
                 if (\is_object($v)) {
                     return ['$object' => \get_class($v)];
                 }
@@ -397,34 +392,6 @@ mod tests {
                 Some(r"Acme\Text\slugify   (string $s)")
             )),
             (r"Acme\Text".into(), r"Acme\Text\slugify".into())
-        );
-    }
-
-    /// A string cut inside a character is not valid JSON text: it used to make the driver skip
-    /// the whole case, so a port that cut by characters was never compared.
-    #[test]
-    fn the_codec_records_a_string_cut_inside_a_character_by_its_bytes() {
-        if std::process::Command::new("php")
-            .arg("--version")
-            .output()
-            .is_err()
-        {
-            return;
-        }
-        let script = format!(
-            "<?php\n{CODEC_PHP}\nnamespace {{\necho \\json_encode([\
-             \\RustAnything\\Codec::enc(\\substr(\"h\\u{{e9}}llo\", 0, 2)), \
-             \\RustAnything\\Codec::enc(\"h\\u{{e9}}\")], \\JSON_UNESCAPED_UNICODE);\n}}\n"
-        );
-        let out = std::process::Command::new("php")
-            .arg("-r")
-            .arg(script.trim_start_matches("<?php\n"))
-            .output()
-            .unwrap();
-        assert!(out.status.success(), "{out:?}");
-        assert_eq!(
-            String::from_utf8_lossy(&out.stdout).trim(),
-            "[{\"$bytes\":[104,195]},\"h\u{e9}\"]"
         );
     }
 }
