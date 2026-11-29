@@ -555,14 +555,100 @@ fn mutated_param(lang: Lang, params: &[&str], code: &str) -> Option<String> {
     None
 }
 
+/// Whether `record` keeps what a call of a top-level function did besides returning (the
+/// arguments after it, and what it wrote to standard output) and `diff` compares both with the
+/// port's. For these languages an in-place mutator or a printer is bridged; the others keep it in
+/// the source language ([`reason`]). A language is added here only with a test that plants a no-op
+/// port of a mutator and of a printer and expects `diff` to fail (`tests/post_call_state.rs`).
+pub fn observes(lang: Lang) -> bool {
+    matches!(lang, Lang::Ts | Lang::Python)
+}
+
+/// What a function does that the recording sees: the parameters it changes in place, and whether
+/// it writes to standard output. Judged from the text; a miss is caught by `diff`, which compares
+/// the arguments after the call whatever this says (the port then has to take the parameter by
+/// `&mut`, which `refresh` reads from `port.rs`).
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Observed {
+    pub mutates: Vec<String>,
+    pub prints: bool,
+}
+
+/// Calls whose text goes to standard output, which `record` captures. Anything else that prints
+/// (standard error, a file object) is not seen and keeps the function in the source language.
+fn stdout_printers(lang: Lang) -> &'static [&'static str] {
+    match lang {
+        Lang::Ts => &[
+            "console.log(",
+            "console.info(",
+            "console.debug(",
+            "process.stdout.write(",
+        ],
+        Lang::Python => &["print(", "sys.stdout.write("],
+        _ => &[],
+    }
+}
+
+/// The text of the call whose name starts at `at`, up to its closing parenthesis.
+fn call_text(code: &str, at: usize) -> &str {
+    let rest = &code[at..];
+    let mut depth = 0usize;
+    for (i, c) in rest.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return &rest[..=i];
+                }
+            }
+            _ => {}
+        }
+    }
+    rest
+}
+
+/// What `code` (a top-level function of a language that [`observes`]) changes and prints.
+pub fn observed(lang: Lang, params: &[&str], code: &str) -> Observed {
+    if !observes(lang) {
+        return Observed::default();
+    }
+    let code = blank(lang, code);
+    let mutates = params
+        .iter()
+        .filter(|p| !p.is_empty() && mutated_param(lang, &[**p], &code).is_some())
+        .map(|p| (*p).to_string())
+        .collect();
+    let prints = stdout_printers(lang)
+        .iter()
+        .any(|p| find_all(&code, p).any(|at| !writes_elsewhere(lang, call_text(&code, at))));
+    Observed { mutates, prints }
+}
+
+/// A Python `print(x, file=f)` goes where `f` says, not to standard output.
+fn writes_elsewhere(lang: Lang, call: &str) -> bool {
+    lang == Lang::Python && call.starts_with("print(") && call.contains("file=")
+}
+
 /// Why an export with these parameters and this body cannot be checked by its return value:
 /// it prints, or changes an argument in place. `None` when it does neither as far as a text
 /// scan of the body can tell (comments and string contents are ignored).
 pub fn reason(lang: Lang, params: &[&str], code: &str) -> Option<String> {
+    reason_with(lang, params, code, false)
+}
+
+/// [`reason`] for a top-level function: where the language [`observes`] a call's effects, changing
+/// an argument in place and printing to standard output are not reasons to keep it.
+pub fn function_reason(lang: Lang, params: &[&str], code: &str) -> Option<String> {
+    reason_with(lang, params, code, observes(lang))
+}
+
+fn reason_with(lang: Lang, params: &[&str], code: &str, observed: bool) -> Option<String> {
     let code = blank(lang, code);
     // C records its arguments back after the call (`out` and `buffer` parameters), so only
     // printing is invisible there.
     if lang != Lang::C
+        && !observed
         && let Some(why) = mutated_param(lang, params, &code)
     {
         return Some(format!(
@@ -612,6 +698,14 @@ pub fn reason(lang: Lang, params: &[&str], code: &str) -> Option<String> {
         &code
     };
     for p in prints(lang) {
+        // What `record` captures is not a reason: standard output, for a function of a language
+        // that observes it.
+        if observed
+            && stdout_printers(lang).contains(p)
+            && find_all(hay, p).all(|at| !writes_elsewhere(lang, call_text(hay, at)))
+        {
+            continue;
+        }
         if find_all(hay, p).next().is_some() {
             return Some(format!(
                 "prints (`{}`): the recording only compares return values, not output",
@@ -737,6 +831,84 @@ pub fn has_value_return(lang: Lang, body: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_languages_with_a_post_call_test_are_observed() {
+        for lang in [Lang::Ts, Lang::Python] {
+            assert!(observes(lang));
+        }
+        for lang in [
+            Lang::Go,
+            Lang::Java,
+            Lang::Kotlin,
+            Lang::Ruby,
+            Lang::Php,
+            Lang::Csharp,
+            Lang::Powershell,
+            Lang::Swift,
+            Lang::C,
+        ] {
+            assert!(
+                !observes(lang),
+                "{lang:?} has no test that plants a no-op port yet"
+            );
+            // Not observed: nothing is reported as seen, and the block stays.
+            assert_eq!(
+                observed(lang, &["xs"], "xs.sort(); print(xs)"),
+                Observed::default()
+            );
+        }
+    }
+
+    #[test]
+    fn a_top_level_function_of_an_observed_language_is_kept_only_for_what_is_not_seen() {
+        let seen = observed(
+            Lang::Python,
+            &["xs", "s"],
+            "def f(xs, s):\n    xs.append(1)\n    print(s)\n    return s",
+        );
+        assert_eq!(seen.mutates, ["xs"]);
+        assert!(seen.prints);
+        assert_eq!(
+            function_reason(
+                Lang::Python,
+                &["xs"],
+                "def f(xs):\n    xs.append(1)\n    print(xs)\n    return 1"
+            ),
+            None
+        );
+        // Standard error and a file object are not captured.
+        for code in [
+            "def f(s):\n    print(s, file=sys.stderr)\n    return s",
+            "def f(s):\n    sys.stderr.write(s)\n    return s",
+        ] {
+            assert!(
+                function_reason(Lang::Python, &["s"], code).is_some_and(|r| r.contains("prints")),
+                "{code}"
+            );
+        }
+        assert!(
+            function_reason(
+                Lang::Ts,
+                &["s"],
+                "function f(s) { console.error(s); return s }"
+            )
+            .is_some_and(|r| r.contains("prints"))
+        );
+        // Methods keep the old rule: `reason` is what a class method goes through.
+        assert!(
+            reason(
+                Lang::Python,
+                &["xs"],
+                "def f(self, xs):\n    xs.append(1)\n    return 1"
+            )
+            .is_some()
+        );
+        // The environment is still read from this machine.
+        assert!(
+            function_reason(Lang::Ts, &[], "function f() { return process.env.HOME }").is_some()
+        );
+    }
 
     #[test]
     fn void_returns_are_nothing() {

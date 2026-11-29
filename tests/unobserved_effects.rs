@@ -67,23 +67,34 @@ fn assert_split(lang: Lang, file: &str, source: &str, pure: &str, kept: &[(&str,
 }
 
 #[test]
-fn typescript_keeps_mutators_printers_and_voids() {
-    assert_split(
+fn typescript_bridges_mutators_and_printers_and_keeps_what_it_cannot_see() {
+    // `record` keeps the arguments after the call and what a call printed to standard output
+    // (`tests/post_call_state.rs`), so these are bridged. Standard error, and a function that
+    // returns nothing and does nothing visible, are not seen.
+    let (exports, kept) = bridge_one(
         Lang::Ts,
         "m.ts",
         "export function sortInPlace(xs: number[]): void { xs.sort((a, b) => a - b) }\n\
          export function fill(o: { n: number }) { o.n = 99 }\n\
          export function shout(s: string): string { console.log(s); return s.toUpperCase() }\n\
          export function grow(xs: number[]): number { xs.push(1); return xs.length }\n\
+         export function warn(s: string): string { console.error(s); return s }\n\
+         export function quiet(s: string): void { void s }\n\
          export function total(xs: number[]): number { let t = 0; for (const x of xs) t += x; return t }\n",
-        "total",
-        &[
-            ("sortInPlace", "mutates its argument"),
-            ("fill", "mutates its argument"),
-            ("shout", "prints"),
-            ("grow", "mutates its argument `xs`"),
-        ],
     );
+    for bridged in ["sortInPlace", "fill", "shout", "grow", "total"] {
+        assert!(
+            exports.contains(&bridged.to_string()),
+            "{bridged}: {exports:?} / {kept:?}"
+        );
+    }
+    let reason = |name: &str| {
+        kept.iter()
+            .find(|k| k.starts_with(&format!("{name}: ")))
+            .unwrap_or_else(|| panic!("`{name}` should be kept: {kept:?}"))
+    };
+    assert!(reason("warn").contains("prints"), "{kept:?}");
+    assert!(reason("quiet").contains("returns nothing"), "{kept:?}");
 }
 
 #[test]
@@ -102,23 +113,42 @@ fn typescript_keeps_a_class_with_a_rest_parameter() {
 }
 
 #[test]
-fn python_keeps_mutators_printers_and_voids() {
-    assert_split(
+fn python_bridges_mutators_and_printers_and_keeps_what_it_cannot_see() {
+    let (exports, kept) = bridge_one(
         Lang::Python,
         "m.py",
-        "def sort_in_place(xs: list[int]) -> None:\n    xs.sort()\n\n\
+        "import sys\n\n\
+         def sort_in_place(xs: list[int]) -> None:\n    xs.sort()\n\n\
          def untyped_void(xs):\n    xs.append(1)\n\n\
          def shout(s: str) -> str:\n    print(s)\n    return s.upper()\n\n\
          def grow(xs: list[int]) -> int:\n    xs[0] = 1\n    return len(xs)\n\n\
+         def warn(s: str) -> str:\n    print(s, file=sys.stderr)\n    return s\n\n\
          def total(xs: list[int]) -> int:\n    return sum(xs)\n",
-        "total",
-        &[
-            ("sort_in_place", "mutates its argument"),
-            ("untyped_void", "mutates its argument"),
-            ("shout", "prints"),
-            ("grow", "mutates its argument `xs`"),
-        ],
     );
+    for bridged in ["sort_in_place", "untyped_void", "shout", "grow", "total"] {
+        assert!(
+            exports.contains(&bridged.to_string()),
+            "{bridged}: {exports:?} / {kept:?}"
+        );
+    }
+    assert!(
+        kept.iter()
+            .any(|k| k.starts_with("warn: ") && k.contains("prints")),
+        "{kept:?}"
+    );
+}
+
+#[test]
+fn a_method_that_changes_an_argument_or_prints_stays_with_its_class() {
+    // The recording follows the arguments of functions, not of methods.
+    let (exports, kept) = bridge_one(
+        Lang::Ts,
+        "k.ts",
+        "export class Sorter { run(a: number[]): number { a.sort(); return a[0] } }\n\
+         export function one(n: number): number { return n + 1 }\n",
+    );
+    assert_eq!(exports, ["one"]);
+    assert!(kept.iter().any(|k| k.contains("mutates")), "{kept:?}");
 }
 
 #[test]

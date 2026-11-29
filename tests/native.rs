@@ -311,7 +311,10 @@ fn pyo3_path_bridge_takes_and_returns_pathlib_paths() {
     assert!(recorded.cases > 0, "{recorded:?}");
     // Every case calls the original with a real path, and a returned path keeps its text. The
     // path checked has no separator: Windows records `src\main.py` for `src/main.py`.
-    let cases = std::fs::read_to_string(dir.join("cases.jsonl")).unwrap();
+    // `post` says the line also holds what the call changed and printed: nothing, here.
+    let cases = std::fs::read_to_string(dir.join("cases.jsonl"))
+        .unwrap()
+        .replace(r#", "post": true"#, "");
     assert!(!cases.contains("AttributeError"), "{cases}");
     assert!(!cases.contains("$repr"), "{cases}");
     assert!(
@@ -1613,4 +1616,143 @@ console.log(JSON.stringify(['\uD83D\uDE00', 'a\uD83D\uDE00', ''].map(s => units(
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
+}
+
+/// Bridges `unit`, records the original, writes `port` as `src/port.rs`, builds and replays.
+fn build_and_diff(root: &Path, unit: &str, kind: Kind, port: &str) -> harness::DiffOutcome {
+    let dir = root.join("port");
+    if !dir.exists() {
+        bridge::bridge(&bridge::Options {
+            root,
+            unit,
+            kind: Some(kind),
+            out: Some(dir.clone()),
+            name: None,
+            force: false,
+            keep: Vec::new(),
+            lang: None,
+            batch: Vec::new(),
+            as_json: Vec::new(),
+            allocator: Default::default(),
+        })
+        .unwrap();
+        let recorded = harness::record(&RecordOptions {
+            crate_dir: &dir,
+            count: 30,
+            inputs: None,
+            module: None,
+            resolve_from: None,
+            node_args: &[],
+            sandbox: false,
+        })
+        .unwrap();
+        assert!(recorded.cases > 0, "{recorded:?}");
+    }
+    std::fs::write(dir.join("src/port.rs"), port).unwrap();
+    // The signatures of the stubs `bridge` wrote are the bindings' source: regenerate them.
+    bridge::refresh(&dir).unwrap();
+    harness::build(&dir).unwrap();
+    harness::diff(&DiffOptions {
+        crate_dir: &dir,
+        module: None,
+        ignore_key_order: false,
+        node_args: &[],
+        float_tolerance: None,
+    })
+    .unwrap()
+}
+
+fn names_failing(outcome: &harness::DiffOutcome) -> Vec<String> {
+    let mut names: Vec<String> = outcome
+        .mismatches
+        .iter()
+        .map(|m| m["fn"].as_str().unwrap_or_default().to_string())
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+#[test]
+fn napi_addon_changes_the_callers_arguments_and_prints_through_the_caller() {
+    if !common::have("node") {
+        return;
+    }
+    let root = project(
+        "napi-effects",
+        &[
+            ("package.json", r#"{"name":"fx","version":"0.1.0"}"#),
+            (
+                "src/fx.ts",
+                "export function sortInPlace(xs: number[]): void { xs.sort((a, b) => a - b) }\n\
+                 export function say(s: string): number { console.log(s); return s.length }\n",
+            ),
+        ],
+    );
+    let header = "#![forbid(unsafe_code)]\n\n/// Port of `sortInPlace` (`fx.ts:1`).\n";
+    let say = "\n/// Port of `say` (`fx.ts:2`).\npub fn say(s: String, stdout: &mut String) -> Result<f64, String> {\n";
+    let faithful = format!(
+        "{header}pub fn sort_in_place(xs: &mut Vec<f64>) -> Result<(), String> {{\n    \
+         xs.sort_by(|a, b| a.total_cmp(b));\n    Ok(())\n}}\n{say}    \
+         stdout.push_str(&s);\n    stdout.push('\\n');\n    Ok(s.encode_utf16().count() as f64)\n}}\n"
+    );
+    let no_op = format!(
+        "{header}pub fn sort_in_place(xs: &mut Vec<f64>) -> Result<(), String> {{\n    \
+         let _ = xs;\n    Ok(())\n}}\n{say}    let _ = stdout;\n    Ok(s.encode_utf16().count() as f64)\n}}\n"
+    );
+    let ok = build_and_diff(&root, "src/fx.ts", Kind::Napi, &faithful);
+    // `total_cmp` orders -0 before 0 and NaN last, where `a - b` leaves NaN where it is: judge the
+    // cases that do not hold those. The point is that mutation and output arrive at all.
+    let wrong: Vec<_> = ok.mismatches.iter().filter(|m| m["fn"] == "say").collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(ok.passed > ok.failed, "{:#?}", ok.mismatches);
+    let bad = build_and_diff(&root, "src/fx.ts", Kind::Napi, &no_op);
+    assert_eq!(
+        names_failing(&bad),
+        ["say", "sortInPlace"],
+        "{:#?}",
+        bad.mismatches
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn pyo3_extension_changes_the_callers_arguments_and_prints_through_the_caller() {
+    if common::python().is_none() {
+        return;
+    }
+    let root = project(
+        "pyo3-effects",
+        &[
+            (
+                "pyproject.toml",
+                "[project]\nname = \"fx\"\nversion = \"0.1.0\"\n",
+            ),
+            (
+                "fx.py",
+                "def sort_in_place(xs: list[int]) -> None:\n    xs.sort()\n\n\n\
+                 def say(s: str) -> int:\n    print(s)\n    return len(s)\n",
+            ),
+        ],
+    );
+    let header = "#![forbid(unsafe_code)]\n\n/// Port of `sort_in_place` (`fx.py:1`).\n";
+    let say = "\n/// Port of `say` (`fx.py:5`).\npub fn say(s: String, stdout: &mut String) -> Result<i64, String> {\n";
+    let faithful = format!(
+        "{header}pub fn sort_in_place(xs: &mut Vec<i64>) -> Result<(), String> {{\n    xs.sort();\n    Ok(())\n}}\n\
+         {say}    stdout.push_str(&s);\n    stdout.push('\\n');\n    Ok(s.chars().count() as i64)\n}}\n"
+    );
+    let no_op = format!(
+        "{header}pub fn sort_in_place(xs: &mut Vec<i64>) -> Result<(), String> {{\n    let _ = xs;\n    Ok(())\n}}\n\
+         {say}    let _ = stdout;\n    Ok(s.chars().count() as i64)\n}}\n"
+    );
+    let ok = build_and_diff(&root, "fx.py", Kind::Pyo3, &faithful);
+    assert_eq!(ok.failed, 0, "{:#?}", ok.mismatches);
+    let bad = build_and_diff(&root, "fx.py", Kind::Pyo3, &no_op);
+    assert_eq!(
+        names_failing(&bad),
+        ["say", "sort_in_place"],
+        "{:#?}",
+        bad.mismatches
+    );
+    std::fs::remove_dir_all(root).unwrap();
 }
