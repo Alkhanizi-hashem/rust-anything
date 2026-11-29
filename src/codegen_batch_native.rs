@@ -424,7 +424,7 @@ unsafe fn batch_in<'a, T>(ptr: *const T, len: usize) -> &'a [T] {
 unsafe fn batch_strings(bytes: *const u8, bytes_len: usize, lens: *const usize, count: usize) -> Vec<String> {
     // SAFETY: as documented above.
     let (bytes, lens) = unsafe { (batch_in(bytes, bytes_len), batch_in(lens, count)) };
-    let mut at = 0;
+    let mut at = 0usize;
     lens.iter()
         .map(|&n| {
             let end = at.saturating_add(n).min(bytes.len());
