@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The Starlark parser port is wired behind Bazel's `StarlarkFile.parse` (`demo/real-world/bazel-rs/parserwire-rs`, off unless `-Drust-anything.parser=rust`): the port writes the parse result as text with every node field, `RustParserTree` builds Bazel's nodes from it, and Bazel's own 492 `SyntaxTests` pass on it. Slower than the Java parser (274-419 ms against 40-61 ms for 707 files); measured, not hidden.
 - Bazel's Starlark type tagger and checker ported (`demo/real-world/bazel-rs/typecheck-rs`: `TypeTagger`, `TypeTable`, `TypeChecker`), compared with the Java classes through a dump of the type table and every error: 4,521/4,521 recorded cases and 19,160/19,160 over grids of type expressions, operators and mutated programs match. The shared resolver port takes its module as a field now (`resolver-rs`, `program-rs` rebuilt, still matching).
 - Bazel's Starlark type system ported (`demo/real-world/bazel-rs/types-rs`: `Types`, `StarlarkType`, the type constructors), compared with the Java classes through a text dump of one operation per case: 9,023/9,023 recorded cases and 334,019/334,019 over every operation on every pair of a pool of types and 20,000 random nested ones match. The comparison needed the Java exception messages of `ImmutableList.get` and `checkElementIndex`.
 - Bazel's Starlark `Program` (`compileFile`, `compileExpr`) ported (`demo/real-world/bazel-rs/program-rs`) with the resolver's expression mode: 2,507/2,507 recorded cases and 7,149/7,149 over Bazel's Starlark files match.

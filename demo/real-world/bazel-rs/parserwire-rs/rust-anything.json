@@ -1,0 +1,54 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "<the original sources; see demo/real-world/README.md>",
+  "unit": "src/main/java/net/starlark/java/syntax/ParserWire.java",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "parserwire-rs",
+  "exports": [
+    {
+      "name": "tree",
+      "file": "src/main/java/net/starlark/java/syntax/ParserWire.java",
+      "line": 19,
+      "params": [
+        {
+          "name": "source",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "asciiOnly",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "boolean"
+        },
+        {
+          "name": "typeSyntax",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "boolean"
+        },
+        {
+          "name": "tolerate",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "boolean"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "net.starlark.java.syntax.ParserWire.tree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate)"
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}

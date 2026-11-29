@@ -161,9 +161,8 @@ start only for it.
 Not the same: a deeply nested input overflows the Java parser's stack, which it reports as a syntax error with the Java stack trace in the message
 (`internal error: stack overflow in Starlark parser`); the port parses on a 1 GiB stack thread and finishes. No recorded input is that deep.
 
-Not done for the parser: it is not behind Bazel's `StarlarkFile.parse`. Reading the dump back would mean building about forty node classes from text
-(their constructors are package-private), so Bazel's own `ParserTest` and `ResolverTest` do not run on it. The evidence is the comparison above.
-`Resolver` (1,485 lines), the type checker and the evaluator are not ported.
+The parser is wired behind `StarlarkFile.parse` since the unit below (`parserwire-rs`).
+The evaluator is not ported.
 
 ### The node printer (`nodeprinter-rs`, `net.starlark.java.syntax.NodePrinter`)
 
@@ -207,7 +206,7 @@ the names in scope, so ties depend on `String.hashCode`, the table size (16, dou
 and the suggestions of 33 different names match. It only matters for names of at least three characters (the speller's distance limit is `(length + 1) / 2`,
 exclusive), which is why the first tie cases, written with two-letter names, showed nothing.
 
-Not done for the resolver: it is not behind Bazel's `Resolver.resolveFile`, so Bazel's `ResolverTest` does not run on it (as for the parser); the type tagger and the type checker are not ported (`Types` is, see below).
+Not done for the resolver: it is not behind Bazel's `Resolver.resolveFile`, so Bazel's `ResolverTest` does not run on it.
 
 ### Program (`program-rs`, `net.starlark.java.syntax.Program`)
 
@@ -279,6 +278,34 @@ The shared resolver gained a field for the module's name table, so `resolver-rs`
 
 Not done: the tagger and checker are not behind Bazel's classes, `tagProgram` and `checkProgram` are the same code as the file route and were not run separately, the module is the test module of the dump (the
 real one is in `eval/`, which does not compile here), and the Undefined branch of the tagger has no test that reaches it. The speed was not measured.
+
+### The parser behind `StarlarkFile.parse` (`parserwire-rs`)
+
+2026-11-29. The parser port is compared through a dump that keeps only start and end offsets, which cannot rebuild a tree. `ParserWire.tree` writes the whole parse
+result as text instead: every field a node constructor takes (the offsets of punctuation, operator kinds, int values as `i`, `l` or `b`, float bits, the doc comment lines of an
+assignment, which `load` bindings share an identifier), then the comments and the errors. The Java `ParserWire` is the oracle; the Rust one (`parserwire-rs`, 524 lines on the parser
+port's tree) is compared with it. `RustParserTree` (430 lines of Java, in `integration/`) reads that text and calls Bazel's package-private node constructors, and `Parser.patch`
+(15 added lines) makes `Parser.parseFile` ask it first when `-Drust-anything.parser=rust` is set. Bazel's `StarlarkFile.parse` then returns nodes the Rust parser made.
+
+What it needed beyond the straightforward port: Bazel interns identifier names and shares one instance for equal string literal values (`testStringsAreDeduped` failed without
+that, 490 of 492 first); a call's `(` is a `Location`, not an offset, so it is written as line and column; and a source nested more than 1,000 brackets deep goes to the Java parser,
+because Java's stack overflow (and the error it reports, with the Java stack trace in it, which `testParseFileStackOverflow` checks) is not something the Rust port can reproduce. That
+threshold is a heuristic count of brackets (strings and comments included), not Java's real limit.
+
+| Step | Result |
+| --- | --- |
+| `record` (committed set) | 4,849 cases: the file-mode sources of the parser's committed inputs (4,637), plus the harness's own |
+| `diff` | 4,849/4,849 match |
+| Corpus | 7,117/7,117 match (Bazel's Starlark files, mutated copies, string literals of its tests) |
+| `fuzz` seeds 11, 22, 33 | 174, 176, 171 fresh cases match |
+| `gate` | passes (501 lines of Rust for 410 of Java by the gate's count) |
+| Break the port once | 12 one-line breaks of the writer (tuple flag, slice operand order, load alias sharing, doc comment lines, the assignment operator, call column, long literals, comprehension kind, `elif`, a star parameter's offset, a cast's `)`, a dict colon): each fails 4 to 292 cases |
+| Round trip | 23,616/23,616: 11,808 sources of the corpus, with and without type syntax, parsed in Java, written, rebuilt by `RustParserTree`, written again, equal |
+| Bazel's `SyntaxTests` | 492/492 with the Rust parser behind `StarlarkFile.parse` (`ParserTest`, `ResolverTest`, `TypeTaggerTest`, `TypeCheckerTest` and the rest parse through it); 325 of them fail if the library path is wrong, which shows it is Rust that runs |
+| Speed | slower: 707 Starlark files (3,466,241 characters) parsed in 274-419 ms (rounds 2 to 5) against 40-61 ms for the Java parser, one run of five rounds each on 4 cores, JDK 21, not repeated on a quiet machine. The Rust parser is fast; the text, JNI and the Java node construction are not |
+
+Not done: `Parser.parseExpression` and `parseTypeExpression` (used by `Program.compileExpr` and the evaluator) still run in Java, the resolver, type tagger and checker are still checked through dumps and run on Bazel's Java
+tree, and the speed above says this is not a speedup.
 
 ## Not done
 

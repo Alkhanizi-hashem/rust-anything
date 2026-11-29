@@ -212,6 +212,11 @@ crate rebuilt and diffed, and `types-rs` re-recorded because its adapter changed
 mutation of a port this size; mutate with LTO off (`lto = false`, `codegen-units = 16`, `opt-level = 1`) and put `Cargo.toml` back, and stop a mutation
 script with SIGTERM handled, or the last mutation stays in the source.
 
+**A compile error in an adapter showed up as 17 missing AutoValue classes.** `record` of `ParserWire` failed with `cannot find symbol AutoValue_Types_*`
+from the last tier (the whole tree), while the real error was one wrong accessor name (`getKind` for `getFlowKind`) in the adapter, which an earlier tier had
+reported and the last one hid among errors of its own. Compile the adapter and its folder by hand
+(`javac -d /tmp/x -sourcepath src/main/java src/main/java/.../syntax/*.java`, with `--enable-preview` and the jars on `CLASSPATH`) and read the first error.
+
 ## Recording
 
 **Capture code tripped the project's coverage threshold.** Code `record --from-tests` appends to

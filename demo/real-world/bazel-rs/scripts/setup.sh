@@ -11,7 +11,7 @@ fi
 git -C "$dest" fetch --depth 1 origin 24c5dcf 2>/dev/null || true
 echo "Bazel at $(git -C "$dest" rev-parse --short HEAD): $dest"
 mkdir -p "$dest/rust"
-for crate in spelling-rs stringutilities-rs stringutil-rs shellescaper-rs gccparamfileescaper-rs lexer-rs parser-rs nodeprinter-rs resolver-rs program-rs types-rs typecheck-rs; do
+for crate in spelling-rs stringutilities-rs stringutil-rs shellescaper-rs gccparamfileescaper-rs lexer-rs parser-rs nodeprinter-rs resolver-rs program-rs types-rs typecheck-rs parserwire-rs; do
   (cd "$here/$crate" && tar cf - --exclude=./target --exclude=./.rust-anything .) | (mkdir -p "$dest/rust/$crate" && cd "$dest/rust/$crate" && tar xf -)
   # Point the manifest at the clone.
   python3 - "$dest" "$crate" <<'PY'
@@ -30,6 +30,15 @@ cp "$here/resolver-rs/adapter/ResolverDump.java" "$dest/src/main/java/net/starla
 cp "$here/program-rs/adapter/ProgramDump.java" "$dest/src/main/java/net/starlark/java/syntax/ProgramDump.java"
 cp "$here/types-rs/adapter/TypesDump.java" "$dest/src/main/java/net/starlark/java/syntax/TypesDump.java"
 cp "$here/typecheck-rs/adapter/TypeCheckDump.java" "$dest/src/main/java/net/starlark/java/syntax/TypeCheckDump.java"
+# The parser can take its tree from the Rust port (off unless -Drust-anything.parser=rust): ParserWire writes the tree as
+# text, RustParserTree builds Bazel's nodes from it, and a small patch makes Parser.parseFile ask it first.
+cp "$here/parserwire-rs/adapter/ParserWire.java" "$dest/src/main/java/net/starlark/java/syntax/ParserWire.java"
+for f in RustParserTree RustParserRoundTrip RustParserBench; do
+  cp "$here/parserwire-rs/integration/$f.java" "$dest/src/main/java/net/starlark/java/syntax/$f.java"
+done
+if git -C "$dest" apply --check "$here/parserwire-rs/integration/Parser.patch" 2>/dev/null; then
+  git -C "$dest" apply "$here/parserwire-rs/integration/Parser.patch"
+fi
 # Lexer can take its tokens from the Rust port (off unless -Drust-anything.lexer=rust): a 30-line patch and
 # the class that reads the dump.
 cp "$here/lexer-rs/integration/RustLexerTokens.java" "$dest/src/main/java/net/starlark/java/syntax/RustLexerTokens.java"

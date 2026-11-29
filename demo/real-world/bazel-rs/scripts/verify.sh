@@ -220,3 +220,43 @@ rust-anything record "$crate" --count 50 --inputs "$work/typecheck-inputs/inputs
 rust-anything diff "$crate"
 rust-anything record "$crate" --inputs "$crate/inputs.jsonl"   # back to the committed set
 unset JDK_JAVAC_OPTIONS JDK_JAVA_OPTIONS
+
+# Parser wire (net.starlark.java.syntax): the parse result written as text with every field a node constructor takes, for
+# RustParserTree (the parser behind StarlarkFile.parse). The inputs are the file-mode sources of the parser's.
+crate="$dest/rust/parserwire-rs"
+export JDK_JAVAC_OPTIONS="--release 21 --enable-preview" JDK_JAVA_OPTIONS="--enable-preview"
+python3 "$here/gen_wire_inputs.py" "$work/parser-inputs" "$work/wire-inputs"
+rust-anything record "$crate" --inputs "$crate/inputs.jsonl"
+rust-anything build "$crate"
+rust-anything diff "$crate"
+rust-anything gate "$crate"
+for seed in 11 22 33; do rust-anything fuzz "$crate" --seed "$seed"; done
+rust-anything record "$crate" --count 50 --inputs "$work/wire-inputs/inputs-corpus.jsonl"
+rust-anything diff "$crate"
+rust-anything record "$crate" --inputs "$crate/inputs.jsonl"   # back to the committed set
+unset JDK_JAVAC_OPTIONS JDK_JAVA_OPTIONS
+
+# Does RustParserTree rebuild, from the text of a parse, nodes that write back as the same text? Every source of the parser's
+# corpus, with and without type syntax (the Java classes, no Rust involved).
+mkdir -p "$work/roundtrip"
+python3 - "$work/parser-inputs/inputs-corpus.jsonl" "$work/roundtrip" <<'PY'
+import json, os, sys
+src, out = sys.argv[1:3]
+paths = []
+for line in open(src):
+    a = json.loads(line)["args"]
+    if a[4] != 0:
+        continue
+    p = os.path.join(out, "%d.bzl" % len(paths))
+    try:
+        open(p, "w", encoding="utf-8").write(a[0])
+    except UnicodeEncodeError:
+        continue
+    paths.append(p)
+open(os.path.join(out, "list.txt"), "w").write("\n".join(paths) + "\n")
+PY
+export JDK_JAVAC_OPTIONS="--release 21 --enable-preview" JDK_JAVA_OPTIONS="--enable-preview"
+(cd "$dest" && javac -nowarn -d "$work/roundtrip/classes" -sourcepath src/main/java src/main/java/net/starlark/java/syntax/*.java)
+java -cp "$work/roundtrip/classes:$CLASSPATH" net.starlark.java.syntax.RustParserRoundTrip "$work/roundtrip/list.txt"
+unset JDK_JAVAC_OPTIONS JDK_JAVA_OPTIONS
+
