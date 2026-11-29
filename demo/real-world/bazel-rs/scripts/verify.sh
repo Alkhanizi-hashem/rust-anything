@@ -127,3 +127,20 @@ unset JDK_JAVAC_OPTIONS JDK_JAVA_OPTIONS
 if [ -n "${JARS:-}" ]; then
   "$here/syntax_tests.sh" "$dest"
 fi
+
+# Parser (net.starlark.java.syntax): the Java side is `ParserDump` (setup.sh adds it), same environment
+# as the lexer above (JDK 21 --enable-preview, AutoValue on CLASSPATH).
+crate="$dest/rust/parser-rs"
+export JDK_JAVAC_OPTIONS="--release 21 --enable-preview" JDK_JAVA_OPTIONS="--enable-preview"
+python3 "$here/gen_parser_inputs.py" "$dest" "$work/parser-inputs"
+rust-anything record "$crate" --inputs "$crate/inputs.jsonl"
+rust-anything build "$crate"
+rust-anything diff "$crate"
+rust-anything gate "$crate"
+for seed in 11 22 33; do rust-anything fuzz "$crate" --seed "$seed"; done
+# every Starlark file of the clone, mutated copies, and the string literals of Bazel's own syntax and
+# eval tests (large: not committed)
+rust-anything record "$crate" --count 50 --inputs "$work/parser-inputs/inputs-corpus.jsonl"
+rust-anything diff "$crate"
+rust-anything record "$crate" --inputs "$crate/inputs.jsonl"   # back to the committed set
+unset JDK_JAVAC_OPTIONS JDK_JAVA_OPTIONS

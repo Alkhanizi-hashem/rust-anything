@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Bazel's Starlark parser ported (`demo/real-world/bazel-rs/parser-rs`), compared with the Java `Parser` through a dump of the tree, comments and errors: 6,237/6,237 recorded cases and 11,137/11,137 over all of Bazel's Starlark files, mutations of them and the string literals of its tests match. It is not wired behind Bazel's `StarlarkFile.parse`; its comparison found a `NullPointerException` in Bazel's `Parameter.Star.getEndOffset()` for a bare `*`.
 - The Starlark lexer port is wired into Bazel's parser (`demo/real-world/bazel-rs/lexer-rs/integration`, off unless `-Drust-anything.lexer=rust`): Bazel's own 492 `SyntaxTests` pass on the Java lexer and on the Rust one. Through a text dump it is slower (214-416 ms against 50-54 ms for 706 files); measured, not hidden.
 - The Java harness, when compiling only a unit's files fails, retries with every file of the folders of the bridged files given to javac (annotation processors such as AutoValue run only on files javac is given, not on ones it finds on the source path), before the whole tree.
 - `gate`'s size check counts the files listed in the manifest's `counts_also` too: an adapter in front of a package-private class (`LexerDump` for Bazel's `Lexer`) is a few lines of Java for the code the port replaces.

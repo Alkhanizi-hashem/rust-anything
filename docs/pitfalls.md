@@ -171,6 +171,19 @@ replaced, write it for that reader, and run the project's own tests on the swapp
 Bazel's Java lexer took 50-54 ms (JNI per file, a dump to build and read back, a warmed-up JIT on the other side).
 Time the swapped build once the tests pass, and say so when the port is slower.
 
+**A mutation check passed for a branch no recorded case reached.** Raising the parser's five-error cap to six, and
+folding `'a' + 'b'` only for minus, failed no case: no input had more than five parser errors, and the string
+cases were all inside expressions the corpus did not combine. Each one-line break of the port is a test of the
+recording; when one passes, add the input that reaches it (the cap now has repeated-error files) before trusting the count.
+
+**An adapter's `int` argument was not an enum.** `ParserDump.parse(..., int mode)` treats every value but 0 and 1 as a type
+expression, and `fuzz` generates any `int`; the port read only 2. Port the test the original makes (`mode == 1 ? a : b`),
+not the values its author meant.
+
+**Java's `Double.toString` is not the shortest digits.** It writes the closest two-digit decimal when one digit would
+do, so the smallest subnormal prints `4.9E-324` where Rust and V8 print `5e-324`. It showed in an error message that
+quotes a float token; port the printing a message uses, and test the subnormal end.
+
 ## Recording
 
 **Capture code tripped the project's coverage threshold.** Code `record --from-tests` appends to

@@ -1,9 +1,9 @@
 # bazel-rs
 
 A first slice of [Bazel](https://github.com/bazelbuild/bazel) (Apache-2.0) in Rust, through
-rust-anything, six units: `net.starlark.java.spelling.SpellChecker`, the "did you mean 'x'?" suggester of
+rust-anything, seven units: `net.starlark.java.spelling.SpellChecker`, the "did you mean 'x'?" suggester of
 Starlark's error messages (56 lines, three static functions), and `lib/util/StringUtilities` (five of
-its six functions; `joinLines` is overloaded and stays in Java). This is six units, not a port of
+its six functions; `joinLines` is overloaded and stays in Java). This is seven units, not a port of
 Bazel (546k lines of Java and tests).
 
 ## What was run
@@ -131,6 +131,39 @@ result here, not a performance one. A binary token buffer instead of text would 
 Not done: Starlark's evaluator tests (`eval/`) did not compile here (sealed classes with private permits and a flogger
 dependency; the evaluator is written for JDK 22), so the lexer was not run under them. The parser (1,756 lines),
 `Resolver` and the type checker are not ported.
+
+### The parser (`parser-rs`, `net.starlark.java.syntax.Parser`)
+
+2026-11-29, same environment as the lexer. The Java side is another adapter, `parser-rs/adapter/ParserDump.java`
+(not part of Bazel; `setup.sh` copies it in): it runs `Parser.parseFile`, `parseExpression` or `parseTypeExpression`
+and dumps the tree as `(Kind start end child...)` using the node classes' own `getStartOffset`/`getEndOffset` and
+getters, then the comments and every error (lexer and parser errors in the order they were reported). The Rust port
+(`parser-rs/src/port/`: `parser.rs` for `Parser.java`'s 1,756 lines, `ast.rs` for the node classes' offsets, `dump.rs`,
+and `lexer.rs`, a copy of the lexer port above that the parser pulls tokens from one at a time, as the Java parser does,
+so lexer and parser errors interleave as they do there) writes the same text.
+
+| Step | Result |
+| --- | --- |
+| `record` (committed set) | 6,237 cases: 6,036 from `inputs.jsonl` (about 330 hand-written statements, expressions and type expressions covering every error message the parser reports, in four option combinations, and the five-error cap; 4,000 token-soup inputs in the three modes) and 201 generated |
+| `diff` | 6,237/6,237 match |
+| Bazel's Starlark corpus | 11,137/11,137 match: all 706 Starlark files of the clone in two option sets, 1,788 mutated copies (cut, changed, deleted, swapped lines, inserted tokens), and every string literal of Bazel's syntax and eval tests as a file and as an expression (the parser and resolver tests pass their sources that way). 5,097 of the 11,137 produce errors; 43 node kinds appear. 10 MB of input and 30 MB of recording: `verify.sh` regenerates it (`scripts/gen_parser_inputs.py`), the repository does not hold it |
+| `fuzz` seeds 11, 22, 33 | 171/171, 169/169, 171/171 fresh cases match |
+| `gate` | passes; the size check counts `Parser.java` and `Lexer.java` (`counts_also`): 3,476 lines of Rust (after `cargo fmt`) for 2,525 of Java |
+| Break the port once | ten one-line breaks (error cap 5 to 6, load-symbol offsets, doc-comment line, `bare_identifier`, int negation at 2^63, `not in`, chained-comparison check, the `assert` message, trailing-comma rule, string `+` folding): each fails 4 to 96 of the 6,237 cases, except the error cap and string folding which failed none until cases for them were added (40 and 24 now); the corpus alone misses both |
+
+What the comparison found in the port, and fixed: a double minus on a literal of 2^63 or more (`--10000000000000000000`) kept both signs;
+the mode argument of the adapter is any `int` and every value but 0 and 1 is a type expression; `Double.toString` writes the closest two-digit
+decimal when one digit would do (`4.9E-324`, not `5.0E-324`), which shows in an error message about a float token.
+
+What it found in Bazel: `Parameter.Star.getEndOffset()` throws a NullPointerException for a bare `*` (`def f(*, a)`): the dump writes the
+start only for it.
+
+Not the same: a deeply nested input overflows the Java parser's stack, which it reports as a syntax error with the Java stack trace in the message
+(`internal error: stack overflow in Starlark parser`); the port parses on a 1 GiB stack thread and finishes. No recorded input is that deep.
+
+Not done for the parser: it is not behind Bazel's `StarlarkFile.parse`. Reading the dump back would mean building about forty node classes from text
+(their constructors are package-private), so Bazel's own `ParserTest` and `ResolverTest` do not run on it. The evidence is the comparison above.
+`Resolver` (1,485 lines), the type checker and the evaluator are not ported.
 
 ## Not done
 
