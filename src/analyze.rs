@@ -195,6 +195,10 @@ pub struct UnitReport {
     /// Files of the unit with a syntax error, or that are not valid UTF-8: the export list above
     /// may be missing functions that follow the error, so `bridge` refuses it without `--force`.
     pub parse_errors: usize,
+    /// Which of the unit's `files` those are, so bridging one file of the unit is judged by that
+    /// file alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parse_error_files: Vec<String>,
     pub notes: Vec<String>,
     /// The notes that explain `status` when it is blocked or keep, for `map`.
     #[serde(skip)]
@@ -244,6 +248,8 @@ struct UnitBuild {
     external_deps: BTreeSet<String>,
     unresolved: usize,
     parse_errors: usize,
+    /// The files that counted in `parse_errors`.
+    parse_error_files: Vec<usize>,
     direct_tests: usize,
     fan_in: usize,
 }
@@ -384,9 +390,12 @@ pub fn read_source(path: &Path) -> Option<(String, bool)> {
         Err(e) => {
             let bytes = e.into_bytes();
             let utf16 = |le: bool| {
-                let units: Vec<u16> = bytes[2..]
-                    .as_chunks::<2>()
-                    .0
+                let (pairs, rest) = bytes[2..].as_chunks::<2>();
+                // A byte left over is a code unit cut off: the text is not what was written.
+                if !rest.is_empty() {
+                    return None;
+                }
+                let units: Vec<u16> = pairs
                     .iter()
                     .map(|p| {
                         if le {
@@ -653,6 +662,9 @@ fn build(
         unit.loc += f.loc;
         unit.loops += f.loops;
         unit.parse_errors += f.parse_errors;
+        if f.parse_errors > 0 {
+            unit.parse_error_files.push(i);
+        }
         unit.platforms.extend(f.platforms.iter().copied());
         if lang == Lang::C && crate::lang::c::in_arch_dir(&file.path) {
             let entry = unit.risks.entry(Risk::PlatformSpecific).or_default();
@@ -1056,6 +1068,15 @@ fn score(u: usize, ctx: &Ctx) -> UnitReport {
         exports: 0,
         bridgeable: 0,
         parse_errors: unit.parse_errors,
+        parse_error_files: {
+            let mut bad: Vec<String> = unit
+                .parse_error_files
+                .iter()
+                .map(|&i| ws.files[i].path.clone())
+                .collect();
+            bad.sort();
+            bad
+        },
         notes,
         reasons,
     }

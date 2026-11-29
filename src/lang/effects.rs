@@ -319,7 +319,15 @@ pub fn blank(lang: Lang, code: &str) -> String {
             let long = rest.starts_with(&triple) && c != b'`';
             let quote_len = if long { 3 } else { 1 };
             let mut j = i + quote_len;
+            // Code inside an interpolation (`"${System.getenv("HOME")}"`, `f"{os.environ['X']}"`)
+            // runs, so it stays visible to the checks; only the literal text around it is blanked.
+            let mut kept: Vec<(usize, usize)> = Vec::new();
             while j < b.len() {
+                if let Some(end) = interpolation_end(lang, c, b, i, j) {
+                    kept.push((j, end));
+                    j = end;
+                    continue;
+                }
                 if long {
                     if b[j..].starts_with(&triple) {
                         break;
@@ -336,13 +344,85 @@ pub fn blank(lang: Lang, code: &str) -> String {
                 j += 1;
             }
             let end = j.min(b.len());
-            blank_range(&mut out, i + quote_len, end);
+            let mut from = i + quote_len;
+            for (keep_from, keep_to) in kept {
+                blank_range(&mut out, from, keep_from);
+                from = keep_to;
+            }
+            blank_range(&mut out, from, end);
             i = (end + quote_len).min(b.len());
         } else {
             i += 1;
         }
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Where the interpolation that starts at `at` inside the string literal opened at `open` ends
+/// (the byte after its closing bracket), when the language has one there: Kotlin and JS template
+/// `${`, Ruby `#{`, Python f-string and C# `$"` `{`, PHP `{$`, Swift `\(`, PowerShell `$(`.
+/// `None` when there is none, or when it never closes (the text is then left blanked).
+fn interpolation_end(lang: Lang, quote: u8, b: &[u8], open: usize, at: usize) -> Option<usize> {
+    let rest = &b[at..];
+    let before = |n: usize| (open >= n).then(|| b[open - n]);
+    let (code_from, close) = match lang {
+        Lang::Kotlin if quote == b'"' && rest.starts_with(b"${") => (at + 2, b'}'),
+        Lang::Ts if quote == b'`' && rest.starts_with(b"${") => (at + 2, b'}'),
+        Lang::Ruby if quote != b'\'' && rest.starts_with(b"#{") => (at + 2, b'}'),
+        Lang::Python | Lang::Csharp if quote == b'"' || quote == b'\'' => {
+            let formatted = if lang == Lang::Python {
+                // A prefix of letters before the quote that includes an `f` (`f`, `rf`, `Fr`).
+                let mut k = open;
+                while k > 0 && b[k - 1].is_ascii_alphabetic() && open - k < 3 {
+                    k -= 1;
+                }
+                b[k..open].iter().any(|x| matches!(x, b'f' | b'F'))
+            } else {
+                before(1) == Some(b'$')
+                    || (before(1) == Some(b'@') && before(2) == Some(b'$'))
+                    || (before(1) == Some(b'$') && before(2) == Some(b'@'))
+            };
+            if formatted && rest.starts_with(b"{") && !rest.starts_with(b"{{") {
+                (at + 1, b'}')
+            } else {
+                return None;
+            }
+        }
+        Lang::Php if quote == b'"' && (rest.starts_with(b"{$") || rest.starts_with(b"${")) => {
+            (at + 1, b'}')
+        }
+        Lang::Swift if quote == b'"' && rest.starts_with(b"\\(") => (at + 2, b')'),
+        Lang::Powershell if quote == b'"' && rest.starts_with(b"$(") => (at + 2, b')'),
+        _ => return None,
+    };
+    let open_bracket = if close == b'}' { b'{' } else { b'(' };
+    let mut depth = 1;
+    let mut k = code_from;
+    while k < b.len() {
+        match b[k] {
+            q @ (b'"' | b'\'') if q != quote || depth > 0 => {
+                // A string inside the interpolation: skip it whole.
+                k += 1;
+                while k < b.len() && b[k] != q && b[k] != b'\n' {
+                    if b[k] == b'\\' {
+                        k += 1;
+                    }
+                    k += 1;
+                }
+            }
+            c if c == open_bracket => depth += 1,
+            c if c == close => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(k + 1);
+                }
+            }
+            b'\n' if quote != b'`' && quote != b'"' => return None,
+            _ => {}
+        }
+        k += 1;
+    }
+    None
 }
 
 fn is_ident(c: char) -> bool {
@@ -737,6 +817,62 @@ pub fn has_value_return(lang: Lang, body: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn code_inside_an_interpolation_stays_visible_and_the_text_around_it_does_not() {
+        // The environment read is in the interpolation, not in the literal text: it must be seen.
+        for (lang, code) in [
+            (
+                Lang::Kotlin,
+                "fun home(x: Int): String = \"${System.getenv(\"HOME\")}:$x\"",
+            ),
+            (Lang::Ts, "const f = (x) => `${process.env.HOME}/${x}`"),
+            (
+                Lang::Ruby,
+                "def home(x)\n  \"#{ENV.fetch('HOME')}/#{x}\"\nend",
+            ),
+            (
+                Lang::Python,
+                "def home(x):\n    return f\"{os.environ['HOME']}/{x}\"",
+            ),
+            (
+                Lang::Csharp,
+                "string Home(int x) => $\"{Environment.GetEnvironmentVariable(\"HOME\")}/{x}\";",
+            ),
+            (
+                Lang::Php,
+                "function home($x) { return \"{$_SERVER['HOME']}/$x\"; }",
+            ),
+            (
+                Lang::Swift,
+                "func home(_ x: Int) -> String { \"\\(ProcessInfo.processInfo.environment[\"HOME\"]!)/\\(x)\" }",
+            ),
+            (
+                Lang::Powershell,
+                "function Home($x) { \"$($env:HOME)/$x\" }",
+            ),
+        ] {
+            let blanked = blank(lang, code);
+            let env = environment(lang).iter().any(|e| blanked.contains(e));
+            assert!(
+                env,
+                "{lang:?}: the environment read was blanked: {blanked:?}"
+            );
+        }
+        // Text that only looks like code, outside an interpolation, is still blanked, and a
+        // plain Python string is not an f-string.
+        let plain = blank(
+            Lang::Python,
+            "x = \"os.environ {os.environ}\"\nf = f\"os.environ {1}\"",
+        );
+        assert!(!plain.contains("os.environ"), "{plain:?}");
+        // An interpolation that never closes leaves the rest of the literal blanked.
+        let open = blank(
+            Lang::Kotlin,
+            "val s = \"${System.getenv(\"HOME\"\nval t = 1",
+        );
+        assert!(open.contains("val t = 1"), "{open:?}");
+    }
 
     #[test]
     fn void_returns_are_nothing() {

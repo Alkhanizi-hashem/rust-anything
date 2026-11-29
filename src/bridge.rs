@@ -283,8 +283,12 @@ impl<'a> TypesByName<'a> {
                 let head = head.trim();
                 let generic_end = head.find('<').unwrap_or(head.len());
                 let name = head[..generic_end].trim_end_matches('?');
+                // `"run"(x: number): number`: a quoted method name is a method too.
+                let quoted =
+                    name.len() > 1 && name.starts_with(['"', '\'']) && name.ends_with(['"', '\'']);
                 head.is_empty()
                     || head == "new"
+                    || quoted
                     || (!name.is_empty()
                         && name
                             .chars()
@@ -408,6 +412,7 @@ fn signature_reason(f: &ExportedFn, local_types: &[LocalType]) -> Option<String>
         .any(|e| f.file.ends_with(&format!(".{e}")));
     let mut by_name: Option<TypesByName> = None;
     for t in &types {
+        let mut keys = property_key_counts(t);
         for word in words(t) {
             match word.as_str() {
                 "RegExp" => return Some("takes or returns a RegExp".into()),
@@ -429,7 +434,14 @@ fn signature_reason(f: &ExportedFn, local_types: &[LocalType]) -> Option<String>
             {
                 return Some(format!("uses `{word}`, which has function members"));
             }
+            // A property key (`{ Name: string }`) names no type: use up one key occurrence.
+            let is_key = keys.get_mut(&word).is_some_and(|n| {
+                let key = *n > 0;
+                *n = n.saturating_sub(1);
+                key
+            });
             if ts
+                && !is_key
                 && let Some(why) = by_name
                     .get_or_insert_with(|| TypesByName::new(local_types))
                     .opaque(&word)
@@ -443,6 +455,19 @@ fn signature_reason(f: &ExportedFn, local_types: &[LocalType]) -> Option<String>
 
 fn after_name(rest: &str, end: usize) -> &str {
     &rest[end..]
+}
+
+/// How many times each name in `t` is a property key (`{ Name: string }`, `Name?: number`) and so
+/// names no type there.
+fn property_key_counts(t: &str) -> std::collections::HashMap<String, usize> {
+    static KEY: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let key =
+        KEY.get_or_init(|| regex::Regex::new(r"([A-Za-z_$][A-Za-z0-9_$]*)\s*\??\s*:").unwrap());
+    let mut counts = std::collections::HashMap::new();
+    for found in key.captures_iter(&without_literals(t)) {
+        *counts.entry(found[1].to_string()).or_insert(0) += 1;
+    }
+    counts
 }
 
 /// `t` with the insides of string literals blanked (`'A' | 'B'` names no type `A`).
@@ -1690,6 +1715,9 @@ pub fn bridge(opts: &Options) -> Result<Outcome> {
                 let mut one = u.clone();
                 one.id = wanted.to_string();
                 one.files = vec![wanted.to_string()];
+                // Only the selected file's own errors count when it is bridged on its own.
+                one.parse_errors = usize::from(u.parse_error_files.iter().any(|f| f == wanted));
+                one.parse_error_files.retain(|f| f == wanted);
                 one
             })
     };
@@ -1976,10 +2004,12 @@ pub fn bridge(opts: &Options) -> Result<Outcome> {
         end_state: None,
     };
     if kind == Kind::CAbi {
-        return bridge_c(&manifest, &crate_dir, &js_only);
+        return bridge_c(&manifest, &crate_dir, &js_only)
+            .map(|outcome| with_parse_warning(outcome, unit.parse_errors));
     }
     if kind == Kind::Ffi {
-        return bridge_ffi(&manifest, &crate_dir, &js_only);
+        return bridge_ffi(&manifest, &crate_dir, &js_only)
+            .map(|outcome| with_parse_warning(outcome, unit.parse_errors));
     }
     let port = codegen::port_rs(&manifest);
     let fns = codegen::parse_port(&port);
@@ -2050,11 +2080,7 @@ pub fn bridge(opts: &Options) -> Result<Outcome> {
         crate_dir.display()
     )];
     if unit.parse_errors > 0 {
-        notes.push(format!(
-            "Warning: this unit has {}, so the exports above are only the ones that were read: \
-             functions after the error may be missing.",
-            crate::report::count(unit.parse_errors, "parse error")
-        ));
+        notes.push(parse_warning(unit.parse_errors));
     }
     if utf16 {
         notes.push("The unit works with string offsets: src/utf16.rs has UTF-16 helpers that match JS indexing. A substring that can cut a surrogate pair goes back to JS as a `serde_json::Value` built by `js::utf16_string(utf16::slice_units(..))`, not a `String` (run `refresh` after changing the signature).".into());
@@ -2289,6 +2315,23 @@ fn bridge_ffi(manifest: &Manifest, crate_dir: &Path, kept: &[JsOnly]) -> Result<
         exports: manifest.exports.iter().map(|f| f.name.clone()).collect(),
         notes,
     })
+}
+
+/// What a forced bridge of a unit with parse errors says: the export list may be short.
+fn parse_warning(parse_errors: usize) -> String {
+    format!(
+        "Warning: this unit has {}, so the exports above are only the ones that were read: \
+         functions after the error may be missing.",
+        crate::report::count(parse_errors, "parse error")
+    )
+}
+
+/// `outcome` with the warning about a unit's parse errors, when it has any.
+fn with_parse_warning(mut outcome: Outcome, parse_errors: usize) -> Outcome {
+    if parse_errors > 0 {
+        outcome.notes.push(parse_warning(parse_errors));
+    }
+    outcome
 }
 
 fn bridge_c(manifest: &Manifest, crate_dir: &Path, kept: &[JsOnly]) -> Result<Outcome> {

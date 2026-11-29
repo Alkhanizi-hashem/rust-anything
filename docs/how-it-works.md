@@ -275,8 +275,10 @@ the tests that fail, or edit `cases.jsonl` until it agrees. `gate` checks for ea
 ## What loosens a verdict
 
 Some flags make a green result weaker than an exact match. None is silent: the first line of
-`diff`, `gate`, `enable`, `report` and the card (and `comparison` in `--json` and MCP results)
-says which are in force.
+`diff`, `gate`, `enable`, `report` and the card (and `comparison` in `--json` and MCP results) is
+`comparison: exact` or `comparison loosened:` with the float tolerance, ignored key order, the
+number of known differences and the number of inputs `record` left out. A smaller recording and
+`enable --force` are named in the `recording` check and the audit log instead.
 
 | What | How | Why it needs asking |
 | --- | --- | --- |

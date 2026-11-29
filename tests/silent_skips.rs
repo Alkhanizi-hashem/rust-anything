@@ -106,3 +106,39 @@ fn analyze_decodes_a_utf_16_file_with_a_byte_order_mark() {
         "{u:?}"
     );
 }
+
+#[test]
+fn a_utf_16_file_cut_in_the_middle_of_a_code_unit_is_flagged() {
+    let mut text = vec![0xff, 0xfe];
+    for unit in "def run(s):\n    return s\n".encode_utf16() {
+        text.extend(unit.to_le_bytes());
+    }
+    let whole = folder("utf16-whole", &[("m.py", &text)]);
+    let mut cut = text.clone();
+    cut.push(b'x');
+    let broken = folder("utf16-cut", &[("m.py", &cut)]);
+    let read = |root: &std::path::Path| rust_anything::analyze::read_source(&root.join("m.py"));
+    let (_, whole_flag) = read(&whole).unwrap();
+    let (_, cut_flag) = read(&broken).unwrap();
+    let _ = std::fs::remove_dir_all(&whole);
+    let _ = std::fs::remove_dir_all(&broken);
+    assert!(!whole_flag, "an even-length UTF-16 file is read as it is");
+    assert!(cut_flag, "a trailing odd byte is a lossy read");
+}
+
+#[test]
+fn one_file_of_a_unit_is_judged_by_its_own_syntax() {
+    let root = folder(
+        "one-file",
+        &[
+            ("pkg/good.py", b"def ident(x: int) -> int:\n    return x\n"),
+            ("pkg/bad.py", b"def broken(x: int -> int:\n    return x\n"),
+        ],
+    );
+    let good = bridge::bridge(&options(&root, "pkg/good.py", false));
+    let bad = bridge::bridge(&options(&root, "pkg/bad.py", false));
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(good.is_ok(), "the good file bridges on its own: {good:?}");
+    let err = bad.unwrap_err().to_string();
+    assert!(err.contains("parse error"), "{err}");
+}

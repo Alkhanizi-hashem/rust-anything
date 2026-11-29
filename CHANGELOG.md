@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Review fixes on the verification changes: a TS property key (`{ Name: string }`) is no longer
+  taken for a type name, and a quoted interface method (`"run"(x)`) counts as a method; bridging
+  one file of a unit is judged by that file's own syntax errors, and a forced bridge of a C or FFI
+  unit says its export list may be short; a UTF-16 file cut in the middle of a code unit is
+  flagged; code inside a string interpolation (Kotlin `${}`, Python f-strings, JS templates, Ruby
+  `#{}`, C#, PHP, Swift, PowerShell) is seen by the effects check; the Go driver's fallback encoder
+  follows `omitempty` and `,string` as `encoding/json` does and decodes NaN and infinity markers
+  inside `[]float64`; `comparison:` also names inputs `record` left out; `HashMap<K, java.lang.V>`
+  is found as unordered.
 - `record` warns (CLI and MCP `warning`) when more than half of the recorded cases threw: the
   generated inputs probably do not fit the function, so the recording mostly checks error paths.
 - A recording can no longer be weakened without a word. A missing or unreadable

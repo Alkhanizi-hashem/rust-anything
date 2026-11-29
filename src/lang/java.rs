@@ -244,7 +244,10 @@ pub fn scan(source: &str) -> FileFacts {
         // `new HashMap<>()` however it was imported (`java.util.*`, a full name).
         "object_creation_expression"
             if node.child_by_field_name("type").is_some_and(|t| {
+                // The name without its type arguments, then its last path component: the dots of
+                // `HashMap<String, java.lang.Integer>` are not part of the name.
                 let t = text(t, source);
+                let t = t.split('<').next().unwrap_or(t);
                 let t = t.rsplit('.').next().unwrap_or(t);
                 t.starts_with("HashMap") || t.starts_with("HashSet") || t.starts_with("Hashtable")
             }) =>
@@ -991,6 +994,29 @@ public class Totals {
                 .unwrap_or("")
                 .contains("values of any type")
         );
+    }
+
+    #[test]
+    fn a_hash_collection_with_a_qualified_type_argument_is_found() {
+        for creation in [
+            "new HashMap<String, java.lang.Integer>()",
+            "new java.util.HashMap<>()",
+            "new java.util.HashSet<java.util.List<String>>()",
+        ] {
+            let source = format!(
+                "package a;\npublic class A {{\n  void f() {{ Object m = {creation}; }}\n}}\n"
+            );
+            let facts = scan(&source);
+            assert!(
+                facts.risks.contains_key(&Risk::UnorderedIteration),
+                "{creation}: {:?}",
+                facts.risks
+            );
+        }
+        let ordered = scan(
+            "package a;\npublic class A {\n  void f() { Object m = new TreeMap<String, java.lang.Integer>(); }\n}\n",
+        );
+        assert!(!ordered.risks.contains_key(&Risk::UnorderedIteration));
     }
 
     #[test]

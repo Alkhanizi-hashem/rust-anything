@@ -562,6 +562,8 @@ pub struct Loosening {
     pub ignore_key_order: bool,
     /// Entries in `known-diffs.jsonl`.
     pub known_diffs: usize,
+    /// Generated inputs `record` could not record (`recorded-from.json`): nothing compared them.
+    pub dropped: usize,
 }
 
 impl Loosening {
@@ -571,11 +573,19 @@ impl Loosening {
             float_tolerance: m.as_ref().and_then(|m| m.float_tolerance),
             ignore_key_order: m.as_ref().is_some_and(|m| m.ignore_key_order),
             known_diffs: known_diffs(crate_dir).map_or(0, |e| e.len()),
+            dropped: std::fs::read_to_string(crate_dir.join(RECORDED_FROM))
+                .ok()
+                .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+                .and_then(|v| v["dropped"].as_u64())
+                .map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX)),
         }
     }
 
     pub fn is_exact(&self) -> bool {
-        self.float_tolerance.is_none() && !self.ignore_key_order && self.known_diffs == 0
+        self.float_tolerance.is_none()
+            && !self.ignore_key_order
+            && self.known_diffs == 0
+            && self.dropped == 0
     }
 
     /// `comparison: exact`, or what was loosened.
@@ -594,6 +604,12 @@ impl Loosening {
             parts.push(format!(
                 "{} in {KNOWN_DIFFS}",
                 crate::report::count(self.known_diffs, "known difference")
+            ));
+        }
+        if self.dropped > 0 {
+            parts.push(format!(
+                "{} left out of the recording",
+                crate::report::count(self.dropped, "input")
             ));
         }
         format!("comparison loosened: {}", parts.join(", "))
@@ -880,6 +896,23 @@ mod tests {
 #[cfg(test)]
 mod verify_tests {
     use super::*;
+
+    #[test]
+    fn inputs_left_out_of_the_recording_are_named_on_the_comparison_line() {
+        let (dir, _) = recorded("loosening-dropped");
+        assert_eq!(Loosening::read(&dir).line(), "comparison: exact");
+        let path = dir.join(RECORDED_FROM);
+        let mut saved: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        saved["dropped"] = json!(2);
+        std::fs::write(&path, saved.to_string()).unwrap();
+        let line = Loosening::read(&dir).line();
+        assert_eq!(
+            line,
+            "comparison loosened: 2 inputs left out of the recording"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// A unit `lib.ts` with one export `f`, three recorded cases and the fingerprint file `record`
     /// writes for them.

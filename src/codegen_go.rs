@@ -376,6 +376,21 @@ func rustAnythingDecode(raw json.RawMessage, target any) error {
 		}
 		return nil
 	}
+	// A list of floats may hold the same markers, one per NaN or infinity.
+	if fs, ok := target.(*[]float64); ok && len(raw) > 0 && raw[0] == '[' {
+		var items []json.RawMessage
+		if err := json.Unmarshal(raw, &items); err != nil {
+			return err
+		}
+		out := make([]float64, len(items))
+		for i, item := range items {
+			if err := rustAnythingDecode(item, &out[i]); err != nil {
+				return err
+			}
+		}
+		*fs = out
+		return nil
+	}
 	if len(raw) == 0 {
 		raw = json.RawMessage("null")
 	}
@@ -1517,6 +1532,67 @@ func deepEncode(v reflect.Value, depth int) any {
 	return v.Interface()
 }
 
+// jsonEmpty is encoding/json's omitempty rule: false, 0, a nil pointer or interface, and an empty
+// array, slice, map or string. A struct is never empty, a zero one included (reflect's IsZero
+// says otherwise), and an empty non-nil slice or map is.
+func jsonEmpty(v reflect.Value) bool {
+	switch v.Kind() {
+	case reflect.Array, reflect.Map, reflect.Slice, reflect.String:
+		return v.Len() == 0
+	case reflect.Bool:
+		return !v.Bool()
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return v.Int() == 0
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return v.Uint() == 0
+	case reflect.Float32, reflect.Float64:
+		return v.Float() == 0
+	case reflect.Interface, reflect.Pointer:
+		return v.IsNil()
+	}
+	return false
+}
+
+func hasOption(options, want string) bool {
+	for _, o := range strings.Split(options, ",") {
+		if o == want {
+			return true
+		}
+	}
+	return false
+}
+
+// quotedScalar is what the `,string` option makes of a bool, number or string field: the value
+// as JSON text, inside a string. Other kinds, and the markers for NaN and infinities, stay.
+func quotedScalar(v reflect.Value, encoded any) any {
+	for v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
+		if v.IsNil() {
+			return encoded
+		}
+		v = v.Elem()
+	}
+	switch v.Kind() {
+	case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+	case reflect.String:
+		// A string that is not valid UTF-8 is already a {"$bytes": ...} marker: leave it.
+		if _, plain := encoded.(string); !plain {
+			return encoded
+		}
+	case reflect.Float32, reflect.Float64:
+		if math.IsNaN(v.Float()) || math.IsInf(v.Float(), 0) {
+			return encoded
+		}
+	default:
+		return encoded
+	}
+	text, err := json.Marshal(encoded)
+	if err != nil {
+		return encoded
+	}
+	return string(text)
+}
+
 // encodeStruct adds the exported fields of a struct as encoding/json names them.
 func encodeStruct(v reflect.Value, depth int, out orderedObject) orderedObject {
 	t := v.Type()
@@ -1537,10 +1613,15 @@ func encodeStruct(v reflect.Value, depth int, out orderedObject) orderedObject {
 		if name == "" {
 			name = field.Name
 		}
-		if strings.Contains(options, "omitempty") && v.Field(i).IsZero() {
+		if strings.Contains(options, "omitempty") && jsonEmpty(v.Field(i)) {
 			continue
 		}
-		out = append(out, orderedField{name, deepEncode(v.Field(i), depth+1)})
+		value := deepEncode(v.Field(i), depth+1)
+		// `json:",string"` writes a number, bool or string field as a JSON string.
+		if hasOption(options, "string") {
+			value = quotedScalar(v.Field(i), value)
+		}
+		out = append(out, orderedField{name, value})
 	}
 	return out
 }
@@ -2265,6 +2346,31 @@ type Pair struct {
 	B string `json:"b"`
 }
 
+type Inner struct{ X int }
+
+// Mixed has one field that is not valid UTF-8, so the whole result takes the fallback encoder.
+type Mixed struct {
+	Tags []string          `json:"tags,omitempty"`
+	Meta map[string]string `json:"meta,omitempty"`
+	In   Inner             `json:"in,omitempty"`
+	N    int               `json:"n,string"`
+	On   bool              `json:"on,string"`
+	Name string            `json:"name,string"`
+	Bad  string
+}
+
+func Mix(n int) Mixed {
+	return Mixed{Tags: []string{}, Meta: map[string]string{}, N: 42, On: true, Name: "ab", Bad: "x\xff"}
+}
+
+func Total(xs []float64) float64 {
+	t := 0.0
+	for _, x := range xs {
+		t += x
+	}
+	return t
+}
+
 func Ratios(n int) []float64 { return []float64{1, math.NaN(), math.Inf(1)} }
 func Pairing(n int) Pair     { return Pair{A: math.NaN(), B: "x"} }
 func Fine(n int) Pair        { return Pair{A: 2, B: "y"} }
@@ -2297,7 +2403,7 @@ func Cut(s string, n int) string { return s[:n] }
         let inputs = dir.join("inputs.json");
         std::fs::write(
             &inputs,
-            r#"[{"fn":"Ratios","args":[1]},{"fn":"Pairing","args":[1]},{"fn":"Fine","args":[1]},{"fn":"Cut","args":["h\u00e9llo",2]}]"#,
+            r#"[{"fn":"Ratios","args":[1]},{"fn":"Pairing","args":[1]},{"fn":"Fine","args":[1]},{"fn":"Cut","args":["h\u00e9llo",2]},{"fn":"Mix","args":[1]},{"fn":"Total","args":[[1,{"$num":"NaN"},2]]}]"#,
         )
         .unwrap();
         let out = dir.join("out.jsonl");
@@ -2315,7 +2421,7 @@ func Cut(s string, n int) string { return s[:n] }
             .map(|l| serde_json::from_str(l).unwrap())
             .collect();
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(lines.len(), 4, "every case is recorded: {lines:?}");
+        assert_eq!(lines.len(), 6, "every case is recorded: {lines:?}");
         let nan = serde_json::json!({"$num": "NaN"});
         let inf = serde_json::json!({"$num": "Infinity"});
         assert_eq!(
@@ -2339,5 +2445,20 @@ func Cut(s string, n int) string { return s[:n] }
             serde_json::json!({"$bytes": [104, 195]}),
             "{lines:?}"
         );
+        // The fallback encoder follows encoding/json: `omitempty` drops an empty slice and map but
+        // keeps a zero struct, and `,string` quotes a number, a bool and a string.
+        assert_eq!(
+            lines[4]["ok"],
+            serde_json::json!({
+                "in": {"X": 0},
+                "n": "42",
+                "on": "true",
+                "name": "\"ab\"",
+                "Bad": {"$bytes": [120, 255]},
+            }),
+            "{lines:?}"
+        );
+        // A NaN marker inside a list argument decodes, and the sum is NaN.
+        assert_eq!(lines[5]["ok"], nan, "{lines:?}");
     }
 }

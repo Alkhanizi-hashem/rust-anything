@@ -471,3 +471,34 @@ fn exports_that_read_the_environment_or_shared_state_are_kept() {
         &[("env_name", "reads the environment"), ("bump", "state")],
     );
 }
+
+#[test]
+fn typescript_tells_property_keys_and_quoted_methods_from_types() {
+    let (exports, reasons) = bridge_one(
+        Lang::Ts,
+        "t.ts",
+        "export interface Quoted { \"a-b\": number }\n\
+         export interface QuotedSvc { \"run\"(x: number): number }\n\
+         export function wrap(x: string): { Name: string } { return { Name: x } }\n\
+         export function opt(x: string): { Label?: string } { return { Label: x } }\n\
+         export function useQuoted(q: Quoted): number { return q[\"a-b\"] }\n\
+         export function useSvc(s: QuotedSvc): number { return s.run(1) }\n\
+         export function holds(x: string): { value: Logger } { return { value: x as never } }\n\
+         export function both(x: string): { Name: Name } { return { Name: x as never } }\n",
+    );
+    for pure in ["wrap", "opt", "useQuoted"] {
+        assert!(exports.iter().any(|e| e == pure), "{exports:?} {reasons:?}");
+    }
+    for (name, why) in [
+        ("useSvc", "function members"),
+        ("holds", "`Logger`"),
+        ("both", "`Name`"),
+    ] {
+        assert!(
+            reasons
+                .iter()
+                .any(|r| r.starts_with(&format!("{name}: ")) && r.contains(why)),
+            "`{name}` should be kept for `{why}`; bridged {exports:?}, kept {reasons:?}"
+        );
+    }
+}
