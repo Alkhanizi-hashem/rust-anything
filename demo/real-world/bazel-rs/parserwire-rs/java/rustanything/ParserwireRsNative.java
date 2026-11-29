@@ -22,6 +22,7 @@ public final class ParserwireRsNative {
     public static native String n_tree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate, String[] slot);
     public static native String n_exprTree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate, int mode, String[] slot);
     public static native String n_resolveTree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate, boolean resolveTypeSyntax, boolean loadBindsGlobally, boolean allowToplevelRebinding, boolean requireLoadFirst, String answers, String[] slot);
+    public static native String n_resolveExprTree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate, boolean resolveTypeSyntax, boolean loadBindsGlobally, boolean allowToplevelRebinding, boolean requireLoadFirst, String answers, int mode, String[] slot);
 
     public static String call_tree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate) {
         try {
@@ -49,6 +50,17 @@ public final class ParserwireRsNative {
         try {
             String[] slot = RustAnythingError.slot();
             String out = n_resolveTree(source, asciiOnly, typeSyntax, tolerate, resolveTypeSyntax, loadBindsGlobally, allowToplevelRebinding, requireLoadFirst, answers, slot);
+            RustAnythingError.check(slot);
+            return out;
+        } catch (RustAnythingError e) {
+            throw e.real();
+        }
+    }
+
+    public static String call_resolveExprTree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate, boolean resolveTypeSyntax, boolean loadBindsGlobally, boolean allowToplevelRebinding, boolean requireLoadFirst, String answers, int mode) {
+        try {
+            String[] slot = RustAnythingError.slot();
+            String out = n_resolveExprTree(source, asciiOnly, typeSyntax, tolerate, resolveTypeSyntax, loadBindsGlobally, allowToplevelRebinding, requireLoadFirst, answers, mode, slot);
             RustAnythingError.check(slot);
             return out;
         } catch (RustAnythingError e) {

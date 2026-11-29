@@ -1,5 +1,5 @@
 diff --git a/src/main/java/net/starlark/java/syntax/Resolver.java b/src/main/java/net/starlark/java/syntax/Resolver.java
-index ac6ea65..8eb60f2 100644
+index ac6ea65..21929f1 100644
 --- a/src/main/java/net/starlark/java/syntax/Resolver.java
 +++ b/src/main/java/net/starlark/java/syntax/Resolver.java
 @@ -107,7 +107,7 @@ public final class Resolver extends NodeVisitor {
@@ -39,4 +39,15 @@ index ac6ea65..8eb60f2 100644
 +    }
      Resolver r = new Resolver(file.errors, module, file.getOptions(), file.docCommentsMap);
      ImmutableList<Statement> stmts = file.getStatements();
+ 
+@@ -1445,6 +1449,10 @@ public final class Resolver extends NodeVisitor {
+    */
+   public static Function resolveExpr(Expression expr, Module module, FileOptions options)
+       throws SyntaxError.Exception {
++    // rust-anything: an expression the Rust parser parsed is resolved by the Rust resolver.
++    if (RustResolver.ENABLED && expr.rustSource != null) {
++      return RustResolver.resolveExpr(expr, module, options);
++    }
+     List<SyntaxError> errors = new ArrayList<>();
+     Resolver r = new Resolver(errors, module, options, /* docCommentsMap= */ null);
  

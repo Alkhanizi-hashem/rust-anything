@@ -69,7 +69,10 @@ final class RustParserTree {
             options.tolerateInvalidTypeExpressions(),
             isTypeExpr ? 2 : 1);
     FileLocations locs = FileLocations.create(input.getContent(), input.getFile());
-    return exprFromText(text, locs);
+    Expression expr = exprFromText(text, locs);
+    expr.rustSource = new String(input.getContent());
+    expr.rustTypeExpr = isTypeExpr;
+    return expr;
   }
 
   static Expression exprFromText(String text, FileLocations locs) throws SyntaxError.Exception {

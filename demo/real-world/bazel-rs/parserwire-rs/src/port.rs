@@ -198,7 +198,9 @@ fn run_resolve(
 ) -> Result<String, String> {
     // Text that is not an answer table stands for the test module of `ResolverDump`, which the Java
     // `resolveTree` always uses (the recording's own arguments can be any string).
-    let parsed: Option<serde_json::Value> = serde_json::from_str(answers).ok();
+    let parsed: Option<serde_json::Value> = serde_json::from_str(answers)
+        .ok()
+        .filter(|v: &serde_json::Value| v.get("names").is_some());
     let lx = lexer::Lexer::new(source, ascii_only, type_syntax);
     let mut p = parser::Parser::new(
         lx,
@@ -238,7 +240,39 @@ fn run_resolve(
     for (off, b) in &offsets {
         let _ = writeln!(out, "IB {off} {b}");
     }
-    for b in &bindings {
+    emit_bindings_and_functions(&mut out, &bindings, &functions, &function_of);
+    // `docCommentsMap` is a `LinkedHashMap`: a later put of a name replaces the value and keeps the place.
+    let mut docs_by_name: Vec<(&Vec<u16>, &ast::Docs)> = Vec::new();
+    for (name, docs) in &doc_comments {
+        match docs_by_name.iter_mut().find(|(n, _)| *n == name) {
+            Some(entry) => entry.1 = docs,
+            None => docs_by_name.push((name, docs)),
+        }
+    }
+    for (name, docs) in docs_by_name {
+        let _ = write!(out, "D {}", dump::quote(name));
+        for (off, _) in &docs.lines {
+            let _ = write!(out, " {off}");
+        }
+        out.push('\n');
+    }
+    for (_, line, column, message) in p.lx.errors.iter().skip(parse_errors) {
+        let _ = writeln!(out, "E {line}:{column} {}", dump::quote(message));
+    }
+    match p.lx.failure {
+        Some(failure) => Err(failure),
+        None => Ok(out),
+    }
+}
+
+/// `B` for each binding and `F` for each function, the toplevel one last (see `resolve_tree`).
+fn emit_bindings_and_functions(
+    out: &mut String,
+    bindings: &[resolver::Binding],
+    functions: &[resolver::FunctionInfo],
+    function_of: &HashMap<(char, usize), usize>,
+) {
+    for b in bindings {
         let _ = writeln!(
             out,
             "B {} {} {} {} {} {} {} {}",
@@ -285,24 +319,135 @@ fn run_resolve(
             u8::from(f.mutation_free)
         );
     }
-    // `docCommentsMap` is a `LinkedHashMap`: a later put of a name replaces the value and keeps the place.
-    let mut docs_by_name: Vec<(&Vec<u16>, &ast::Docs)> = Vec::new();
-    for (name, docs) in &doc_comments {
-        match docs_by_name.iter_mut().find(|(n, _)| *n == name) {
-            Some(entry) => entry.1 = docs,
-            None => docs_by_name.push((name, docs)),
+}
+
+/// Port of `resolveExprTree` (`ParserWire.java`): an expression parsed and resolved by `Resolver.resolveExpr`
+/// against the module `answers` describes: `FAIL` and the errors of the parse or the resolution, or `OK`,
+/// `IB`, `B` and `F` lines as in `resolveTree` (the function of the expression is the last).
+#[allow(clippy::too_many_arguments)]
+pub fn resolve_expr_tree(
+    source: String,
+    ascii_only: bool,
+    type_syntax: bool,
+    tolerate: bool,
+    resolve_type_syntax: bool,
+    load_binds_globally: bool,
+    allow_toplevel_rebinding: bool,
+    require_load_first: bool,
+    answers: String,
+    mode: i64,
+) -> Result<String, String> {
+    std::thread::Builder::new()
+        .stack_size(1 << 30)
+        .spawn(move || {
+            let options = resolver::FileOptions {
+                resolve_type_syntax,
+                load_binds_globally,
+                allow_toplevel_rebinding,
+                require_load_statements_first: require_load_first,
+            };
+            run_resolve_expr(
+                &source,
+                ascii_only,
+                type_syntax,
+                tolerate,
+                options,
+                &answers,
+                mode,
+            )
+        })
+        .map_err(|e| e.to_string())?
+        .join()
+        .map_err(|_| "resolver panicked".to_string())?
+}
+
+fn run_resolve_expr(
+    source: &str,
+    ascii_only: bool,
+    type_syntax: bool,
+    tolerate: bool,
+    options: resolver::FileOptions,
+    answers: &str,
+    mode: i64,
+) -> Result<String, String> {
+    let parsed: Option<serde_json::Value> = serde_json::from_str(answers)
+        .ok()
+        .filter(|v: &serde_json::Value| v.get("names").is_some());
+    let lx = lexer::Lexer::new(source, ascii_only, type_syntax);
+    let mut p = parser::Parser::new(
+        lx,
+        parser::Options {
+            allow_type_syntax: type_syntax,
+            tolerate_invalid_type_exprs: tolerate,
+        },
+    );
+    let expr = p.parse_value_or_type_expr(mode != 1);
+    let mut out = String::new();
+    let fail = |out: &mut String, lx: &lexer::Lexer| {
+        out.push_str("FAIL\n");
+        for (_, line, column, message) in &lx.errors {
+            let _ = writeln!(out, "E {line}:{column} {}", dump::quote(message));
         }
+    };
+    if !p.lx.errors.is_empty() {
+        fail(&mut out, &p.lx);
+        return match p.lx.failure {
+            Some(failure) => Err(failure),
+            None => Ok(out),
+        };
     }
-    for (name, docs) in docs_by_name {
-        let _ = write!(out, "D {}", dump::quote(name));
-        for (off, _) in &docs.lines {
-            let _ = write!(out, " {off}");
+    let uid_count = p.next_uid;
+    let mut r = resolver::Resolver::new(&mut p.lx, options, uid_count);
+    if let Some(parsed) = parsed {
+        let answers = Answers {
+            names: parsed["names"].clone(),
+            default: parsed["default"].clone(),
+        };
+        r.module = Box::new(move |name| answers.lookup(name));
+    }
+    r.resolve_expr(&expr);
+    if let Some(f) = r.failure.take() {
+        return Err(f);
+    }
+    let functions = std::mem::take(&mut r.functions);
+    let bindings = std::mem::take(&mut r.bindings);
+    let ident_binding = std::mem::take(&mut r.ident_binding);
+    let function_of = std::mem::take(&mut r.function_of);
+    drop(r);
+    if !p.lx.errors.is_empty() {
+        fail(&mut out, &p.lx);
+        return match p.lx.failure {
+            Some(failure) => Err(failure),
+            None => Ok(out),
+        };
+    }
+    let mut offsets: Vec<(usize, usize)> = Vec::new();
+    {
+        struct V<'a> {
+            ident_binding: &'a [Option<usize>],
+            out: &'a mut Vec<(usize, usize)>,
         }
-        out.push('\n');
+        impl walk::Visit for V<'_> {
+            fn ident(&mut self, id: &Ident) {
+                if let Some(b) = self.ident_binding[id.uid] {
+                    self.out.push((id.off, b));
+                }
+            }
+        }
+        use walk::Visit;
+        let mut v = V {
+            ident_binding: &ident_binding,
+            out: &mut offsets,
+        };
+        v.expr(&expr);
     }
-    for (_, line, column, message) in p.lx.errors.iter().skip(parse_errors) {
-        let _ = writeln!(out, "E {line}:{column} {}", dump::quote(message));
+    offsets.sort_unstable();
+    offsets.dedup();
+    out.push_str("OK\n");
+    for (off, b) in &offsets {
+        let _ = writeln!(out, "IB {off} {b}");
     }
+    emit_bindings_and_functions(&mut out, &bindings, &functions, &function_of);
     match p.lx.failure {
         Some(failure) => Err(failure),
         None => Ok(out),

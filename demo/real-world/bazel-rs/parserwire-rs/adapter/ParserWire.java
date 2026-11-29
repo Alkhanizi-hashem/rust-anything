@@ -93,6 +93,31 @@ public final class ParserWire {
     StarlarkFile file = StarlarkFile.parse(ParserInput.fromString(source, "f"), options);
     int parseErrors = file.errors().size();
     Resolver.resolveFile(file, ResolverDump.module());
+    StringBuilder out = new StringBuilder();
+    out.append("R ").append(parseErrors).append('\n');
+    out.append(resolutionLines(file, file.getResolvedFunction()));
+    for (var e : file.docCommentsMap.entrySet()) { // in the order the resolver put them
+      out.append("D ").append(ParserDump.quote(e.getKey()));
+      for (Comment c : e.getValue().getLines()) {
+        out.append(' ').append(c.getStartOffset());
+      }
+      out.append('\n');
+    }
+    for (int i = parseErrors; i < file.errors().size(); i++) {
+      SyntaxError e = file.errors().get(i);
+      out.append("E ")
+          .append(e.location().line())
+          .append(':')
+          .append(e.location().column())
+          .append(' ')
+          .append(ParserDump.quote(e.message()))
+          .append('\n');
+    }
+    return out.toString();
+  }
+
+  /** {@code IB}, {@code B} and {@code F} lines of a resolved tree: {@code top} is the function of the toplevel. */
+  private static String resolutionLines(Node root, Resolver.Function top) {
     java.util.TreeSet<String> ib = new java.util.TreeSet<>();
     java.util.TreeMap<Integer, Resolver.Binding> bindings = new java.util.TreeMap<>();
     java.util.TreeMap<Integer, String> functions = new java.util.TreeMap<>();
@@ -126,10 +151,9 @@ public final class ParserWire {
           functions.put(f.getFunctionId(), functionLine(kind, off, f, bindings));
         }
       }
-    }.visit(file);
-    if (file.getResolvedFunction() != null) {
-      Resolver.Function f = file.getResolvedFunction();
-      functions.put(f.getFunctionId(), functionLine('T', 0, f, bindings));
+    }.visit(root);
+    if (top != null) {
+      functions.put(top.getFunctionId(), functionLine('T', 0, top, bindings));
     }
     // sorted numerically by offset, then binding
     idents.sort(
@@ -140,7 +164,6 @@ public final class ParserWire {
               : Integer.compare(((Resolver.Binding) a[1]).getBindingId(), ((Resolver.Binding) b[1]).getBindingId());
         });
     StringBuilder out = new StringBuilder();
-    out.append("R ").append(parseErrors).append('\n');
     String last = null;
     for (Object[] id : idents) {
       Resolver.Binding b = (Resolver.Binding) id[1];
@@ -174,24 +197,54 @@ public final class ParserWire {
     for (String f : functions.values()) {
       out.append(f).append('\n');
     }
-    for (var e : file.docCommentsMap.entrySet()) { // in the order the resolver put them
-      out.append("D ").append(ParserDump.quote(e.getKey()));
-      for (Comment c : e.getValue().getLines()) {
-        out.append(' ').append(c.getStartOffset());
-      }
-      out.append('\n');
-    }
-    for (int i = parseErrors; i < file.errors().size(); i++) {
-      SyntaxError e = file.errors().get(i);
-      out.append("E ")
-          .append(e.location().line())
-          .append(':')
-          .append(e.location().column())
-          .append(' ')
-          .append(ParserDump.quote(e.message()))
-          .append('\n');
-    }
     return out.toString();
+  }
+
+  /**
+   * An expression (mode 1) or a type expression (any other mode) parsed by {@code Parser} and resolved by {@code Resolver.resolveExpr}
+   * against the test module of {@link ResolverDump}: {@code FAIL} and the errors, or {@code OK} and the
+   * {@code IB}, {@code B} and {@code F} lines of {@code resolveTree}.
+   */
+  public static String resolveExprTree(
+      String source,
+      boolean asciiOnly,
+      boolean typeSyntax,
+      boolean tolerate,
+      boolean resolveTypeSyntax,
+      boolean loadBindsGlobally,
+      boolean allowToplevelRebinding,
+      boolean requireLoadFirst,
+      String answers,
+      int mode) {
+    FileOptions options =
+        FileOptions.builder()
+            .stringLiteralsAreAsciiOnly(asciiOnly)
+            .allowTypeSyntax(typeSyntax)
+            .tolerateInvalidTypeExpressions(tolerate)
+            .resolveTypeSyntax(resolveTypeSyntax)
+            .loadBindsGlobally(loadBindsGlobally)
+            .allowToplevelRebinding(allowToplevelRebinding)
+            .requireLoadStatementsFirst(requireLoadFirst)
+            .build();
+    try {
+      ParserInput input = ParserInput.fromString(source, "f");
+      Expression expr =
+          mode == 1 ? Parser.parseExpression(input, options) : Parser.parseTypeExpression(input, options);
+      Resolver.Function f = Resolver.resolveExpr(expr, ResolverDump.module(), options);
+      return "OK\n" + resolutionLines(expr, f);
+    } catch (SyntaxError.Exception ex) {
+      StringBuilder out = new StringBuilder("FAIL\n");
+      for (SyntaxError e : ex.errors()) {
+        out.append("E ")
+            .append(e.location().line())
+            .append(':')
+            .append(e.location().column())
+            .append(' ')
+            .append(ParserDump.quote(e.message()))
+            .append('\n');
+      }
+      return out.toString();
+    }
   }
 
   /** The start offset of the comprehension a comprehension binding belongs to. */

@@ -173,6 +173,90 @@
       "uses_instanceof": false,
       "native_return": "String",
       "prototype": "net.starlark.java.syntax.ParserWire.resolveTree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate, boolean resolveTypeSyntax, boolean loadBindsGlobally, boolean allowToplevelRebinding, boolean requireLoadFirst, String answers)"
+    },
+    {
+      "name": "resolveExprTree",
+      "file": "src/main/java/net/starlark/java/syntax/ParserWire.java",
+      "line": 19,
+      "params": [
+        {
+          "name": "source",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "asciiOnly",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "boolean"
+        },
+        {
+          "name": "typeSyntax",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "boolean"
+        },
+        {
+          "name": "tolerate",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "boolean"
+        },
+        {
+          "name": "resolveTypeSyntax",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "boolean"
+        },
+        {
+          "name": "loadBindsGlobally",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "boolean"
+        },
+        {
+          "name": "allowToplevelRebinding",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "boolean"
+        },
+        {
+          "name": "requireLoadFirst",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "boolean"
+        },
+        {
+          "name": "answers",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "mode",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "net.starlark.java.syntax.ParserWire.resolveExprTree(String source, boolean asciiOnly, boolean typeSyntax, boolean tolerate, boolean resolveTypeSyntax, boolean loadBindsGlobally, boolean allowToplevelRebinding, boolean requireLoadFirst, String answers, int mode)"
     }
   ],
   "classes": [],

@@ -61,8 +61,48 @@ final class RustResolver {
             o.allowToplevelRebinding(),
             o.requireLoadStatementsFirst(),
             answers(module, names, o.resolveTypeSyntax()));
-    apply(file, text);
+    apply(file, file, text);
     return true;
+  }
+
+  /** {@code Resolver.resolveExpr} for an expression the Rust parser parsed. */
+  static Resolver.Function resolveExpr(Expression expr, Resolver.Module module, FileOptions o)
+      throws SyntaxError.Exception {
+    RESOLVED.incrementAndGet();
+    Set<String> names = new LinkedHashSet<>();
+    new NodeVisitor() {
+      @Override
+      public void visit(Identifier id) {
+        names.add(id.getName());
+      }
+    }.visit(expr);
+    String text =
+        ParserWire.resolveExprTree(
+            expr.rustSource,
+            o.stringLiteralsAreAsciiOnly(),
+            o.allowTypeSyntax(),
+            o.tolerateInvalidTypeExpressions(),
+            o.resolveTypeSyntax(),
+            o.loadBindsGlobally(),
+            o.allowToplevelRebinding(),
+            o.requireLoadStatementsFirst(),
+            answers(module, names, o.resolveTypeSyntax()),
+            expr.rustTypeExpr ? 2 : 1);
+    if (text.startsWith("FAIL")) {
+      List<SyntaxError> errors = new ArrayList<>();
+      for (String line : text.split("\n")) {
+        if (line.startsWith("E ")) {
+          List<Object> e = items(line);
+          String[] lc = ((String) e.get(0)).split(":");
+          errors.add(
+              new SyntaxError(
+                  new Location(expr.locs.file(), Integer.parseInt(lc[0]), Integer.parseInt(lc[1])),
+                  str(e.get(1))));
+        }
+      }
+      throw new SyntaxError.Exception(errors);
+    }
+    return apply(expr, null, text);
   }
 
   /** The module's answer for each name, as the JSON ParserWire.resolveTree reads. */
@@ -128,7 +168,9 @@ final class RustResolver {
     return (List<Object>) o;
   }
 
-  private static void apply(StarlarkFile file, String text) {
+  /** Applies the result to the nodes under {@code root}; returns the function of the toplevel or the expression. */
+  private static Resolver.Function apply(Node root, StarlarkFile file, String text) {
+    Resolver.Function top = null;
     Map<Integer, Identifier> idents = new HashMap<>();
     Map<Integer, DefStatement> defs = new HashMap<>();
     Map<Integer, LambdaExpression> lambdas = new HashMap<>();
@@ -175,7 +217,7 @@ final class RustResolver {
           docs.put(d.getLines().get(0).getStartOffset(), d);
         }
       }
-    }.visit(file);
+    }.visit(root);
 
     int parseErrors = 0;
     Map<Integer, Resolver.Binding> bindings = new HashMap<>();
@@ -208,10 +250,16 @@ final class RustResolver {
     }
     for (String line : lines) {
       if (line.startsWith("F ")) {
-        function(file, line, bindings, defs, lambdas);
+        Resolver.Function made = function(root, file, line, bindings, defs, lambdas);
+        if (made != null) {
+          top = made;
+        }
       }
     }
     for (String line : lines) {
+      if (file == null) {
+        break;
+      }
       if (line.startsWith("D ")) {
         List<Object> d = items(line);
         file.docCommentsMap.put(str(d.get(0)), docs.get(i(d.get(1))));
@@ -224,9 +272,12 @@ final class RustResolver {
                 str(e.get(1))));
       }
     }
+    return top;
   }
 
-  private static void function(
+  /** Builds one function; returns it if it is the function of the toplevel (or of the expression). */
+  private static Resolver.Function function(
+      Node root,
       StarlarkFile file,
       String line,
       Map<Integer, Resolver.Binding> bindings,
@@ -237,7 +288,7 @@ final class RustResolver {
     char kind = ((String) f.get(0)).charAt(0);
     int offset = i(f.get(1));
     String[] lc = ((String) f.get(3)).split(":");
-    Location location = new Location(file.locs.file(), Integer.parseInt(lc[0]), Integer.parseInt(lc[1]));
+    Location location = new Location(root.locs.file(), Integer.parseInt(lc[0]), Integer.parseInt(lc[1]));
     List<Resolver.Binding> locals = new ArrayList<>();
     for (Object b : sub(f.get(9)).subList(1, sub(f.get(9)).size())) {
       locals.add(bindings.get(i(b)));
@@ -262,6 +313,8 @@ final class RustResolver {
       lambda = lambdas.get(offset);
       params = orderedParameters(lambda.getParameters());
       body = ImmutableList.of(ReturnStatement.make(lambda.getBody()));
+    } else if (file == null) {
+      body = ImmutableList.of(ReturnStatement.make((Expression) root));
     } else {
       ImmutableList<Statement> stmts = file.getStatements();
       int n = stmts.size();
@@ -294,9 +347,13 @@ final class RustResolver {
       def.setResolvedFunction(function);
     } else if (lambda != null) {
       lambda.setResolvedFunction(function);
-    } else {
+    } else if (file != null) {
       file.setResolvedFunction(function);
+      return function;
+    } else {
+      return function;
     }
+    return null;
   }
 
   /** The parameters in the order {@code Resolver.Function} keeps them: ordinary, then *args, then **kwargs. */

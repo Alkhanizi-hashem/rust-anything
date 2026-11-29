@@ -322,16 +322,18 @@ reordered parameter list (ordinary, then `*args`, then `**kwargs`) and the body 
 
 | Step | Result |
 | --- | --- |
-| `record` (committed set) | 9,021 cases in all: 2,402 of `resolveTree` (2,153 of the resolver's committed inputs, 15 of repeated doc comments, and the harness's own) |
-| `diff` | 9,021/9,021 match |
-| Corpus | 7,302/7,302 match of the resolver's corpus (7,169 `resolveTree`) |
-| `fuzz` seeds 11, 22, 33 | 560, 550, 562 fresh cases match |
-| `gate` | passes (773 lines of Rust for 608 of Java by the gate's count) |
-| Break the port once | 10 one-line breaks of the writer: 9 fail 31 to 1,778 cases; one does not, and cannot (a later doc comment for a global the resolver already put: Java puts it only when the binding is created, so a second put never happens) |
-| Bazel's `SyntaxTests` | 492/492 with the Rust parser and the Rust resolver (803 files resolved by Rust, none by Java; `ResolverTest`, `TypeTaggerTest`, `TypeCheckerTest` and `ProgramTest` among them) |
+| `record` (committed set) | 12,377 cases in all: 2,402 of `resolveTree` (2,153 of the resolver's committed inputs, 15 of repeated doc comments, and the harness's own) and 3,356 of `resolveExprTree` (every expression and type expression of the parser's inputs in two option sets) |
+| `diff` | 12,377/12,377 match |
+| Corpus | 26,357/26,357 match (7,169 `resolveTree`, 8,030 `resolveExprTree`, and the parser's `tree` and `exprTree`) |
+| `fuzz` seeds 11, 22, 33 | 747, 731, 748 fresh cases match |
+| `gate` | passes (911 lines of Rust for 653 of Java by the gate's count) |
+| Break the port once | 12 one-line breaks of the two writers: 11 fail 31 to 1,778 cases; one does not, and cannot (a later doc comment for a global the resolver already put: Java puts it only when the binding is created, so a second put never happens) |
+| Bazel's `SyntaxTests` | 492/492 with the Rust parser and the Rust resolver (858 files and expressions resolved by Rust, none by Java; `ResolverTest`, `TypeTaggerTest`, `TypeCheckerTest` and `ProgramTest` among them) |
 | Speed | slower: parse and resolve of the 707 files in 810-972 ms (rounds 2 to 5) against 139-190 ms in Java, one run of five rounds, 4 cores, JDK 21 (both report the same 5,000 errors against the test module). The source is parsed twice, once for the tree and once for the resolution |
 
-Not done: `Resolver.resolveExpr` (used by `Program.compileExpr`) is still Java; `TypeTagger` and `TypeChecker` run in Java on the resolved tree (their tests pass on it); the answers are asked for every identifier name, not only the
+`Resolver.resolveExpr` (used by `Program.compileExpr`) goes through `resolveExprTree` the same way, for an expression (or a type expression: the wire is told which) the Rust parser parsed; the first run failed 4 of `TypeTaggerTest`'s tests because the wire parsed every expression as a value, where `...` is not allowed.
+
+Not done: `TypeTagger` and `TypeChecker` run in Java on the resolved tree (their tests pass on it); the answers are asked for every identifier name, not only the
 ones the resolver looks up, so a module that behaves differently for a name it would not be asked about would be asked anyway; the parse is done twice.
 
 ## Not done

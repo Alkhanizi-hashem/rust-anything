@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inputs for the parser wire port (ParserWire.tree, exprTree and resolveTree): the sources of the parser's and the resolver's inputs.
+"""Inputs for the parser wire port (ParserWire.tree, exprTree, resolveTree and resolveExprTree): the sources of the parser's and the resolver's inputs.
 Usage: gen_wire_inputs.py <parser inputs folder> <resolver inputs folder> <out folder>   (the folders gen_parser_inputs.py and
 gen_from_parser_inputs.py resolver write)"""
 import json, os, sys
@@ -16,6 +16,7 @@ answers = json.dumps({
 })
 DOCS = ["#: a\nx = 1\n#: b\nx = 2\n", "#: a\nx = 1\n#: b\ny = 2\n#: c\nx = 3\n", "#: a\nG1 = 1\n#: b\nG1 = 2\n",
         "#: first\nx = 1\ny = 2\n#: second\nx = 3\n", "#: a\nx: int = 1\n#: b\nx: int = 2\n"]
+EXPR_OPTION_SETS = [(True, False, False, True), (False, True, True, False)]
 OPTION_SETS = [(True, False, False, True, True, False), (True, False, True, False, True, False), (True, False, True, True, True, True)]
 
 def rows_of(folder, name):
@@ -31,6 +32,9 @@ def rows_of(folder, name):
             add("tree", [source, ascii_only, type_syntax, tolerate])
         else:
             add("exprTree", [source, ascii_only, type_syntax, tolerate, mode])
+        if mode != 0:
+            for o in EXPR_OPTION_SETS:
+                add("resolveExprTree", [source, ascii_only, type_syntax, tolerate, *o, answers, mode])
     for line in open(os.path.join(resolver_inputs, name)):
         a = json.loads(line)["args"]
         add("resolveTree", [a[0], False] + a[1:] + [answers])

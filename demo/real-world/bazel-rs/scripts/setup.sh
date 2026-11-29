@@ -38,7 +38,7 @@ cp "$here/parserwire-rs/adapter/ParserWire.java" "$dest/src/main/java/net/starla
 for f in RustParserTree RustResolver RustParserRoundTrip RustParserBench; do
   cp "$here/parserwire-rs/integration/$f.java" "$dest/src/main/java/net/starlark/java/syntax/$f.java"
 done
-for patch in Parser StarlarkFile Resolver; do
+for patch in Parser StarlarkFile Resolver Expression; do
   if git -C "$dest" apply --check "$here/parserwire-rs/integration/$patch.patch" 2>/dev/null; then
     git -C "$dest" apply "$here/parserwire-rs/integration/$patch.patch"
   fi
