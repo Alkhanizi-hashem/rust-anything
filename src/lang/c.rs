@@ -774,8 +774,10 @@ fn classify_params(types: &[(String, Option<String>)]) -> Vec<Result<String, Str
                 // `n` is a count only after something that is plainly an array (`xs`, `buf`):
                 // `(int *num, int *den, int64_t n, int64_t d)` has no array in it.
                 lengthy(len)
-                    || (matches!(len.to_ascii_lowercase().as_str(), "n" | "cap" | "num" | "total")
-                        && types[i].1.as_deref().is_some_and(arrayish))
+                    || (matches!(
+                        len.to_ascii_lowercase().as_str(),
+                        "n" | "cap" | "num" | "total"
+                    ) && types[i].1.as_deref().is_some_and(arrayish))
             })
     };
     for (i, (ty, _)) in types.iter().enumerate() {
@@ -827,7 +829,9 @@ fn classify_params(types: &[(String, Option<String>)]) -> Vec<Result<String, Str
     // before it: the original reads `len` bytes, which need not end at the NUL, and an
     // independent random length reads past the literal.
     for (i, (ty, _)) in types.iter().enumerate() {
-        if matches!(&out[i], Some(Ok(k)) if k == "string") && length_follows(i) && out[i + 1].is_none()
+        if matches!(&out[i], Some(Ok(k)) if k == "string")
+            && length_follows(i)
+            && out[i + 1].is_none()
         {
             out[i] = Some(Err(format!(
                 "passes a string (`{ty}`) and its length (`{}`) as separate parameters",

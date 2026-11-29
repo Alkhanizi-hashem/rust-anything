@@ -107,8 +107,8 @@ fn prints(lang: Lang) -> &'static [&'static str] {
         Lang::Java => &["System.out.", "System.err."],
         Lang::Kotlin => &["println(", "print(", "System.out.", "System.err."],
         Lang::Ruby => &[
-            "puts ", "puts(", "print ", "print(", "$stdout", "$stderr", "STDOUT", "STDERR", "warn ",
-            "warn(", "pp ", "pp(",
+            "puts ", "puts(", "print ", "print(", "$stdout", "$stderr", "STDOUT", "STDERR",
+            "warn ", "warn(", "pp ", "pp(",
         ],
         Lang::Php => &[
             "echo ",
@@ -119,7 +119,12 @@ fn prints(lang: Lang) -> &'static [&'static str] {
             "print_r(",
             "error_log(",
         ],
-        Lang::Csharp => &["Console.Write", "Console.Error", "Debug.Write", "Trace.Write"],
+        Lang::Csharp => &[
+            "Console.Write",
+            "Console.Error",
+            "Debug.Write",
+            "Trace.Write",
+        ],
         Lang::Powershell => &[
             "write-host",
             "write-error",
@@ -214,11 +219,39 @@ fn clock_and_random(lang: Lang) -> &'static [&'static str] {
             "UUID.randomUUID(",
             "Random.",
         ],
-        Lang::Ruby => &["Time.now", "Time.new", "Date.today", "rand(", "Random.", "SecureRandom"],
-        Lang::Php => &["time(", "date(", "rand(", "mt_rand(", "microtime(", "random_int(", "uniqid("],
-        Lang::Csharp => &["DateTime.Now", "DateTime.UtcNow", "DateTime.Today", "Random", "Guid.NewGuid"],
+        Lang::Ruby => &[
+            "Time.now",
+            "Time.new",
+            "Date.today",
+            "rand(",
+            "Random.",
+            "SecureRandom",
+        ],
+        Lang::Php => &[
+            "time(",
+            "date(",
+            "rand(",
+            "mt_rand(",
+            "microtime(",
+            "random_int(",
+            "uniqid(",
+        ],
+        Lang::Csharp => &[
+            "DateTime.Now",
+            "DateTime.UtcNow",
+            "DateTime.Today",
+            "Random",
+            "Guid.NewGuid",
+        ],
         Lang::Powershell => &["get-date", "get-random", "new-guid", "[datetime]::"],
-        Lang::Swift => &["Date()", "Date.now", ".random", "UUID()", "randomElement(", "shuffled("],
+        Lang::Swift => &[
+            "Date()",
+            "Date.now",
+            ".random",
+            "UUID()",
+            "randomElement(",
+            "shuffled(",
+        ],
         Lang::C => &["time(", "rand(", "clock("],
     }
 }
@@ -259,7 +292,10 @@ pub fn blank(lang: Lang, code: &str) -> String {
         let c = b[i];
         let rest = &b[i..];
         if slash && rest.starts_with(b"//") {
-            let end = rest.iter().position(|&x| x == b'\n').map_or(b.len(), |p| i + p);
+            let end = rest
+                .iter()
+                .position(|&x| x == b'\n')
+                .map_or(b.len(), |p| i + p);
             blank_range(&mut out, i, end);
             i = end;
         } else if slash && rest.starts_with(b"/*") {
@@ -271,7 +307,10 @@ pub fn blank(lang: Lang, code: &str) -> String {
             blank_range(&mut out, i, end);
             i = end;
         } else if hash && c == b'#' && !(lang == Lang::Php && rest.starts_with(b"#[")) {
-            let end = rest.iter().position(|&x| x == b'\n').map_or(b.len(), |p| i + p);
+            let end = rest
+                .iter()
+                .position(|&x| x == b'\n')
+                .map_or(b.len(), |p| i + p);
             blank_range(&mut out, i, end);
             i = end;
         } else if c == b'"' || c == b'\'' || c == b'`' {
@@ -332,7 +371,11 @@ fn assigns(after: &str, lang: Lang) -> bool {
         '=' => !matches!(second, Some('=' | '>' | '~')),
         '+' | '-' => matches!(second, Some('=')) || second == Some(first),
         '*' | '/' | '%' | '|' | '&' | '^' => second == Some('='),
-        '<' | '>' => a.starts_with("<<=") || a.starts_with(">>=") || (lang == Lang::Ruby && a.starts_with("<<")),
+        '<' | '>' => {
+            a.starts_with("<<=")
+                || a.starts_with(">>=")
+                || (lang == Lang::Ruby && a.starts_with("<<"))
+        }
         ':' => lang == Lang::Go && second == Some('='),
         _ => false,
     }
@@ -360,7 +403,11 @@ fn after_brackets(s: &str) -> Option<&str> {
 fn mutated_param(lang: Lang, params: &[&str], code: &str) -> Option<String> {
     let sigil = matches!(lang, Lang::Php | Lang::Powershell);
     let fold = lang == Lang::Powershell;
-    let hay = if fold { code.to_ascii_lowercase() } else { code.to_string() };
+    let hay = if fold {
+        code.to_ascii_lowercase()
+    } else {
+        code.to_string()
+    };
     for &p in params {
         if p.is_empty() {
             continue;
@@ -391,7 +438,14 @@ fn mutated_param(lang: Lang, params: &[&str], code: &str) -> Option<String> {
                     let ruby_pure = lang == Lang::Ruby
                         && matches!(
                             lower.as_str(),
-                            "sort" | "reverse" | "set" | "write" | "sortby" | "shuffle" | "swap" | "remove"
+                            "sort"
+                                | "reverse"
+                                | "set"
+                                | "write"
+                                | "sortby"
+                                | "shuffle"
+                                | "swap"
+                                | "remove"
                         );
                     if (MUTATORS.contains(&lower.as_str()) && !ruby_pure)
                         || (lang == Lang::Ruby && tail.starts_with('!'))
@@ -414,7 +468,10 @@ fn mutated_param(lang: Lang, params: &[&str], code: &str) -> Option<String> {
                 if rest.len() != tail.len() && assigns(rest, lang) {
                     return found("assigns a field".into());
                 }
-                if let Some(rest) = rest.starts_with('[').then(|| after_brackets(rest)).flatten()
+                if let Some(rest) = rest
+                    .starts_with('[')
+                    .then(|| after_brackets(rest))
+                    .flatten()
                     && assigns(rest, lang)
                 {
                     return found("assigns an element".into());
@@ -424,7 +481,10 @@ fn mutated_param(lang: Lang, params: &[&str], code: &str) -> Option<String> {
                 && assigns(rest, lang)
             {
                 return found("assigns an element".into());
-            } else if lang == Lang::Ruby && assigns(after, lang) && after.trim_start().starts_with("<<") {
+            } else if lang == Lang::Ruby
+                && assigns(after, lang)
+                && after.trim_start().starts_with("<<")
+            {
                 return found("`<<`".into());
             }
         }
@@ -482,10 +542,9 @@ fn mutated_param(lang: Lang, params: &[&str], code: &str) -> Option<String> {
                 .chars()
                 .take_while(|c| is_ident(*c))
                 .collect();
-            if let Some(p) = params
-                .iter()
-                .find(|p| p.trim_start_matches('$') == first.trim_start_matches('$') && !p.is_empty())
-            {
+            if let Some(p) = params.iter().find(|p| {
+                p.trim_start_matches('$') == first.trim_start_matches('$') && !p.is_empty()
+            }) {
                 return Some(format!(
                     "mutates its argument `{p}` in place ({})",
                     f.trim_end_matches('(')
@@ -563,14 +622,71 @@ pub fn reason(lang: Lang, params: &[&str], code: &str) -> Option<String> {
     None
 }
 
+/// Adds the clock, randomness, environment and shared-state risks to a file's facts, by the
+/// names each language reads them with (`System.getenv`, `time.Now`, `ENV[`, `$env:`), so that a
+/// function that reads the machine is not "ready" with no risk listed. Python and TS/JS have their
+/// own scans.
+pub fn scan_risks(lang: Lang, source: &str, facts: &mut crate::ts::scan::FileFacts) {
+    use crate::risks::Risk;
+    if matches!(lang, Lang::Python | Lang::Ts) {
+        return;
+    }
+    let code = blank(lang, source);
+    let code = if lang == Lang::Powershell {
+        code.to_ascii_lowercase()
+    } else {
+        code
+    };
+    // A Ruby `@name` is the instance state of a class, ordinary in a file: only an export of a
+    // module (a `def self.`) reading one is shared state, which `reason` judges.
+    let state: &[&str] = if lang == Lang::Ruby {
+        &[]
+    } else {
+        shared_state(lang)
+    };
+    let lists: [(&[&str], Risk); 3] = [
+        (environment(lang), Risk::SharedState),
+        (state, Risk::SharedState),
+        (clock_and_random(lang), Risk::ClockAndRandom),
+    ];
+    for (n, line) in code.lines().enumerate() {
+        let line_no = u32::try_from(n + 1).unwrap_or(u32::MAX);
+        for (needles, risk) in &lists {
+            let hit = needles.iter().any(|needle| {
+                let needle = if lang == Lang::Powershell {
+                    needle.to_ascii_lowercase()
+                } else {
+                    (*needle).to_string()
+                };
+                find_all(line, &needle).next().is_some()
+            });
+            if hit {
+                facts.risks.entry(*risk).or_default().push(line_no);
+            }
+        }
+    }
+}
+
 /// The untyped parameter that the body calls (`plugin(1)`): a function value, which a Rust port
 /// can neither take nor call. Judged from the text, so only a call of the bare name counts.
 pub fn called_param(lang: Lang, untyped: &[&str], code: &str) -> Option<String> {
     let code = blank(lang, code);
     // `items.map(fn)`: the callback is called by the method it is handed to.
     const HANDED_TO: &[&str] = &[
-        ".map(", ".forEach(", ".filter(", ".reduce(", ".some(", ".every(", ".find(", ".findIndex(",
-        ".flatMap(", ".sort(", ".then(", ".catch(", ".replace(", ".replaceAll(",
+        ".map(",
+        ".forEach(",
+        ".filter(",
+        ".reduce(",
+        ".some(",
+        ".every(",
+        ".find(",
+        ".findIndex(",
+        ".flatMap(",
+        ".sort(",
+        ".then(",
+        ".catch(",
+        ".replace(",
+        ".replaceAll(",
     ];
     untyped.iter().find_map(|name| {
         let handed = HANDED_TO.iter().any(|m| {
@@ -640,14 +756,34 @@ mod tests {
             (Lang::Ts, "o", "function f(o){ o.a.b += 1; return 1 }"),
             (Lang::Ts, "a", "function f(a){ a[0] = 1; return 1 }"),
             (Lang::Ts, "d", "function f(d){ d.setHours(1); return 1 }"),
-            (Lang::Python, "xs", "def f(xs):\n    xs.sort()\n    return 1"),
-            (Lang::Python, "xs", "def f(xs):\n    xs[0] += 1\n    return 1"),
+            (
+                Lang::Python,
+                "xs",
+                "def f(xs):\n    xs.sort()\n    return 1",
+            ),
+            (
+                Lang::Python,
+                "xs",
+                "def f(xs):\n    xs[0] += 1\n    return 1",
+            ),
             (Lang::Python, "d", "def f(d):\n    del d['k']\n    return 1"),
-            (Lang::Java, "xs", "int f(List<Integer> xs){ Collections.sort(xs); return 1; }"),
-            (Lang::Go, "xs", "func F(xs []int) int { sort.Ints(xs); return 1 }"),
+            (
+                Lang::Java,
+                "xs",
+                "int f(List<Integer> xs){ Collections.sort(xs); return 1; }",
+            ),
+            (
+                Lang::Go,
+                "xs",
+                "func F(xs []int) int { sort.Ints(xs); return 1 }",
+            ),
             (Lang::Ruby, "s", "def f(s)\n  s << \"!\"\n  1\nend"),
             (Lang::Ruby, "xs", "def f(xs)\n  xs.sort!\n  1\nend"),
-            (Lang::Powershell, "List", "function F { param($List) $list.Add(1); 1 }"),
+            (
+                Lang::Powershell,
+                "List",
+                "function F { param($List) $list.Add(1); 1 }",
+            ),
             (Lang::Php, "o", "function f($o) { $o->x = 1; return 1; }"),
         ];
         for (lang, param, code) in cases {
@@ -662,11 +798,31 @@ mod tests {
     #[test]
     fn pure_code_has_no_effect() {
         let cases: &[(Lang, &str, &str)] = &[
-            (Lang::Ts, "a", "function f(a){ const b = [...a]; b.sort(); return b }"),
-            (Lang::Ts, "a", "function f(a){ a = a.slice(); return a.length == 1 }"),
-            (Lang::Ts, "s", "function f(s){ return s.replace('a', 'b') } // console.log(s)"),
-            (Lang::Python, "xs", "def f(xs):\n    \"\"\"print(xs)\"\"\"\n    return sorted(xs)"),
-            (Lang::Python, "xs", "def f(xs):\n    ys = list(xs)\n    ys.append(1)\n    return ys"),
+            (
+                Lang::Ts,
+                "a",
+                "function f(a){ const b = [...a]; b.sort(); return b }",
+            ),
+            (
+                Lang::Ts,
+                "a",
+                "function f(a){ a = a.slice(); return a.length == 1 }",
+            ),
+            (
+                Lang::Ts,
+                "s",
+                "function f(s){ return s.replace('a', 'b') } // console.log(s)",
+            ),
+            (
+                Lang::Python,
+                "xs",
+                "def f(xs):\n    \"\"\"print(xs)\"\"\"\n    return sorted(xs)",
+            ),
+            (
+                Lang::Python,
+                "xs",
+                "def f(xs):\n    ys = list(xs)\n    ys.append(1)\n    return ys",
+            ),
             (Lang::Java, "x", "int f(int x){ int y = x << 2; return y; }"),
         ];
         for (lang, param, code) in cases {
@@ -679,7 +835,14 @@ mod tests {
         assert!(reason(Lang::Ts, &[], "function f(){ console.log(1); return 2 }").is_some());
         assert!(reason(Lang::Python, &[], "def f():\n    print(1)\n    return 2").is_some());
         assert!(reason(Lang::Python, &[], "def f():\n    pprint(1)\n    return 2").is_none());
-        assert!(reason(Lang::Java, &[], "int f(){ System.out.println(1); return 2; }").is_some());
+        assert!(
+            reason(
+                Lang::Java,
+                &[],
+                "int f(){ System.out.println(1); return 2; }"
+            )
+            .is_some()
+        );
         assert!(reason(Lang::Go, &[], "func F() int { fmt.Println(1); return 2 }").is_some());
         assert!(reason(Lang::Ruby, &[], "def f\n  puts 1\n  2\nend").is_some());
         assert!(reason(Lang::Php, &[], "function f() { echo 1; return 2; }").is_some());
@@ -689,37 +852,182 @@ mod tests {
     #[test]
     fn environment_clock_and_state_are_found() {
         let env: &[(Lang, &str)] = &[
-            (Lang::Python, "def f(x):\n    return os.environ.get('HOME', '') + x"),
+            (
+                Lang::Python,
+                "def f(x):\n    return os.environ.get('HOME', '') + x",
+            ),
             (Lang::Ts, "function f(x){ return process.env.HOME + x }"),
-            (Lang::Go, "func F(x string) string { return os.Getenv(\"HOME\") + x }"),
-            (Lang::Java, "String f(String x){ return System.getenv(\"HOME\") + x; }"),
+            (
+                Lang::Go,
+                "func F(x string) string { return os.Getenv(\"HOME\") + x }",
+            ),
+            (
+                Lang::Java,
+                "String f(String x){ return System.getenv(\"HOME\") + x; }",
+            ),
             (Lang::Ruby, "def self.f(x)\n  ENV.fetch('HOME') + x\nend"),
             (Lang::Php, "function f($x) { return getenv('HOME') . $x; }"),
             (Lang::Powershell, "function F { param($X) $env:HOME + $X }"),
         ];
         for (lang, code) in env {
             let why = reason(*lang, &["x"], code);
-            assert!(why.as_deref().is_some_and(|w| w.contains("environment")), "{lang:?}: {why:?}");
+            assert!(
+                why.as_deref().is_some_and(|w| w.contains("environment")),
+                "{lang:?}: {why:?}"
+            );
         }
         // The clock matters when nothing is passed: one recorded case is one moment.
         assert!(reason(Lang::Python, &[], "def f():\n    return time.time()").is_some());
-        assert_eq!(reason(Lang::Python, &["t"], "def f(t):\n    return t + time.time()"), None);
-        let state = reason(Lang::Python, &[], "def counter():\n    global n\n    n += 1\n    return n");
+        assert_eq!(
+            reason(
+                Lang::Python,
+                &["t"],
+                "def f(t):\n    return t + time.time()"
+            ),
+            None
+        );
+        let state = reason(
+            Lang::Python,
+            &[],
+            "def counter():\n    global n\n    n += 1\n    return n",
+        );
         assert!(state.is_some_and(|w| w.contains("state")));
         assert!(reason(Lang::Ruby, &[], "def self.bump\n  @count += 1\nend").is_some());
         // Comments and strings mention the words without reading anything.
         assert_eq!(
-            reason(Lang::Python, &["x"], "def f(x):\n    # os.environ\n    return 'os.environ' + x"),
+            reason(
+                Lang::Python,
+                &["x"],
+                "def f(x):\n    # os.environ\n    return 'os.environ' + x"
+            ),
             None
         );
+    }
+
+    /// The same risk written the way each language spells it: listed, not silent.
+    #[test]
+    fn scans_list_environment_clock_and_hash_order_in_every_spelling() {
+        use crate::risks::Risk;
+        let cases: &[(Lang, &str, &str, Risk)] = &[
+            (
+                Lang::Go,
+                "x.go",
+                "package x\nfunc F() string { return os.Getenv(\"A\") }\n",
+                Risk::SharedState,
+            ),
+            (
+                Lang::Go,
+                "x.go",
+                "package x\nfunc F() int64 { return time.Now().Unix() }\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Go,
+                "x.go",
+                "package x\nfunc F() int {\n\tcounts := map[string]int{}\n\tn := 0\n\tfor k, v := range counts {\n\t\tn += len(k) + v\n\t}\n\treturn n\n}\n",
+                Risk::UnorderedIteration,
+            ),
+            (
+                Lang::Java,
+                "X.java",
+                "class X { static String f() { return System.getenv(\"A\"); } }",
+                Risk::SharedState,
+            ),
+            (
+                Lang::Java,
+                "X.java",
+                "class X { static long f() { return System.currentTimeMillis(); } }",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Java,
+                "X.java",
+                "import java.util.*;\nclass X { static Map<String,Integer> f() { Map<String,Integer> m = new HashMap<>(); return m; } }",
+                Risk::UnorderedIteration,
+            ),
+            (
+                Lang::Java,
+                "X.java",
+                "class X { static String f(String c) { return c.replaceAll(\"[\" + c + \"]\", \"\"); } }",
+                Risk::DynamicRegex,
+            ),
+            (
+                Lang::Ruby,
+                "x.rb",
+                "module M\n  def self.f\n    ENV['A']\n  end\nend\n",
+                Risk::SharedState,
+            ),
+            (
+                Lang::Ruby,
+                "x.rb",
+                "module M\n  def self.f\n    Time.now.year\n  end\nend\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Php,
+                "x.php",
+                "<?php\nfunction f() { return getenv('A'); }\n",
+                Risk::SharedState,
+            ),
+            (
+                Lang::Php,
+                "x.php",
+                "<?php\nfunction f() { return date('Y'); }\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Csharp,
+                "X.cs",
+                "class X { static int F() { return DateTime.Now.Year; } }",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Kotlin,
+                "X.kt",
+                "fun f(): String? = System.getenv(\"A\")\n",
+                Risk::SharedState,
+            ),
+            (
+                Lang::Powershell,
+                "x.ps1",
+                "function F { $env:HOME }\n",
+                Risk::SharedState,
+            ),
+            (
+                Lang::Swift,
+                "x.swift",
+                "func f() -> Date { return Date() }\n",
+                Risk::ClockAndRandom,
+            ),
+        ];
+        for (lang, path, code, risk) in cases {
+            let facts = crate::lang::scan(*lang, path, code);
+            assert!(
+                facts.risks.contains_key(risk),
+                "{lang:?} {code}: {:?}",
+                facts.risks
+            );
+        }
+        // An instance variable is a class's own state, not a risk of the file.
+        let facts = crate::lang::scan(Lang::Ruby, "x.rb", "class A\n  def f\n    @x\n  end\nend\n");
+        assert!(!facts.risks.contains_key(&Risk::SharedState));
     }
 
     #[test]
     fn value_returns() {
         assert!(has_value_return(Lang::Ts, "function f(){ return 1 }"));
-        assert!(!has_value_return(Lang::Ts, "function f(){ if (x) { return; } g() }"));
-        assert!(!has_value_return(Lang::Ts, "function f(){ g() // return 1\n}"));
+        assert!(!has_value_return(
+            Lang::Ts,
+            "function f(){ if (x) { return; } g() }"
+        ));
+        assert!(!has_value_return(
+            Lang::Ts,
+            "function f(){ g() // return 1\n}"
+        ));
         assert!(!has_value_return(Lang::Python, "def f():\n    return\n"));
-        assert!(has_value_return(Lang::Python, "def f():\n    return None\n"));
+        assert!(has_value_return(
+            Lang::Python,
+            "def f():\n    return None\n"
+        ));
     }
 }

@@ -51,7 +51,11 @@ fn assert_split(lang: Lang, file: &str, source: &str, pure: &str, kept: &[(&str,
         .into_iter()
         .filter(|e| !e.starts_with("class "))
         .collect();
-    assert_eq!(exports, [pure], "{file}: bridged {exports:?}, kept {reasons:?}");
+    assert_eq!(
+        exports,
+        [pure],
+        "{file}: bridged {exports:?}, kept {reasons:?}"
+    );
     for (name, why) in kept {
         assert!(
             reasons
@@ -321,13 +325,7 @@ fn a_function_that_returns_nothing_is_kept_even_when_it_does_nothing_visible() {
         ),
     ];
     for (lang, file, source, void, pure) in cases {
-        assert_split(
-            *lang,
-            file,
-            source,
-            pure,
-            &[(void, "returns nothing")],
-        );
+        assert_split(*lang, file, source, pure, &[(void, "returns nothing")]);
     }
 }
 
@@ -408,7 +406,9 @@ fn python_keeps_a_string_parameter_a_number_would_not_cover() {
     assert_eq!(exports, ["parse"]);
     let manifest_json = {
         // The parameter stays untyped, so records hold strings as well as numbers.
-        let found = rust_anything::lang::python::exports("p.py", "def parse(s):\n    return int(s) + 1\n").0;
+        let found =
+            rust_anything::lang::python::exports("p.py", "def parse(s):\n    return int(s) + 1\n")
+                .0;
         found[0].params[0].ts_type.clone()
     };
     assert_eq!(manifest_json, "unknown");
