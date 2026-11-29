@@ -165,6 +165,7 @@ rust-anything doctor          # आपके मूल कोड को जि�
 | `rust-anything bench <crate>` | रिकॉर्ड किए गए केस पर मूल कोड और Rust का समय मापता है, ब्रिज समेत |
 | `rust-anything fuzz <crate>` | दोनों तरफ़ नए इनपुट: जो रिकॉर्डिंग में नहीं आया |
 | `rust-anything gate <crate>` | पूरा होने की परिभाषा |
+| `rust-anything selftest` | एक अस्थायी फ़ोल्डर में गलत पोर्ट रखता है और जाँचता है कि `diff` और `gate` हर एक को अस्वीकार करें |
 | `rust-anything enable` / `disable <crate>` | कॉल करने वालों को Rust पर ले जाता है, या वापस |
 | `rust-anything report <crate>` | `REPORT.md` और pull request के लिए एक कार्ड |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | पूरी CLI या सर्वर पोर्ट करता है |

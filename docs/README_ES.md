@@ -165,6 +165,7 @@ rust-anything doctor          # comprueba los runtimes que necesita tu original,
 | `rust-anything bench <crate>` | Mide el original y Rust en los casos grabados, puente incluido |
 | `rust-anything fuzz <crate>` | Entradas nuevas por ambos lados: lo que la grabación no cubrió |
 | `rust-anything gate <crate>` | La definición de terminado |
+| `rust-anything selftest` | Planta ports incorrectos en una carpeta temporal y comprueba que `diff` y `gate` rechazan cada uno |
 | `rust-anything enable` / `disable <crate>` | Cambia los llamadores a Rust, o de vuelta |
 | `rust-anything report <crate>` | `REPORT.md` y una tarjeta para un pull request |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | Porta una CLI o un servidor entero |

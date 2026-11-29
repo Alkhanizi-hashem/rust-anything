@@ -165,6 +165,7 @@ rust-anything doctor          # orijinalinizin ihtiyaç duyduğu çalışma orta
 | `rust-anything bench <crate>` | Orijinali ve Rust'ı kaydedilen vakalarda ölçer, köprü dahil |
 | `rust-anything fuzz <crate>` | İki taraftan da yeni girdiler: kaydın kapsamadığı şeyler |
 | `rust-anything gate <crate>` | Bitmiş sayılmanın tanımı |
+| `rust-anything selftest` | Geçici bir klasöre yanlış portlar koyar ve `diff` ile `gate`in her birini reddettiğini kontrol eder |
 | `rust-anything enable` / `disable <crate>` | Çağıranları Rust'a geçirir ya da geri alır |
 | `rust-anything report <crate>` | `REPORT.md` ve bir pull request için kart |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | Bütün bir CLI'ı ya da sunucuyu port eder |

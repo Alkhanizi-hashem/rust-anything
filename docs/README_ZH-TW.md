@@ -165,6 +165,7 @@ rust-anything doctor          # 檢查原始程式需要的執行環境，並附
 | `rust-anything bench <crate>` | 在錄製的案例上為原始程式和 Rust 計時，包含橋接開銷 |
 | `rust-anything fuzz <crate>` | 給兩邊餵新的輸入：找出錄製沒有涵蓋的部分 |
 | `rust-anything gate <crate>` | 完成的定義 |
+| `rust-anything selftest` | 在暫存資料夾中放入錯誤的移植，並檢查 `diff` 和 `gate` 是否都會拒絕 |
 | `rust-anything enable` / `disable <crate>` | 把呼叫端切換到 Rust，或切回去 |
 | `rust-anything report <crate>` | `REPORT.md` 和一張用於 pull request 的卡片 |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | 移植整個 CLI 或伺服器 |

@@ -165,6 +165,7 @@ rust-anything doctor          # түпнұсқаңызға керек орынд
 | `rust-anything bench <crate>` | Жазылған жағдайларда түпнұсқа мен Rust уақытын өлшейді, көпірді қоса |
 | `rust-anything fuzz <crate>` | Екі жаққа да жаңа кіріс деректері: жазба қамтымаған нәрселер |
 | `rust-anything gate <crate>` | Дайындықтың анықтамасы |
+| `rust-anything selftest` | Уақытша қалтаға қате порттар салып, `diff` пен `gate` әрқайсысын қабылдамайтынын тексереді |
 | `rust-anything enable` / `disable <crate>` | Шақырушыларды Rust-қа ауыстырады немесе кері қайтарады |
 | `rust-anything report <crate>` | `REPORT.md` және pull request үшін карта |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | Тұтас CLI-ды немесе серверді порттайды |

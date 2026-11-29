@@ -165,6 +165,7 @@ rust-anything doctor          # перевіряє середовища вико
 | `rust-anything bench <crate>` | Вимірює час оригіналу і Rust на записаних випадках, разом із мостом |
 | `rust-anything fuzz <crate>` | Свіжі вхідні дані через обидва боки: те, чого не покрив запис |
 | `rust-anything gate <crate>` | Визначення готовності |
+| `rust-anything selftest` | Підкладає хибні порти в тимчасову теку й перевіряє, що `diff` і `gate` відхиляють кожен |
 | `rust-anything enable` / `disable <crate>` | Перемикає код, що викликає, на Rust або назад |
 | `rust-anything report <crate>` | `REPORT.md` і картка для pull request |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | Портує цілий CLI або сервер |

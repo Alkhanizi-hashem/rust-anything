@@ -165,6 +165,7 @@ rust-anything doctor          # оригиналыгызга кирәк булг
 | `rust-anything bench <crate>` | Язылган очракларда оригинал һәм Rust вакытын үлчи, күперне кертеп |
 | `rust-anything fuzz <crate>` | Ике якка да яңа кертү мәгълүматлары: язма колачламаган нәрсәләр |
 | `rust-anything gate <crate>` | Әзерлекнең билгеләмәсе |
+| `rust-anything selftest` | Вакытлы папкага дөрес булмаган портлар куя һәм `diff` белән `gate` һәрберсен кире каккан-какмаганын тикшерә |
 | `rust-anything enable` / `disable <crate>` | Чакыручыларны Rust'ка күчерә яки кире кайтара |
 | `rust-anything report <crate>` | `REPORT.md` һәм pull request өчен карта |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | Бөтен CLI'ны яки серверны портлый |

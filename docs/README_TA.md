@@ -169,6 +169,7 @@ rust-anything doctor          # உங்க original code-க்குத் �
 | `rust-anything bench <crate>` | Record ஆன cases-ல original மற்றும் Rust நேரத்தை அளக்கும், bridge உட்பட |
 | `rust-anything fuzz <crate>` | ரெண்டு பக்கமும் fresh inputs: recording பிடிக்காத cases |
 | `rust-anything gate <crate>` | முடிஞ்சதுக்கான definition |
+| `rust-anything selftest` | தற்காலிக கோப்புறையில் தவறான போர்ட்களை வைத்து, `diff` மற்றும் `gate` ஒவ்வொன்றையும் நிராகரிக்கின்றனவா என்று சரிபார்க்கிறது |
 | `rust-anything enable` / `disable <crate>` | Callers-ஐ Rust-க்கு மாத்தும், இல்ல திருப்பிப் பழையபடி ஆக்கும் |
 | `rust-anything report <crate>` | `REPORT.md` மற்றும் pull request-க்கான ஒரு card |
 | `rust-anything app record` / `front-door` / `wire` / `replay` / `lift` / `drift` | ஒரு முழு CLI இல்ல server-ஐ port பண்ணும் |
