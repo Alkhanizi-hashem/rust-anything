@@ -260,6 +260,13 @@ with the same package name and version, was built with the same `CARGO_TARGET_DI
 both the same artifact name, and examples of the real crate linked the copy's library and
 reported stale numbers. Give a copy its own package name or its own target folder.
 
+**Tests that built a same-named crate side by side loaded each other's library.** Three tests in
+`tests/fuzz.rs` bridged `calc.ts`, one with a planted bug in `sum3` and one with a correct `sum3`, so all
+three had the package `calc-rs` and shared one cache name. Locally they passed; on CI `fuzz` found
+nothing in a port that differs on 13 of 100 inputs. Every test that bridges a crate gives it its own
+package name (`bridge::Options::name`), and a test that fails because of a library says which one it
+loaded (hash, age, the cache's `owners.json`).
+
 **A grep hid the bug it was meant to show.** Filtering diffs with a pattern that drops comment-like
 lines removed the one line that differed (`/* name */ value`). Write the expected and actual
 output to files and diff them whole.
