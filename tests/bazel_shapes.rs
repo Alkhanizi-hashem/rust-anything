@@ -263,3 +263,57 @@ fn a_wrapper_that_imports_another_class_of_the_repository_is_diffed() {
     assert!(outcome.mismatches.is_empty(), "{:?}", outcome.mismatches);
     std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn a_class_found_only_by_compiling_the_folder_is_recorded_without_the_whole_tree() {
+    if !common::have("javac") {
+        return;
+    }
+    // `Helper` is declared in `Other.java`: javac cannot find it on the source path by name (what
+    // annotation-processed classes such as AutoValue's look like), but compiles it with its folder.
+    let root = fresh("folder-compile");
+    write(
+        &root,
+        "src/main/java/p/Other.java",
+        "package p;\nfinal class Other { static int one() { return 1; } }\nclass Helper { static int two() { return 2; } }\n",
+    );
+    write(
+        &root,
+        "src/main/java/p/Text.java",
+        "package p;\npublic final class Text { private Text() {} public static int three() { return Helper.two() + Other.one(); } }\n",
+    );
+    // Not valid here, and not needed: the whole-tree fallback would fail on it.
+    write(
+        &root,
+        "src/main/java/q/Newer.java",
+        "package q;\nclass Newer { int f(Object o) { return switch (o) { case String _ -> 1; default -> 0; }; } }\n",
+    );
+    let out = root.join("port");
+    bridge::bridge(&bridge::Options {
+        root: &root,
+        unit: "src/main/java/p/Text.java",
+        kind: None,
+        out: Some(out.clone()),
+        name: Some("text-rs".into()),
+        force: false,
+        keep: Vec::new(),
+        lang: Some(Lang::Java),
+        batch: Vec::new(),
+        as_json: Vec::new(),
+        allocator: Default::default(),
+    })
+    .unwrap();
+    let cases = root.join("inputs.jsonl");
+    std::fs::write(&cases, "{\"fn\":\"three\",\"args\":[]}\n").unwrap();
+    harness::record(&RecordOptions {
+        crate_dir: &out,
+        count: 1,
+        inputs: Some(&cases),
+        module: None,
+        resolve_from: None,
+        node_args: &[],
+        sandbox: false,
+    })
+    .unwrap();
+    std::fs::remove_dir_all(&root).unwrap();
+}

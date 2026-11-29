@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The Java harness, when compiling only a unit's files fails, retries with every file of the folders of the bridged files given to javac (annotation processors such as AutoValue run only on files javac is given, not on ones it finds on the source path), before the whole tree.
+- `gate`'s size check counts the files listed in the manifest's `counts_also` too: an adapter in front of a package-private class (`LexerDump` for Bazel's `Lexer`) is a few lines of Java for the code the port replaces.
+- Bazel's Starlark lexer ported through an adapter (`demo/real-world/bazel-rs/lexer-rs`): 3,273/3,273 recorded cases and 3,265/3,265 over all of Bazel's Starlark files and mutations of them match the Java `Lexer`.
 - The Java harness compiles the Rust side with the unit's source roots on the source path too: a wrapper that is the original file (a class with kept functions) imports the repository's other classes. Found porting Bazel's `ShellEscaper` (`demo/real-world/bazel-rs`).
 - A Java class with functions kept in Java (an overload) now gets a wrapper that is the original file with the ported bodies replaced, so the kept functions, fields and imports are still there; before, the wrapper held only the ported methods and callers of the kept ones did not compile. Found porting Bazel's `StringUtilities` (`demo/real-world/bazel-rs/stringutilities-rs`, 20,071/20,071).
 - `analyze` on a Java repository no longer skips folders named `build` (and `out`, `bin`, `target`) under a `src` folder: Bazel's `com/google/devtools/build/...` was missing, so 1,117 of its 5,889 Java files were planned (74 units); it is now 4,192 source files, 277 units.

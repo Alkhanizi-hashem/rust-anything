@@ -185,6 +185,7 @@ fn source_files(manifest: &Manifest) -> Vec<PathBuf> {
     if manifest.language == crate::lang::Lang::Ts {
         files = with_local_imports(&manifest.root, files);
     }
+    files.extend(manifest.counts_also.iter().map(|f| manifest.root.join(f)));
     if manifest.language == crate::lang::Lang::C {
         let ported: Vec<&str> = manifest.exports.iter().map(|f| f.name.as_str()).collect();
         files.extend(crate::lang::c::called_implementations(
@@ -1839,6 +1840,38 @@ mod tests {
             check
                 .detail
                 .contains("1 line of Rust for 1 line of TypeScript/JavaScript"),
+            "{}",
+            check.detail
+        );
+    }
+
+    #[test]
+    fn size_check_counts_the_files_an_adapter_stands_for() {
+        let dir = crate::app::temp_dir("gate-size-also").unwrap();
+        let src_dir = dir.join("src");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::write(src_dir.join("Adapter.java"), "class Adapter {}\n").unwrap();
+        std::fs::write(
+            src_dir.join("Big.java"),
+            "class Big {\n  int a;\n  int b;\n}\n",
+        )
+        .unwrap();
+        std::fs::write(src_dir.join("port.rs"), "pub fn f() -> i32 { 1 }\n").unwrap();
+        let manifest: crate::bridge::Manifest = serde_json::from_value(serde_json::json!({
+            "schema": crate::bridge::SCHEMA,
+            "root": dir,
+            "unit": "src/Adapter.java",
+            "language": "java",
+            "crate_name": "demo",
+            "kind": "ffi",
+            "exports": [],
+            "counts_also": ["src/Big.java"],
+        }))
+        .unwrap();
+        let check = super::size_check(&dir, &manifest).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(
+            check.detail.contains("1 line of Rust for 5 lines of Java"),
             "{}",
             check.detail
         );

@@ -117,10 +117,28 @@ fn compile(crate_dir: &Path, m: &Manifest, rust: bool) -> Result<PathBuf> {
         match lazy {
             // The unit's files, and only the classes they use: a repository's other modules may not
             // build here (Bazel's need a newer JDK than most machines have).
-            Some((files, path)) => compile_with(&files, Some(&path)).or_else(|_| {
-                let _ = std::fs::remove_dir_all(&classes)
-                    .and_then(|()| std::fs::create_dir_all(&classes));
-                compile_with(&sources, None)
+            Some((files, path)) => compile_with(&files, Some(&path)).or_else(|first| {
+                let reset = || {
+                    let _ = std::fs::remove_dir_all(&classes)
+                        .and_then(|()| std::fs::create_dir_all(&classes));
+                };
+                reset();
+                // Annotation processors (AutoValue) run only on the files javac is given, not on
+                // the ones it finds on the source path: give it the whole folder of each
+                // bridged file, and the rest still from the source path.
+                let mut folder = files.clone();
+                for dir in files.iter().filter_map(|f| f.parent()) {
+                    for sibling in java_files(dir) {
+                        if sibling.parent() == Some(dir) && !folder.contains(&sibling) {
+                            folder.push(sibling);
+                        }
+                    }
+                }
+                if folder.len() > files.len() && compile_with(&folder, Some(&path)).is_ok() {
+                    return Ok(());
+                }
+                reset();
+                compile_with(&sources, None).map_err(|_| first)
             }),
             None => compile_with(&sources, None),
         }

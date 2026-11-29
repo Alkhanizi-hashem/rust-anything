@@ -1,9 +1,9 @@
 # bazel-rs
 
 A first slice of [Bazel](https://github.com/bazelbuild/bazel) (Apache-2.0) in Rust, through
-rust-anything, five units: `net.starlark.java.spelling.SpellChecker`, the "did you mean 'x'?" suggester of
+rust-anything, six units: `net.starlark.java.spelling.SpellChecker`, the "did you mean 'x'?" suggester of
 Starlark's error messages (56 lines, three static functions), and `lib/util/StringUtilities` (five of
-its six functions; `joinLines` is overloaded and stays in Java). This is five units, not a port of
+its six functions; `joinLines` is overloaded and stays in Java). This is six units, not a port of
 Bazel (546k lines of Java and tests).
 
 ## What was run
@@ -81,6 +81,30 @@ The generated class is Bazel's file with the `escapeString` body replaced, so th
 files that calls `INSTANCE.escape(...)` (`escapeJoinAll`, `escapeAll`) still runs the Java
 implementation; only direct callers of `escapeString` reach Rust. `bridge` took about a minute here:
 it analyzes all 4,192 source files each time.
+
+### The lexer (`lexer-rs`, `net.starlark.java.syntax.Lexer`)
+
+2026-11-29, JDK 21 with `--enable-preview` (four files of the package use unnamed variables), AutoValue
+1.11.0 from Maven Central, Guava, jsr305 and error_prone_annotations on `CLASSPATH`.
+
+`Lexer` is package-private and works on object state, so it does not cross the bridge as it is. The unit is an
+adapter, `lexer-rs/adapter/LexerDump.java` (not part of Bazel; `setup.sh` copies it into the clone): it runs the
+real `Lexer` over a string and returns a text dump of every token (kind, offsets, value), comment and error.
+The Rust port (`lexer-rs/src/port.rs`, 931 lines for Bazel's 810-line `Lexer.java` plus `IntLiteral.scan` and
+`FileLocations`) produces the same dump. Offsets and errors count UTF-16 code units, as Java's `char[]` does.
+
+| Step | Result |
+| --- | --- |
+| `record` (committed set) | 3,273 cases: 3,061 from `inputs.jsonl` (about 330 hand-written edge cases in both option sets: indentation, tabs, CRLF, every escape, raw and triple-quoted strings, octal/hex/binary/float literals, doc comments, unclosed everything, token soup) and 212 generated |
+| `diff` | 3,273/3,273 match |
+| Bazel's whole Starlark corpus | 3,265/3,265 match: all 706 `.bzl`, `.star`, `BUILD` and `WORKSPACE` files of the clone in two option sets, and 2,100 mutated copies (cut off, a character changed, tabs, CRLF, deleted). The set is 10 MB of input and 37 MB of recording, so `verify.sh` regenerates it (`scripts/gen_lexer_inputs.py`) and does not commit it |
+| `fuzz` seeds 101, 202, 303 | 84/84, 80/80, 84/84 fresh cases match |
+| `gate` | passes; the size check counts `Lexer.java` too (`counts_also` in `rust-anything.json`), since the adapter is 79 lines |
+| Break the port once | `>` for `>=` in the two-character-operator check fails 150 of 3,273; a doc-comment line number off by one fails 16; a shifted octal escape fails 3. None of the three is reached by the corpus alone: the committed set carries them |
+
+Not done for the lexer: Bazel's `Parser` still calls the Java `Lexer`, so Bazel's own `LexerTest` and
+`ParserTest` do not run on the Rust one; swapping them needs `Lexer` to read the dump (about a hundred lines of
+Java) and Truth and JUnit jars. The parser (1,756 lines), `Resolver` and the type checker are not ported.
 
 ## Not done
 

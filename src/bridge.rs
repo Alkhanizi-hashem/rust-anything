@@ -157,6 +157,11 @@ pub struct Manifest {
     /// What the bindings are for once the port is done (`bridge --end-state`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_state: Option<EndState>,
+    /// Source files, relative to `root`, that the bridged file stands for and that `gate`'s size
+    /// check counts with it: an adapter that calls a package-private class (Bazel's `Lexer`
+    /// behind `LexerDump`) is a few lines of Java for the code the port replaces. Edit by hand.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub counts_also: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1689,6 +1694,7 @@ pub fn bridge(opts: &Options) -> Result<Outcome> {
         float_tolerance: None,
         ignore_key_order: false,
         end_state: None,
+        counts_also: Vec::new(),
     };
     if kind == Kind::CAbi {
         return bridge_c(&manifest, &crate_dir, &js_only);

@@ -163,6 +163,7 @@ fn php_error_resolution_matches_namespaced_throwables_and_falls_back() {
         float_tolerance: None,
         ignore_key_order: false,
         end_state: None,
+        counts_also: Vec::new(),
     };
     std::fs::write(root.join("wrapper.php"), codegen_php::wrapper(&manifest)).unwrap();
     std::fs::write(

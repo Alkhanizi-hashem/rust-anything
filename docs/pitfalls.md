@@ -147,6 +147,20 @@ keeps its imports (`ShellEscaper` imports Bazel's `ThreadSafety`), and only the 
 the source path, so `diff` failed on a class it had recorded. Both sides use the source roots of the unit's
 files; a unit that compiles in `record` must compile in `diff`.
 
+**`gate`'s size check compared a port with its adapter.** `LexerDump` is 79 lines of Java in front of the 810-line
+package-private `Lexer`, so the lexer port was "11.8x" its source and failed. The manifest's `counts_also` lists the
+files the bridged one stands for (set by hand). Whenever the unit is an adapter, say what it wraps.
+
+**AutoValue classes were not generated for files found on the source path.** javac runs annotation processors on the
+files it is given, not on implicitly compiled ones (its warning: "Implicitly compiled files were not subject to
+annotation processing"), so `FileOptions` needed `AutoValue_FileOptions` and the lazy compile failed. The harness
+retries with the whole folder of each bridged file before the whole tree. The jars come from `CLASSPATH`.
+
+**A corpus of real files did not reach the branches that matter.** All 3,265 Starlark files and their mutations
+passed with a `>` where the lexer has `>=` (a file that ends in two operator characters) and with a doc-comment line
+off by one; the hand-written set failed 150 and 16 cases. Break the port once against each recording, and keep the
+small hand-written set next to the corpus.
+
 ## Recording
 
 **Capture code tripped the project's coverage threshold.** Code `record --from-tests` appends to

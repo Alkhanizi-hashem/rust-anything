@@ -1444,6 +1444,7 @@ mod tests {
             float_tolerance: None,
             ignore_key_order: false,
             end_state: None,
+            counts_also: Vec::new(),
         }
     }
 

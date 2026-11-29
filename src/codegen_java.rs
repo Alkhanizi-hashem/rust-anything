@@ -2193,6 +2193,7 @@ public class Wildcards {
             float_tolerance: None,
             ignore_key_order: false,
             end_state: None,
+            counts_also: Vec::new(),
         };
         let mut api = crate::codegen::parse_port(&crate::codegen::port_rs(&manifest));
         crate::bridge::match_export_names(&manifest, &mut api);
@@ -2226,6 +2227,7 @@ public class Wildcards {
             float_tolerance: None,
             ignore_key_order: false,
             end_state: None,
+            counts_also: Vec::new(),
         };
         let native = native_class(&m, &crate::codegen::PortApi::default());
         assert!(native.contains("throw RustAnythingError.from(message);"));
@@ -2265,6 +2267,7 @@ public class Sets {
             float_tolerance: None,
             ignore_key_order: false,
             end_state: None,
+            counts_also: Vec::new(),
         };
         let mut api = crate::codegen::parse_port(&crate::codegen::port_rs(&manifest));
         crate::bridge::match_export_names(&manifest, &mut api);
@@ -2331,6 +2334,7 @@ public class Ping {
             float_tolerance: None,
             ignore_key_order: false,
             end_state: None,
+            counts_also: Vec::new(),
         };
         let mut api = crate::codegen::parse_port(
             "pub fn pong() -> Result<String, String> { Ok(\"pong\".into()) }\n\

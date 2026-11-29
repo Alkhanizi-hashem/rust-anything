@@ -102,3 +102,23 @@ for unit in ShellEscaper:shellescaper-rs:shellescaper_rs GccParamFileEscaper:gcc
       -cp "$work/$cls-$mode:$cp" org.junit.runner.JUnitCore "com.google.devtools.build.lib.util.${cls}Test"
   done
 done
+
+# Lexer (net.starlark.java.syntax): the Java side is `LexerDump`, which setup.sh adds to the clone.
+# FileOptions needs AutoValue (jars from Maven Central), and four files of the package use JDK 22's
+# unnamed variables, so javac and java run with --enable-preview. AUTOVALUE and AUTOVALUE_ANNOTATIONS
+# are the jars, ERRORPRONE the error_prone_annotations jar.
+: "${AUTOVALUE:?set AUTOVALUE to auto-value-1.11.0.jar}" "${AUTOVALUE_ANNOTATIONS:?set AUTOVALUE_ANNOTATIONS to auto-value-annotations-1.11.0.jar}" "${ERRORPRONE:?set ERRORPRONE to error_prone_annotations-2.36.0.jar}"
+crate="$dest/rust/lexer-rs"
+export CLASSPATH="$GUAVA:$JSR305:$ERRORPRONE:$AUTOVALUE:$AUTOVALUE_ANNOTATIONS"
+export JDK_JAVAC_OPTIONS="--release 21 --enable-preview" JDK_JAVA_OPTIONS="--enable-preview"
+python3 "$here/gen_lexer_inputs.py" "$dest" "$work/lexer-inputs"
+rust-anything record "$crate" --inputs "$crate/inputs.jsonl"
+rust-anything build "$crate"
+rust-anything diff "$crate"
+rust-anything gate "$crate"
+for seed in 101 202 303; do rust-anything fuzz "$crate" --seed "$seed"; done
+# every Starlark file of the clone, in two option sets, and mutated copies (large: not committed)
+rust-anything record "$crate" --count 50 --inputs "$work/lexer-inputs/inputs-corpus.jsonl"
+rust-anything diff "$crate"
+rust-anything record "$crate" --inputs "$crate/inputs.jsonl"   # back to the committed set
+unset JDK_JAVAC_OPTIONS JDK_JAVA_OPTIONS

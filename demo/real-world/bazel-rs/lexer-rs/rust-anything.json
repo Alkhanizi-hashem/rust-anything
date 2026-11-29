@@ -1,0 +1,50 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "<the original sources; see demo/real-world/README.md>",
+  "unit": "src/main/java/net/starlark/java/syntax/LexerDump.java",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "lexer-rs",
+  "exports": [
+    {
+      "name": "tokens",
+      "file": "src/main/java/net/starlark/java/syntax/LexerDump.java",
+      "line": 18,
+      "params": [
+        {
+          "name": "source",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "asciiOnly",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "boolean"
+        },
+        {
+          "name": "typeSyntax",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "boolean"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "net.starlark.java.syntax.LexerDump.tokens(String source, boolean asciiOnly, boolean typeSyntax)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "counts_also": [
+    "src/main/java/net/starlark/java/syntax/Lexer.java"
+  ]
+}
