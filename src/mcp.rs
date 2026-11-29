@@ -696,8 +696,8 @@ fn tool_schemas() -> Value {
         },
         {
             "name": "gate",
-            "description": "Definition of done: fmt, clippy -D warnings, cargo test, unsafe with SAFETY comments only, no unimplemented functions, build, API present, recorded behavior matches, no recorded values hard-coded in the port, no tests or assertions removed since the last passing gate, and the recorded cases not edited.",
-            "inputSchema": { "type": "object", "properties": { "crate": crate_dir, "node_args": { "type": "array", "items": { "type": "string" }, "description": "Extra arguments for node, e.g. [\"--import=tsx\"]." } }, "required": ["crate"] },
+            "description": "Definition of done: fmt, clippy -D warnings, cargo test, unsafe with SAFETY comments only, no unimplemented functions, build, API present, recorded behavior matches, held-out inputs (fresh ones from a new seed and recorded ones with one change) match the original, no recorded values hard-coded in the port, no tests or assertions removed since the last passing gate, and the recorded cases not edited.",
+            "inputSchema": { "type": "object", "properties": { "crate": crate_dir, "node_args": { "type": "array", "items": { "type": "string" }, "description": "Extra arguments for node, e.g. [\"--import=tsx\"]." }, "held_out_cases": { "type": "integer", "description": "Fresh inputs per function (and as many perturbed recorded ones) the held-out check runs after behavior passes (default 50); 0 turns it off." } }, "required": ["crate"] },
         },
         {
             "name": "app_record",
@@ -1317,9 +1317,12 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 resolve_from: opt_path("resolve_from")?.as_deref(),
             })?)?
         }
-        "gate" => serde_json::to_value(gate::gate(
+        "gate" => serde_json::to_value(gate::gate_with(
             Path::new(&path("crate")?),
             &strings("node_args")?,
+            &gate::GateOptions {
+                held_out_cases: opt_usize(args, "held_out_cases")?.unwrap_or(gate::HELD_OUT_CASES),
+            },
         )?)?,
         "app_record" => {
             let repo = path("repo")?;

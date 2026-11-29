@@ -421,6 +421,10 @@ enum Cmd {
         /// Print each check as a JSON line as soon as it is known, then a `result` line.
         #[arg(long, conflicts_with = "json")]
         json_events: bool,
+        /// Fresh inputs per function (and as many perturbed recorded ones) the held-out check
+        /// runs after `behavior` passes, from a seed taken from the clock; 0 turns it off.
+        #[arg(long, default_value_t = rust_anything::gate::HELD_OUT_CASES, value_name = "N")]
+        held_out_cases: usize,
         /// Extra arguments for node, e.g. `--node-arg=--import=tsx`.
         #[arg(long = "node-arg", allow_hyphen_values = true)]
         node_args: Vec<String>,
@@ -1817,10 +1821,15 @@ fn run() -> Result<ExitCode> {
             crate_dir,
             json,
             json_events,
+            held_out_cases,
             node_args,
         } => {
             gate::set_events(json_events);
-            let outcome = gate::gate(&crate_dir, &node_args)?;
+            let outcome = gate::gate_with(
+                &crate_dir,
+                &node_args,
+                &gate::GateOptions { held_out_cases },
+            )?;
             if json_events {
                 let mut line = serde_json::to_value(&outcome)?;
                 line["event"] = "result".into();

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- `gate` has a `held-out` check, so a port that matches every recorded case but not the function
+  no longer passes. After `behavior` passes it runs inputs the recording does not hold through
+  the original and the port: `--held-out-cases N` fresh ones per function from a seed taken from
+  the clock (default 50, printed, not saved), and up to N per function made by changing one thing
+  in a recorded call (a character, a sign, a boolean, two list items swapped, a list element added
+  or removed). A difference fails `gate` and prints the failing input with the shortest arguments,
+  what each side returned and the seed; the time it took is in the verdict. `--held-out-cases 0`
+  (and `held_out_cases` in the MCP tool) turns it off and the verdict says so. It runs for
+  TypeScript/JavaScript napi ports, the only path `fuzz` is tested on, and says `skipped` with the
+  reason for the other languages. `fuzz` (and so the check) now fails when it generated inputs
+  and none could be recorded, instead of reporting "0/0 match".
 - `bridge` keeps a Java method in Java when it reads the clock (`System.currentTimeMillis`,
   `Instant.now`, ...) or the machine's default locale, time zone or charset, since a port would read
   the machine it runs on (#745, #1036 by @XiaoBinGan).

@@ -39,7 +39,7 @@ analyze --whole-app ──> app record ──> app front-door ──> per unit: 
 | 3. Fuzz | `rust-anything fuzz <crate>` | Fresh inputs from a new seed (`--seed`, `--cases`, `--time`) through the original and Rust; reports what the recording missed, and `--keep` adds those cases to it |
 | 3. Bench | `rust-anything bench <crate>` | Times the recorded cases on the original and on Rust, bridge included |
 | 4. Shadow | `rust-anything shadow <crate>` | Drop-in that runs both, returns the original's result, reports mismatches; `RUST_ANYTHING_MODE=old\|shadow\|new`. Not for PHP, C#, PowerShell and Swift: `shadow` refuses them and says what to do instead |
-| 5. Gate | `rust-anything gate <crate>` | fmt, clippy `-D warnings`, tests, `unsafe` audit, nothing unported, a recorded failing case for every error path of the original, no `unwrap`/`expect`/`panic!` where the original returns an error (unless marked `// INFALLIBLE: <why>`), build, API, behavior (no `known-diffs.jsonl` entry that no longer differs), a recording that is neither stale (the original changed since `record`) nor altered (a recorded case edited or removed; cases `fuzz --keep` appended are fine), size (no more than 3x the original's lines plus 50), and the [cheat guard](#what-gate-refuses-to-count). It also reports coverage (how many of the original's lines the recorded cases ran), and only warns, without failing, about a missing or out-of-date `Cargo.lock` and about advisories from `cargo deny` or `cargo audit` when one is installed |
+| 5. Gate | `rust-anything gate <crate>` | fmt, clippy `-D warnings`, tests, `unsafe` audit, nothing unported, a recorded failing case for every error path of the original, no `unwrap`/`expect`/`panic!` where the original returns an error (unless marked `// INFALLIBLE: <why>`), build, API, behavior (no `known-diffs.jsonl` entry that no longer differs), held-out inputs (fresh ones from a new seed and recorded arguments with one change each, `--held-out-cases N`, `0` turns it off; see [What gate refuses to count](#what-gate-refuses-to-count)), a recording that is neither stale (the original changed since `record`) nor altered (a recorded case edited or removed; cases `fuzz --keep` appended are fine), size (no more than 3x the original's lines plus 50), and the [cheat guard](#what-gate-refuses-to-count). It also reports coverage (how many of the original's lines the recorded cases ran), and only warns, without failing, about a missing or out-of-date `Cargo.lock` and about advisories from `cargo deny` or `cargo audit` when one is installed |
 | 6. Switch | `rust-anything enable <crate>` / `disable <crate>` | Turns a gated TS/JS, Python or PowerShell port on for every caller, and off again byte for byte ([Switch a port on and off](#switch-a-port-on-and-off)) |
 | 7. Report | `rust-anything report <crate>` | `report/REPORT.md` and `report/card.svg` for a pull request: recorded cases matched, speedup from `bench`, fallback rate, on or off, the machine and its cores |
 | Cache | `rust-anything clean` | Removes the build folder every port and bridge shares ([One build cache](#one-build-cache)) |
@@ -250,6 +250,24 @@ the tests that fail, or edit `cases.jsonl` until it agrees. `gate` checks for ea
 - **`recording`**: `record` saves the number of lines in `cases.jsonl` and their hash in
   `recorded-from.json`. A recorded line edited or removed fails; cases appended after them
   (`fuzz --keep`) are fine.
+- **`held-out`**: `diff` and `gate` replay the recorded cases, so a port that memorised or
+  approximated them passes. After `behavior` passes, `gate` runs inputs the recording does not
+  hold through the original and the port, with a seed taken from the clock on every run (printed,
+  not saved): `--held-out-cases N` fresh inputs per function (default 50, the generator `fuzz`
+  uses), and up to N per function made by changing one thing in a recorded call: one character of
+  a string, the sign of a number, a boolean, two list items swapped, or one list element added or
+  removed. Only arguments typed as strings, numbers, booleans and lists of those are changed;
+  structured values, byte buffers and encoded `NaN`/`undefined` stay as recorded, since changing
+  their type would be a different call. Any difference fails `gate`, and the failing input with
+  the shortest arguments is printed with what each side returned, the seed (`fuzz --seed` replays
+  the fresh half) and how long the check took. Nothing is added to `cases.jsonl`. If every
+  generated input is already recorded, the check passes and says that nothing new was tried; if
+  inputs were generated and none could be recorded (the original timed out on each), it fails.
+  `--held-out-cases 0` turns it off, and the verdict says it is off. It runs only for
+  TypeScript/JavaScript napi ports, the one path `fuzz` is tested on (`tests/fuzz.rs`,
+  `tests/held_out.rs`); for every other language the verdict reads `skipped: ...` with the
+  reason, and only the recorded cases were checked. It adds two driver runs to a gate (a few
+  seconds for a small unit).
 
 ## Port rules
 

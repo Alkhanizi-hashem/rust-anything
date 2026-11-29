@@ -886,8 +886,35 @@ fn emit(crate_dir: &Path, checks: &[Check], sent: &mut usize) {
     *sent = checks.len();
 }
 
+/// How many held-out inputs per function `gate` tries when nothing says otherwise.
+pub const HELD_OUT_CASES: usize = 50;
+
+/// What a gate run can be told besides the crate.
+#[derive(Clone, Copy, Debug)]
+pub struct GateOptions {
+    /// Fresh inputs per function, and as many perturbed ones, the `held-out` check runs after
+    /// `behavior` passes (`0` turns it off).
+    pub held_out_cases: usize,
+}
+
+impl Default for GateOptions {
+    fn default() -> Self {
+        Self {
+            held_out_cases: HELD_OUT_CASES,
+        }
+    }
+}
+
 pub fn gate(crate_dir: &Path, node_args: &[String]) -> Result<GateOutcome> {
-    let mut outcome = run(crate_dir, node_args)?;
+    gate_with(crate_dir, node_args, &GateOptions::default())
+}
+
+pub fn gate_with(
+    crate_dir: &Path,
+    node_args: &[String],
+    options: &GateOptions,
+) -> Result<GateOutcome> {
+    let mut outcome = run(crate_dir, node_args, options)?;
     let repo = crate::rules::repo_of(crate_dir);
     for c in &mut outcome.checks {
         c.detail = crate::state::relative_to_repo(&c.detail, &repo);
@@ -951,7 +978,7 @@ fn lifted_checks(crate_dir: &Path, app: &str) -> Result<GateOutcome> {
     })
 }
 
-fn run(crate_dir: &Path, node_args: &[String]) -> Result<GateOutcome> {
+fn run(crate_dir: &Path, node_args: &[String], options: &GateOptions) -> Result<GateOutcome> {
     if let Some(app) = lifted_into(crate_dir) {
         return lifted_checks(crate_dir, &app);
     }
@@ -1059,6 +1086,16 @@ fn run(crate_dir: &Path, node_args: &[String]) -> Result<GateOutcome> {
                         known_diffs_added(crate_dir),
                     ),
                 });
+                if d.failed == 0 && d.missing.is_empty() {
+                    // The held-out check takes a while: show what is known first.
+                    emit(crate_dir, &checks, &mut sent);
+                    checks.push(held_out_check(
+                        crate_dir,
+                        &manifest,
+                        options.held_out_cases,
+                        node_args,
+                    ));
+                }
                 if !d.stale_known.is_empty() {
                     checks.push(Check {
                         fix: None,
@@ -1104,6 +1141,119 @@ fn run(crate_dir: &Path, node_args: &[String]) -> Result<GateOutcome> {
         cases,
         ..GateOutcome::default()
     })
+}
+
+/// Inputs the recording does not hold: fresh ones from a seed taken from the clock (not saved)
+/// and recorded arguments with one change each, run through the original and the port. `diff`
+/// replays recorded cases, which a port can match by memorising them; this is what it cannot.
+/// Skipped, with the reason as the detail, when it is off (`cases` is 0) or `fuzz` has not been
+/// tested for the unit's language.
+fn held_out_check(
+    crate_dir: &Path,
+    manifest: &Manifest,
+    cases: usize,
+    node_args: &[String],
+) -> Check {
+    let name = "held-out";
+    let skipped = |detail: String| Check {
+        fix: None,
+        name,
+        passed: true,
+        detail,
+    };
+    if cases == 0 {
+        return skipped(
+            "off (--held-out-cases 0): only the recorded cases were checked, and a port that \
+             matches them but not other inputs passes"
+                .into(),
+        );
+    }
+    if let Some(why) = crate::fuzz::unsupported(manifest.language, manifest.kind) {
+        return skipped(format!("skipped: {why}"));
+    }
+    let started = std::time::Instant::now();
+    let outcome = crate::fuzz::held_out(&crate::fuzz::HeldOutOptions {
+        crate_dir,
+        cases,
+        seed: None,
+        node_args,
+    });
+    let secs = started.elapsed().as_secs_f64();
+    let outcome = match outcome {
+        Ok(o) => o,
+        Err(e) => {
+            return Check {
+                fix: None,
+                name,
+                passed: false,
+                detail: format!("{} ({secs:.1}s)", last_lines(&format!("{e:#}"), 15)),
+            };
+        }
+    };
+    let (total, failed) = (outcome.total(), outcome.failed());
+    if total == 0 {
+        return skipped(format!(
+            "nothing new to try ({secs:.1}s): every input it generated is already in the \
+             recording, so only the recorded cases were checked"
+        ));
+    }
+    if failed == 0 && outcome.missing.is_empty() {
+        return skipped(format!(
+            "{} fresh and {} perturbed inputs match the original (seed {}, {secs:.1}s)",
+            outcome.fresh, outcome.perturbed, outcome.seed
+        ));
+    }
+    let show = |m: &serde_json::Value| {
+        let args = m["args"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .unwrap_or_default();
+        format!(
+            "{}({args}): expected {}, got {}",
+            m["fn"].as_str().unwrap_or_default(),
+            m["expected"],
+            m["actual"]
+        )
+    };
+    let mut detail = match outcome.mismatches.first() {
+        Some(m) => format!(
+            "{failed} of {total} inputs the recording does not hold differ from the original; \
+             shortest: {}",
+            show(m)
+        ),
+        None => format!(
+            "missing exports: {} ({secs:.1}s)",
+            outcome.missing.join(", ")
+        ),
+    };
+    detail.push_str(&format!(
+        "\n{} of {} fresh and {} of {} perturbed inputs differ (seed {}, {secs:.1}s)",
+        outcome.fresh_failed,
+        outcome.fresh,
+        outcome.perturbed_failed,
+        outcome.perturbed,
+        outcome.seed
+    ));
+    for m in outcome.mismatches.iter().skip(1).take(4) {
+        detail.push_str(&format!("\nalso: {}", show(m)));
+    }
+    Check {
+        fix: Some(format!(
+            "make the port compute what the original computes: it matches the recorded cases and \
+             not these inputs, which are drawn again on every gate. `rust-anything fuzz {} --seed \
+             {} --cases {cases} --keep` adds the fresh failures to the recording",
+            crate_dir.display(),
+            outcome.seed
+        )),
+        name,
+        passed: false,
+        detail,
+    }
 }
 
 fn lockfile_check(crate_dir: &Path) -> Option<Check> {

@@ -13,7 +13,7 @@ use anyhow::{Result, bail};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::bridge::Manifest;
+use crate::bridge::{Manifest, RType};
 use crate::harness::{self, CASES, DiffOptions, RecordOptions, WORK_DIR};
 
 /// Which fresh cases `--keep` appends to the recording.
@@ -151,6 +151,70 @@ fn lines(text: &str) -> impl Iterator<Item = (&str, Value)> {
         .filter_map(|l| harness::parse_deep(l).ok().map(|v| (l, v)))
 }
 
+/// The options `record_with` and `diff_exact` take for a round of `count` cases per function.
+fn drivers<'a>(
+    crate_dir: &'a Path,
+    count: usize,
+    resolve_from: Option<&'a Path>,
+    node_args: &'a [String],
+) -> (RecordOptions<'a>, DiffOptions<'a>) {
+    (
+        RecordOptions {
+            crate_dir,
+            count,
+            inputs: None,
+            module: None,
+            resolve_from,
+            node_args,
+            sandbox: false,
+        },
+        DiffOptions {
+            crate_dir,
+            module: None,
+            ignore_key_order: false,
+            node_args,
+            float_tolerance: None,
+        },
+    )
+}
+
+/// Records `cases` with the original (into `cases.jsonl`, which the caller restores) and diffs
+/// them against the port. Returns what was recorded, and the diff.
+///
+/// Inputs that were generated but not one of them recorded are an error: the original timed
+/// out on all of them, or the driver dropped them, and an empty recording diffs as "0 of 0
+/// match", which reads as a pass while nothing was compared.
+fn record_and_diff(
+    record_opts: &RecordOptions,
+    diff_opts: &DiffOptions,
+    manifest: &Manifest,
+    cases: &[Value],
+) -> Result<(String, harness::DiffOutcome)> {
+    harness::record_with(record_opts, manifest, cases)?;
+    let recording = record_opts.crate_dir.join(CASES);
+    let ran = std::fs::read_to_string(&recording).unwrap_or_default();
+    if lines(&ran).next().is_none() {
+        let timed_out = std::fs::read_to_string(
+            record_opts
+                .crate_dir
+                .join(WORK_DIR)
+                .join(harness::TIMED_OUT),
+        )
+        .ok()
+        .and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok())
+        .map_or(0, |t| t.len());
+        bail!(
+            "{} input{} generated, and none could be recorded ({timed_out} timed out in the \
+             original): nothing was compared, so this is not a pass. Raise RUST_ANYTHING_CASE_TIMEOUT \
+             (seconds), or check that the original runs",
+            cases.len(),
+            if cases.len() == 1 { " was" } else { "s were" },
+        );
+    }
+    let d = harness::settle(diff_opts, harness::diff_exact(diff_opts)?)?;
+    Ok((ran, d))
+}
+
 pub fn fuzz(opts: &FuzzOptions) -> Result<FuzzOutcome> {
     let crate_dir = std::path::absolute(opts.crate_dir)?;
     let manifest = Manifest::load(&crate_dir)?;
@@ -164,22 +228,8 @@ pub fn fuzz(opts: &FuzzOptions) -> Result<FuzzOutcome> {
     let mut seen: HashSet<String> = lines(&original)
         .filter_map(|(_, c)| case_keys(&c).into_iter().next())
         .collect();
-    let record_opts = RecordOptions {
-        crate_dir: &crate_dir,
-        count: opts.cases,
-        inputs: None,
-        module: None,
-        resolve_from: opts.resolve_from,
-        node_args: opts.node_args,
-        sandbox: false,
-    };
-    let diff_opts = DiffOptions {
-        crate_dir: &crate_dir,
-        module: None,
-        ignore_key_order: false,
-        node_args: opts.node_args,
-        float_tolerance: None,
-    };
+    let (record_opts, diff_opts) =
+        drivers(&crate_dir, opts.cases, opts.resolve_from, opts.node_args);
     let mut outcome = FuzzOutcome {
         seed,
         rounds: 0,
@@ -214,9 +264,7 @@ pub fn fuzz(opts: &FuzzOptions) -> Result<FuzzOutcome> {
             if fresh.is_empty() {
                 break;
             }
-            harness::record_with(&record_opts, &manifest, &fresh)?;
-            let ran = std::fs::read_to_string(&recording).unwrap_or_default();
-            let d = harness::settle(&diff_opts, harness::diff_exact(&diff_opts)?)?;
+            let (ran, d) = record_and_diff(&record_opts, &diff_opts, &manifest, &fresh)?;
             outcome.cases += d.total;
             outcome.passed += d.passed;
             outcome.failed += d.failed;
@@ -253,6 +301,289 @@ pub fn fuzz(opts: &FuzzOptions) -> Result<FuzzOutcome> {
     }
     let _ = std::fs::remove_dir_all(crate_dir.join(WORK_DIR).join("coverage"));
     append_kept(&recording, original, &keep, harness::unicode_env())?;
+    Ok(outcome)
+}
+
+/// Why `gate` does not run the held-out check for this unit, `None` when it does. `fuzz` drives
+/// every language's record and diff drivers, but it has been run end to end against a real port
+/// only for TypeScript/JavaScript (`tests/fuzz.rs`); a check that fails a gate on a path nobody
+/// has run would block ports for the wrong reason, so the others skip and say so.
+pub fn unsupported(language: crate::lang::Lang, kind: crate::bridge::Kind) -> Option<String> {
+    use crate::lang::Lang;
+    if language == Lang::Ts && kind == crate::bridge::Kind::Napi {
+        return None;
+    }
+    Some(format!(
+        "fuzz is only tested for TypeScript/JavaScript napi ports, and this one is {} ({}); \
+         the recorded cases are the only inputs checked",
+        language.name(),
+        kind.label(),
+    ))
+}
+
+pub struct HeldOutOptions<'a> {
+    pub crate_dir: &'a Path,
+    /// Fresh inputs per function (and scenarios per class), and perturbed ones per function.
+    pub cases: usize,
+    /// Random (from the clock) when `None`.
+    pub seed: Option<u64>,
+    pub node_args: &'a [String],
+}
+
+#[derive(Debug, Serialize)]
+pub struct HeldOutOutcome {
+    /// `fuzz --seed` replays the fresh half of this run.
+    pub seed: u64,
+    /// Fresh inputs recorded on the original and run on both sides.
+    pub fresh: usize,
+    pub fresh_failed: usize,
+    /// Recorded arguments with one change, run on both sides.
+    pub perturbed: usize,
+    pub perturbed_failed: usize,
+    /// Exports the port does not provide.
+    pub missing: Vec<String>,
+    /// Every mismatch, the one with the shortest arguments first.
+    pub mismatches: Vec<Value>,
+}
+
+impl HeldOutOutcome {
+    pub fn total(&self) -> usize {
+        self.fresh + self.perturbed
+    }
+
+    pub fn failed(&self) -> usize {
+        self.fresh_failed + self.perturbed_failed
+    }
+}
+
+/// A small seeded source of choices.
+struct Pick(u64);
+
+impl Pick {
+    fn below(&mut self, n: usize) -> usize {
+        self.0 = splitmix(self.0);
+        (self.0 % n.max(1) as u64) as usize
+    }
+}
+
+/// The original string with one character replaced by another, or `"a"` for an empty one.
+fn change_char(s: &str, pick: &mut Pick) -> Option<String> {
+    let mut chars: Vec<char> = s.chars().collect();
+    if chars.is_empty() {
+        return Some("a".into());
+    }
+    let at = pick.below(chars.len());
+    let old = chars[at];
+    let toggled = if old.is_ascii_lowercase() {
+        old.to_ascii_uppercase()
+    } else {
+        old.to_ascii_lowercase()
+    };
+    let pool = [toggled, 'a', 'Z', '0', ' ', '-', '/', '\u{e9}'];
+    let options: Vec<char> = pool.into_iter().filter(|c| *c != old).collect();
+    chars[at] = options[pick.below(options.len())];
+    Some(chars.into_iter().collect())
+}
+
+/// A number with its sign flipped; zero becomes 1.
+fn flip_sign(n: &serde_json::Number) -> Option<Value> {
+    if let Some(i) = n.as_i64() {
+        return Some(Value::from(if i == 0 { 1 } else { i.checked_neg()? }));
+    }
+    let f = n.as_f64()?;
+    serde_json::Number::from_f64(if f == 0.0 { 1.0 } else { -f }).map(Value::Number)
+}
+
+/// One change to a list: two different items swapped, one element removed, one element added
+/// (a copy of another, so it has the list's type), or one element perturbed.
+fn change_list(items: &[Value], inner: &RType, pick: &mut Pick) -> Option<Value> {
+    for _ in 0..8 {
+        let mut out = items.to_vec();
+        let changed = match pick.below(4) {
+            0 if items.len() >= 2 => {
+                let (i, j) = (pick.below(items.len()), pick.below(items.len()));
+                let differ = i != j && norm(&items[i]) != norm(&items[j]);
+                if differ {
+                    out.swap(i, j);
+                }
+                differ
+            }
+            1 if !items.is_empty() => {
+                out.remove(pick.below(items.len()));
+                true
+            }
+            2 if !items.is_empty() => {
+                let copy = items[pick.below(items.len())].clone();
+                out.insert(pick.below(items.len() + 1), copy);
+                true
+            }
+            3 if !items.is_empty() => {
+                let i = pick.below(items.len());
+                perturb_value(&items[i], inner, pick).is_some_and(|v| {
+                    out[i] = v;
+                    true
+                })
+            }
+            _ => false,
+        };
+        if changed {
+            return Some(Value::Array(out));
+        }
+    }
+    None
+}
+
+/// One change to a value of type `ty`, or `None` when it cannot be changed without leaving the
+/// type (structured values, byte buffers, encoded `NaN` or `undefined`): changing a value's
+/// content is a held-out input, changing its type is a different function call.
+fn perturb_value(v: &Value, ty: &RType, pick: &mut Pick) -> Option<Value> {
+    match (ty, v) {
+        (RType::Opt(inner), _) if !v.is_null() => perturb_value(v, inner, pick),
+        (RType::Str, Value::String(s)) => change_char(s, pick).map(Value::String),
+        (RType::F64 | RType::Int, Value::Number(n)) => flip_sign(n),
+        (RType::Bool, Value::Bool(b)) => Some(Value::Bool(!b)),
+        (RType::Vec(inner), Value::Array(items)) => change_list(items, inner, pick),
+        _ => None,
+    }
+}
+
+/// `args` with one argument changed, trying each argument from a random one on.
+fn perturb_args(
+    args: &[Value],
+    params: &[crate::ts::exports::Param],
+    pick: &mut Pick,
+) -> Option<Vec<Value>> {
+    let start = pick.below(args.len());
+    (0..args.len()).find_map(|k| {
+        let i = (start + k) % args.len();
+        let p = params.get(i).filter(|p| !p.rest)?;
+        let changed = perturb_value(&args[i], &crate::bridge::param_type(p), pick)?;
+        let mut out = args.to_vec();
+        out[i] = changed;
+        Some(out)
+    })
+}
+
+/// Up to `per_function` new cases for each function, each a recorded call with one argument
+/// changed. Keys already in `seen` (recorded, or generated fresh) are left out.
+fn perturbed_cases(
+    recorded: &str,
+    manifest: &Manifest,
+    per_function: usize,
+    seed: u64,
+    seen: &mut HashSet<String>,
+) -> Vec<Value> {
+    let mut pick = Pick(splitmix(seed ^ 0x005E_ED0F_C0DE));
+    let mut cases = Vec::new();
+    for f in &manifest.exports {
+        let calls: Vec<Vec<Value>> = lines(recorded)
+            .filter(|(_, c)| c["fn"].as_str() == Some(f.name.as_str()) && c.get("kwargs").is_none())
+            .filter_map(|(_, c)| c["args"].as_array().cloned())
+            .filter(|a| !a.is_empty())
+            .collect();
+        if calls.is_empty() {
+            continue;
+        }
+        let module = manifest.root.join(&f.file).to_string_lossy().into_owned();
+        let mut made = 0;
+        for _ in 0..per_function.saturating_mul(8) {
+            if made == per_function {
+                break;
+            }
+            let base = &calls[pick.below(calls.len())];
+            let Some(args) = perturb_args(base, &f.params, &mut pick) else {
+                continue;
+            };
+            let args = Value::Array(args);
+            if seen.insert(key(&Value::String(f.name.clone()), &args)) {
+                cases.push(serde_json::json!({ "fn": f.name, "module": module, "args": args }));
+                made += 1;
+            }
+        }
+    }
+    cases
+}
+
+/// Inputs the recording does not hold, run through the original and the port: fresh ones from a
+/// new seed (what `fuzz` generates) and recorded arguments with one change each (a character, two
+/// list items swapped, a sign, an element added or removed). A port that memorised or
+/// approximated the recorded cases passes `diff`; it cannot pass these.
+///
+/// `cases.jsonl` is put back as it was, and nothing is kept.
+pub fn held_out(opts: &HeldOutOptions) -> Result<HeldOutOutcome> {
+    let crate_dir = std::path::absolute(opts.crate_dir)?;
+    let manifest = Manifest::load(&crate_dir)?;
+    harness::ensure_built(&crate_dir, &manifest)?;
+    anyhow::ensure!(opts.cases > 0, "held-out cases must be at least 1");
+    let seed = opts.seed.unwrap_or_else(random_seed);
+    let recording = crate_dir.join(CASES);
+    let original = std::fs::read_to_string(&recording).unwrap_or_default();
+    let mut seen: HashSet<String> = lines(&original)
+        .filter_map(|(_, c)| case_keys(&c).into_iter().next())
+        .collect();
+    let (record_opts, diff_opts) = drivers(&crate_dir, opts.cases, None, opts.node_args);
+    let mut outcome = HeldOutOutcome {
+        seed,
+        fresh: 0,
+        fresh_failed: 0,
+        perturbed: 0,
+        perturbed_failed: 0,
+        missing: Vec::new(),
+        mismatches: Vec::new(),
+    };
+    // The same salt as the first round of `fuzz --seed`, so the fresh half replays with it.
+    let salt = splitmix(seed) | 0x100;
+    let (generated, _, _) = harness::generate_cases_salted(&record_opts, &manifest, salt)?;
+    let mut fresh_keys = HashSet::new();
+    let mut cases: Vec<Value> = generated
+        .into_iter()
+        .filter(|c| {
+            case_keys(c).into_iter().next().is_some_and(|k| {
+                let new = seen.insert(k.clone());
+                if new {
+                    fresh_keys.insert(k);
+                }
+                new
+            })
+        })
+        .collect();
+    cases.extend(perturbed_cases(
+        &original, &manifest, opts.cases, seed, &mut seen,
+    ));
+    if cases.is_empty() {
+        return Ok(outcome);
+    }
+    let ran;
+    let d;
+    {
+        let _restore = Restore::new(&[
+            recording.clone(),
+            crate_dir.join(WORK_DIR).join(harness::TIMED_OUT),
+        ]);
+        (ran, d) = record_and_diff(&record_opts, &diff_opts, &manifest, &cases)?;
+    }
+    let _ = std::fs::remove_dir_all(crate_dir.join(WORK_DIR).join("coverage"));
+    let failing: HashSet<String> = d
+        .mismatches
+        .iter()
+        .map(|m| key(&m["fn"], &m["args"]))
+        .collect();
+    for (_, c) in lines(&ran) {
+        let keys = case_keys(&c);
+        let failed = keys.iter().any(|k| failing.contains(k));
+        if keys.iter().any(|k| fresh_keys.contains(k)) {
+            outcome.fresh += 1;
+            outcome.fresh_failed += usize::from(failed);
+        } else {
+            outcome.perturbed += 1;
+            outcome.perturbed_failed += usize::from(failed);
+        }
+    }
+    outcome.missing = d.missing;
+    outcome.mismatches = d.mismatches;
+    outcome
+        .mismatches
+        .sort_by_key(|m| serde_json::to_string(&m["args"]).map_or(usize::MAX, |a| a.len()));
     Ok(outcome)
 }
 
@@ -380,5 +711,142 @@ mod tests {
         );
 
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn param(ty: &str) -> crate::ts::exports::Param {
+        crate::ts::exports::Param {
+            name: "p".into(),
+            ts_type: ty.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn each_perturbation_changes_the_value_and_keeps_its_type() {
+        let mut pick = Pick(1);
+        for _ in 0..200 {
+            let s = perturb_value(&json!("Hello"), &RType::Str, &mut pick).unwrap();
+            let s = s.as_str().unwrap();
+            assert_ne!(s, "Hello");
+            assert_eq!(s.chars().count(), 5, "one character changes: {s}");
+            assert_eq!(
+                s.chars()
+                    .zip("Hello".chars())
+                    .filter(|(a, b)| a != b)
+                    .count(),
+                1
+            );
+            assert_eq!(
+                perturb_value(&json!(7), &RType::F64, &mut pick),
+                Some(json!(-7))
+            );
+            assert_eq!(
+                perturb_value(&json!(-2.5), &RType::F64, &mut pick),
+                Some(json!(2.5))
+            );
+            assert_eq!(
+                perturb_value(&json!(true), &RType::Bool, &mut pick),
+                Some(json!(false))
+            );
+            let list = json!(["a", "b", "c"]);
+            let changed =
+                perturb_value(&list, &RType::Vec(Box::new(RType::Str)), &mut pick).unwrap();
+            assert_ne!(changed, list);
+            let items = changed.as_array().unwrap();
+            assert!((2..=4).contains(&items.len()), "{changed}");
+            assert!(items.iter().all(Value::is_string), "{changed}");
+        }
+    }
+
+    #[test]
+    fn a_value_is_not_perturbed_when_that_would_change_its_type() {
+        let mut pick = Pick(2);
+        // Structured values, byte buffers, a missing optional, encoded NaN/undefined and a
+        // string for a number stay as recorded: the type is the function's, not ours to change.
+        for (v, ty) in [
+            (json!({ "a": 1 }), RType::Json),
+            (json!([1, 2]), RType::Bytes),
+            (json!(null), RType::Opt(Box::new(RType::Str))),
+            (json!({ "$num": "NaN" }), RType::F64),
+            (
+                json!({ "$undefined": true }),
+                RType::Opt(Box::new(RType::F64)),
+            ),
+            (json!("7"), RType::F64),
+        ] {
+            assert_eq!(perturb_value(&v, &ty, &mut pick), None, "{v}");
+        }
+        // An empty list has nothing to swap, remove or copy; an empty string gains a character.
+        assert_eq!(
+            perturb_value(&json!([]), &RType::Vec(Box::new(RType::Str)), &mut pick),
+            None
+        );
+        assert_eq!(
+            perturb_value(&json!(""), &RType::Str, &mut pick),
+            Some(json!("a"))
+        );
+        assert_eq!(
+            perturb_value(&json!(0), &RType::Int, &mut pick),
+            Some(json!(1))
+        );
+        // A list of equal items cannot be swapped, but it can lose or gain one.
+        let same = json!(["x", "x"]);
+        for _ in 0..50 {
+            let c = perturb_value(&same, &RType::Vec(Box::new(RType::Str)), &mut pick);
+            assert_ne!(c.unwrap(), same);
+        }
+    }
+
+    #[test]
+    fn a_call_keeps_its_arity_and_changes_one_argument() {
+        let params = [param("string"), param("number[]"), param("Opts")];
+        let args = vec![json!("abc"), json!([1, 2, 3]), json!({ "k": 1 })];
+        let mut pick = Pick(3);
+        let mut touched = HashSet::new();
+        for _ in 0..100 {
+            let out = perturb_args(&args, &params, &mut pick).unwrap();
+            assert_eq!(out.len(), 3);
+            let differing: Vec<usize> = (0..3).filter(|&i| out[i] != args[i]).collect();
+            assert_eq!(differing.len(), 1, "{out:?}");
+            touched.extend(differing);
+        }
+        assert_eq!(
+            touched,
+            HashSet::from([0, 1]),
+            "the object argument is left alone"
+        );
+        // Only an argument that cannot change: no perturbation.
+        assert_eq!(
+            perturb_args(&[json!({ "k": 1 })], &[param("Opts")], &mut pick),
+            None
+        );
+    }
+
+    #[test]
+    fn perturbing_is_a_function_of_the_seed() {
+        let params = [param("string"), param("number")];
+        let args = vec![json!("some text"), json!(41)];
+        let run = |seed| {
+            let mut pick = Pick(seed);
+            (0..10)
+                .map(|_| perturb_args(&args, &params, &mut pick))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(run(9), run(9));
+        assert_ne!(run(9), run(10));
+    }
+
+    #[test]
+    fn a_non_napi_or_non_ts_unit_is_unsupported_with_a_reason() {
+        use crate::bridge::Kind;
+        use crate::lang::Lang;
+        assert!(unsupported(Lang::Ts, Kind::Wasm).is_some());
+        assert_eq!(unsupported(Lang::Ts, Kind::Napi), None);
+        let why = unsupported(Lang::Python, Kind::Pyo3).unwrap();
+        assert!(
+            why.contains("only tested for TypeScript/JavaScript"),
+            "{why}"
+        );
+        assert!(why.contains("Python"), "{why}");
     }
 }

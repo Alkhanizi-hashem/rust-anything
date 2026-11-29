@@ -45,6 +45,14 @@ The overloads of one name in one file are now one kept entry, also under `--keep
 kept functions that share a name still clash. `tests/overloads.rs` covers Java, Kotlin, C# and
 Ruby.
 
+**A port that matched the recorded cases passed `gate` without being the function.** `diff` and
+`gate` replayed only `cases.jsonl`, so a port that approximated or memorised the recording passed
+(the audit's remaining structural weakness). `gate` now also runs `held-out` inputs: fresh ones
+from a clock seed and recorded arguments with one change. Keep that check in the verdict when
+changing `gate`, and never make it quiet: off (`--held-out-cases 0`), skipped (`fuzz` is only
+tested for TS/JS napi ports) and "nothing new to try" are printed as such, and inputs that were
+generated but not one recorded fail. A zero-case diff reads as a pass.
+
 **`profile` advised porting a function that was waiting.** A loop of `execSync("sleep 0.2")`
 took 41% of a run and was "port it", and `go` picked it when it was the hottest; the same loop in
 Rust still waits for every process. `profile` now counts the time under Node's blocking
