@@ -3233,6 +3233,7 @@ pub struct ReplayOutcome {
     pub groups: Vec<crate::mismatch::Group>,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn check(
     norm: &Normalizers,
     command: &[String],

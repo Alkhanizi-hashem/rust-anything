@@ -1850,6 +1850,7 @@ fn table(entries: &BTreeMap<String, String>) -> Table {
     t
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_case(
     dir: &Path,
     name: &str,
