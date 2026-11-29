@@ -1663,10 +1663,11 @@ fn build_and_diff(root: &Path, unit: &str, kind: Kind, port: &str) -> harness::D
 }
 
 fn names_failing(outcome: &harness::DiffOutcome) -> Vec<String> {
+    // The groups cover every mismatch; `mismatches` keeps only the first few.
     let mut names: Vec<String> = outcome
-        .mismatches
+        .groups
         .iter()
-        .map(|m| m["fn"].as_str().unwrap_or_default().to_string())
+        .filter_map(|g| g.function.clone())
         .collect();
     names.sort();
     names.dedup();
@@ -1751,6 +1752,47 @@ fn pyo3_extension_changes_the_callers_arguments_and_prints_through_the_caller() 
     assert_eq!(
         names_failing(&bad),
         ["say", "sort_in_place"],
+        "{:#?}",
+        bad.mismatches
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn magnus_extension_changes_the_callers_arguments_and_prints_through_the_caller() {
+    if !common::have_ruby_3() {
+        return;
+    }
+    let root = project(
+        "magnus-effects",
+        &[(
+            "fx.rb",
+            "module Fx\n  # @param xs [Array<Integer>]\n  # @return [nil]\n  def self.sort_in_place(xs)\n    xs.sort!\n    nil\n  end\n\n  \
+             # @param s [String]\n  # @return [Integer]\n  def self.mark(s)\n    s << \"!\"\n    s.length\n  end\n\n  \
+             # @param s [String]\n  # @return [Integer]\n  def self.say(s)\n    puts s\n    s.length\n  end\nend\n",
+        )],
+    );
+    let port = |sort: &str, mark: &str, say: &str| {
+        format!(
+            "#![forbid(unsafe_code)]\n\n/// Port of `sort_in_place` (`fx.rb:4`).\n\
+             pub fn sort_in_place(xs: &mut Vec<i64>) -> Result<(), String> {{\n    {sort}\n    Ok(())\n}}\n\n\
+             /// Port of `mark` (`fx.rb:10`).\npub fn mark(s: &mut String) -> Result<i64, String> {{\n    {mark}\n    \
+             Ok(s.chars().count() as i64)\n}}\n\n/// Port of `say` (`fx.rb:16`).\n\
+             pub fn say(s: String, stdout: &mut String) -> Result<i64, String> {{\n    {say}\n    Ok(s.chars().count() as i64)\n}}\n"
+        )
+    };
+    let faithful = port(
+        "xs.sort();",
+        "s.push('!');",
+        "stdout.push_str(&s); stdout.push('\\n');",
+    );
+    let no_op = port("let _ = xs;", "let _ = s;", "let _ = stdout;");
+    let ok = build_and_diff(&root, "fx.rb", Kind::Ffi, &faithful);
+    assert_eq!(ok.failed, 0, "{:#?}", ok.mismatches);
+    let bad = build_and_diff(&root, "fx.rb", Kind::Ffi, &no_op);
+    assert_eq!(
+        names_failing(&bad),
+        ["mark", "say", "sort_in_place"],
         "{:#?}",
         bad.mismatches
     );

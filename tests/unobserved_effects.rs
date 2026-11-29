@@ -222,8 +222,8 @@ fn csharp_keeps_mutators_and_voids() {
 }
 
 #[test]
-fn ruby_keeps_mutators_and_printers() {
-    assert_split(
+fn ruby_bridges_mutators_and_printers_and_keeps_what_it_cannot_see() {
+    let (exports, kept) = bridge_one(
         Lang::Ruby,
         "m.rb",
         "module M\n\
@@ -233,14 +233,26 @@ fn ruby_keeps_mutators_and_printers() {
          \x20 # @param s [String]\n\
          \x20 # @return [Integer]\n\
          \x20 def self.mark(s)\n    s << \"!\"\n    s.length\n  end\n\n\
+         \x20 # @param s [String]\n\
+         \x20 # @return [String]\n\
+         \x20 def self.shout(s)\n    puts s\n    s.upcase\n  end\n\n\
+         \x20 # @param s [String]\n\
+         \x20 # @return [String]\n\
+         \x20 def self.warns(s)\n    warn s\n    s\n  end\n\n\
          \x20 # @param n [Integer]\n\
          \x20 # @return [Integer]\n\
          \x20 def self.twice(n)\n    n * 2\n  end\nend\n",
-        "twice",
-        &[
-            ("sort_in_place", "mutates its argument"),
-            ("mark", "mutates its argument `s`"),
-        ],
+    );
+    for bridged in ["sort_in_place", "mark", "shout", "twice"] {
+        assert!(
+            exports.contains(&bridged.to_string()),
+            "{bridged}: {exports:?} / {kept:?}"
+        );
+    }
+    assert!(
+        kept.iter()
+            .any(|k| k.starts_with("warns: ") && k.contains("prints")),
+        "{kept:?}"
     );
 }
 

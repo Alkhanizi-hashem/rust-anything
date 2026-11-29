@@ -428,6 +428,12 @@ bridges a mutator and a printer, plants a no-op port and expects `diff` to fail
 parameters are `&mut` from the text of the function is a guess; the recording is the check, so a
 miss fails `diff` instead of passing.
 
+**A recorded case held what the call had done to it.** Ruby strings are mutable and the driver
+decoded the case's own arguments, so `s << "!"` changed the case that was written next
+(`mark("a!!")` recorded with the answer for `"a!"`). The driver decodes a copy. A language whose
+decoder hands back the same object needs the same care; record a function that changes a string in
+place and read the `args` of its line.
+
 **A port that printed with `println!` looked like one that printed nothing.** The capture sees
 `process.stdout`/`sys.stdout`, not file descriptor 1, so the port writes to `stdout: &mut String`
 and the binding prints it from the caller's side.

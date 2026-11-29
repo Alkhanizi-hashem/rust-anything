@@ -508,3 +508,121 @@ fn ts_shadow_runs_rust_on_copies_and_compares_arguments_and_output() {
         "{report}"
     );
 }
+
+// ---- Ruby ------------------------------------------------------------------------------------
+
+const RB_SOURCE: &str = "\
+module M
+  # @param xs [Array<Integer>]
+  # @return [nil]
+  def self.sort_in_place(xs)
+    xs.sort!
+    nil
+  end
+
+  # @param s [String]
+  # @return [Integer]
+  def self.mark(s)
+    s << \"!\"
+    s.length
+  end
+
+  # @param s [String]
+  # @return [String]
+  def self.shout(s)
+    puts s
+    s.upcase
+  end
+
+  # @param xs [Array<Integer>]
+  # @return [Integer]
+  def self.total(xs)
+    xs.sum
+  end
+end
+";
+
+const RB_INPUTS: &str = "\
+{\"fn\":\"sort_in_place\",\"args\":[[3,1,2]]}
+{\"fn\":\"mark\",\"args\":[\"ab\"]}
+{\"fn\":\"shout\",\"args\":[\"hi\"]}
+{\"fn\":\"total\",\"args\":[[1,2,3]]}
+";
+
+fn rb_stand_in(p: &Project, body: &str) {
+    let lib = bridge::Manifest::load(&p.crate_dir).unwrap().lib_name();
+    std::fs::create_dir_all(p.crate_dir.join("ruby")).unwrap();
+    std::fs::write(
+        p.crate_dir.join("ruby").join(format!("{lib}.rb")),
+        format!("class << M\n{body}end\n"),
+    )
+    .unwrap();
+}
+
+const RB_NO_OP: &str = "\
+  def sort_in_place(xs) = nil
+  def mark(s) = s.length + 1
+  def shout(s) = s.upcase
+  def total(xs) = xs.sum
+";
+
+const RB_FAITHFUL: &str = "\
+  def sort_in_place(xs)
+    xs.sort!
+    nil
+  end
+
+  def mark(s)
+    s << \"!\"
+    s.length
+  end
+
+  def shout(s)
+    puts s
+    s.upcase
+  end
+
+  def total(xs) = xs.sum
+";
+
+#[test]
+fn ruby_record_keeps_the_arguments_after_the_call_and_what_it_printed() {
+    if !common::have("ruby") {
+        return;
+    }
+    let p = project("rb-record", "m.rb", RB_SOURCE, None, Lang::Ruby);
+    let cases = record(&p, RB_INPUTS);
+    let sorted = case_of(&cases, "sort_in_place", 0);
+    assert_eq!(
+        sorted["args_after"],
+        serde_json::json!([[1, 2, 3]]),
+        "{sorted}"
+    );
+    assert_eq!(sorted["post"], true, "{sorted}");
+    // The case keeps the arguments the call was given, not what it left behind.
+    let marked = case_of(&cases, "mark", 0);
+    assert_eq!(marked["args"], serde_json::json!(["ab"]), "{marked}");
+    assert_eq!(marked["args_after"], serde_json::json!(["ab!"]), "{marked}");
+    assert_eq!(case_of(&cases, "shout", 0)["stdout"], "hi\n");
+    assert!(case_of(&cases, "total", 0).get("args_after").is_none());
+}
+
+#[test]
+fn ruby_a_no_op_port_of_a_mutator_and_a_printer_fails_diff() {
+    if !common::have("ruby") {
+        return;
+    }
+    let p = project("rb-noop", "m.rb", RB_SOURCE, None, Lang::Ruby);
+    record(&p, RB_INPUTS);
+    rb_stand_in(&p, RB_NO_OP);
+    let outcome = diff(&p);
+    assert_eq!(
+        failed_functions(&outcome),
+        ["mark", "shout", "sort_in_place"],
+        "{outcome:?}"
+    );
+    rb_stand_in(&p, RB_FAITHFUL);
+    let outcome = diff(&p);
+    assert_eq!(outcome.failed, 0, "{:?}", outcome.mismatches);
+    assert_eq!(outcome.passed, 4);
+}
