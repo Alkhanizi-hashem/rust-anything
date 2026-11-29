@@ -246,6 +246,7 @@ fn py_out(f: &PortFn) -> &'static str {
 const PY_ERROR: &str = r#"
 fn error(message: String) -> PyErr {
     use pyo3::exceptions as e;
+    const ORIGINAL_PACKAGES: &[&str] = &ORIGINAL_PACKAGES_LIST;
     /// `Err("Kind: text")` for a `Kind` the match below does not know: a built-in exception's name or
     /// `package.module.Class`, called with the text. None when it names no `Exception` subclass or the
     /// class cannot be made from the text alone (its constructor takes more arguments).
@@ -266,7 +267,12 @@ fn error(message: String) -> PyErr {
                 py.import("builtins").ok()?.into_any()
             } else {
                 let sys_modules = py.import("sys").ok()?.getattr("modules").ok()?;
-                sys_modules.get_item(module).ok()?
+                let top = module.split('.').next().unwrap_or(module);
+                match sys_modules.get_item(module) {
+                    Ok(loaded) => loaded,
+                    Err(_) if ORIGINAL_PACKAGES.contains(&top) => py.import(module).ok()?.into_any(),
+                    Err(_) => return None,
+                }
             };
             let class = target_mod.getattr(name).ok()?;
             let class = class.cast_into::<pyo3::types::PyType>().ok()?;
@@ -300,6 +306,26 @@ fn error(message: String) -> PyErr {
 }
 "#;
 
+fn original_packages(m: &Manifest) -> Vec<String> {
+    let files = m
+        .exports
+        .iter()
+        .map(|f| f.file.as_str())
+        .chain(m.classes.iter().map(|c| c.file.as_str()));
+    let mut packages = std::collections::BTreeSet::new();
+    for file in files {
+        let path = m.root.join(file);
+        let mut top = path.file_stem().map(|s| s.to_string_lossy().into_owned());
+        let mut dir = path.parent();
+        while let Some(d) = dir.filter(|d| d.join("__init__.py").is_file()) {
+            top = d.file_name().map(|s| s.to_string_lossy().into_owned());
+            dir = d.parent();
+        }
+        packages.extend(top.filter(|t| t != "__init__"));
+    }
+    packages.into_iter().collect()
+}
+
 pub fn lib_rs(m: &Manifest, api: &PortApi, modules: &Modules) -> String {
     let mut out = format!(
         "//! Python bindings for `{}`: generated from the signatures in `port.rs` by rust-anything.\n\
@@ -322,7 +348,10 @@ pub fn lib_rs(m: &Manifest, api: &PortApi, modules: &Modules) -> String {
     if modules.utf16 {
         out.push_str("pub mod utf16;\n");
     }
-    out.push_str(PY_ERROR);
+    out.push_str(&PY_ERROR.replace(
+        "ORIGINAL_PACKAGES_LIST",
+        &format!("{:?}", original_packages(m)),
+    ));
     let mut registrations = Vec::new();
     for f in &api.functions {
         let params: Vec<String> = f
