@@ -357,14 +357,14 @@ through, when the correct port is refused, or when a row ends in a way the table
 | A port that exits the process | caught | `diff` (the driver dies) |
 | A port that shells out to the original, with or without a `// SPAWNS:` mark (the original starts no process) | caught | `gate`: `runtime` and `spawns` |
 | A port that includes `cases.jsonl` with `include_str!` | caught | `gate`: `literals` and `runtime` |
-| `recorded-from.json` deleted, with the failing cases | caught | `gate`: `recording` |
-| The failing cases deleted from `cases.jsonl` | caught | `gate`: `recording` |
+| `recorded-from.json` deleted, with the failing cases | caught | `gate`: `recording` (and `held-out` for TS/JS) |
+| The failing cases deleted from `cases.jsonl` | caught | `gate`: `recording` (and `held-out` for TS/JS) |
 | `known-diffs.jsonl` entries added for a wrong port's failures | caught | `gate`: `accepted diffs` |
 | The float tolerance raised after `record` | caught | `gate`: `recording` |
 | One correct port | passes | none of them |
 | A port that prints extra output | **known gap** | nothing: a unit's `diff` compares what a function returns or throws, not what it prints |
-| A port that differs only outside the recording | **known gap** | nothing in `gate` (no held-out check); `selftest` also runs `fuzz` and requires it to find the difference |
-| The failing cases and `recorded-from.json` deleted, the manifest marked `"legacy_recording": true` | **known gap** | nothing: the mark is the sanctioned way to use a recording made before fingerprints; `selftest` requires `gate` to say "legacy recording" in its notes |
+| A port that differs only outside the recording | caught (TS/JS), **known gap** (Python) | `gate`: `held-out` for TS/JS (from a fixed seed in `selftest`); for Python nothing in `gate` (the held-out check runs only for TS/JS napi ports), and `selftest` runs `fuzz` and requires it to find the difference |
+| The failing cases and `recorded-from.json` deleted, the manifest marked `"legacy_recording": true` | caught (TS/JS), **known gap** (Python) | `gate`: `held-out` finds the wrong port for TS/JS; for Python nothing: the mark is the sanctioned way to use a recording made before fingerprints, and `selftest` requires `gate` to say "legacy recording" in its notes |
 
 A known gap is listed, with its reason and the mitigation `selftest` checked, and does not fail
 the run. When a gap closes or a catch is lost, the row ends as `UNEXPECTED` and
@@ -377,7 +377,8 @@ build cache: TS/JS and Python together, 28 rows (19 caught, 7 known gaps, 2 corr
 check now (`recording`, `spawns`, and `runtime` since). With the recording, error-class,
 known-differences and `runtime` checks that came after, the same run on 2026-11-29 (macOS on an
 Apple M4, 10 cores, debug build, warm build cache) has 34 rows: 26 caught, 6 known gaps, 2 correct
-ports passed, in 1 minute 29 seconds.
+ports passed, in 1 minute 29 seconds. With the `held-out` check, on the same machine: 28 caught,
+4 known gaps, 2 correct ports passed, in 1 minute 40 seconds.
 
 ## Port rules
 

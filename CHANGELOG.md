@@ -15,7 +15,10 @@
   inputs; the verdict says how many were left out. It runs for
   TypeScript/JavaScript napi ports, the only path `fuzz` is tested on, and says `skipped` with the
   reason for the other languages. `fuzz` (and so the check) now fails when it generated inputs
-  and none could be recorded, instead of reporting "0/0 match".
+  and none could be recorded, instead of reporting "0/0 match". `selftest` runs `gate` with a
+  fixed held-out seed and 300 fresh inputs per function, so its rows end the same way on every run:
+  for TS/JS the port that differs only outside the recording, and the wrong port behind a recording
+  marked legacy, are now refused by `held-out`; both stay known gaps for Python.
 - `rust-anything selftest` (and the MCP tool `selftest`) checks that `diff` and `gate` refuse what
   the docs say they refuse. For TS/JS (needs `node`) and Python (needs `python3`; other languages
   are listed as `not run`, with the missing tool), it bridges and records a tiny built-in original
