@@ -176,8 +176,8 @@ impl OptionDef {
     }
 }
 
+/// An optional, variadic argument: `[files...]` is the only one `bin/terser` declares.
 struct ArgSpec {
-    required: bool,
     name: String,
     variadic: bool,
 }
@@ -250,31 +250,16 @@ impl Command {
         });
     }
 
-    /// `program.arguments("[files...]")`.
+    /// `program.arguments("[files...]")`: optional arguments, the last one variadic.
     pub fn arguments(&mut self, desc: &str) {
         for arg in desc.split(' ').filter(|a| !a.is_empty()) {
-            let mut required = false;
-            let mut name = String::new();
-            match arg.chars().next() {
-                Some('<') => {
-                    required = true;
-                    name = js::slice(arg, 1, js::length(arg) - 1);
-                }
-                Some('[') => name = js::slice(arg, 1, js::length(arg) - 1),
-                _ => {}
-            }
+            let mut name = js::slice(arg, 1, js::length(arg) - 1);
             let mut variadic = false;
             if js::length(&name) > 3 && name.ends_with("...") {
                 variadic = true;
                 name = js::slice(&name, 0, js::length(&name) - 3);
             }
-            if !name.is_empty() {
-                self.args_spec.push(ArgSpec {
-                    required,
-                    name,
-                    variadic,
-                });
-            }
+            self.args_spec.push(ArgSpec { name, variadic });
         }
     }
 
@@ -311,12 +296,7 @@ impl Command {
     }
 
     fn humanize(arg: &ArgSpec) -> String {
-        let name = format!("{}{}", arg.name, if arg.variadic { "..." } else { "" });
-        if arg.required {
-            format!("<{name}>")
-        } else {
-            format!("[{name}]")
-        }
+        format!("[{}{}]", arg.name, if arg.variadic { "..." } else { "" })
     }
 
     fn usage(&self) -> String {
@@ -349,16 +329,9 @@ impl Command {
         let mut lines: Vec<String> = self
             .options
             .iter()
-            .map(|o| {
-                let mut line = format!("{}  {}", pad(&o.flags, width), o.description);
-                if o.bool_ && !o.default_value.is_undef() {
-                    line.push_str(&format!(
-                        " (default: {})",
-                        crate::jsvalue::json_stringify(&o.default_value, 0).unwrap_or_default()
-                    ));
-                }
-                line
-            })
+            // (commander appends `(default: ...)` to an option that has both a default and no `--no-`;
+            // none of terser's options does)
+            .map(|o| format!("{}  {}", pad(&o.flags, width), o.description))
             .collect();
         lines.push(format!(
             "{}  output usage information",
@@ -491,16 +464,8 @@ impl Command {
             // unassigned or bool
             if matches!(cur, JsValue::Bool(_) | JsValue::Undef) {
                 if val.is_nullish() {
-                    let v = if bool_ {
-                        if default_value.truthy() {
-                            default_value.clone()
-                        } else {
-                            JsValue::Bool(true)
-                        }
-                    } else {
-                        JsValue::Bool(false)
-                    };
-                    self.values.set(&name, v);
+                    // `--x` is `true`, `--no-x` is `false`
+                    self.values.set(&name, JsValue::Bool(bool_));
                 } else {
                     self.values.set(&name, val);
                 }

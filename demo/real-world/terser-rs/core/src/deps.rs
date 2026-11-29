@@ -240,23 +240,39 @@ fn parse_default(text: &str) -> Result<Node, DepsError> {
     crate::parse::parse(text, &ParseOptions::default()).map_err(DepsError::Syntax)
 }
 
-/// `MAP.splice(body)` into the `"$ORIG"` directive of the wrapper function: the wrapper is
-/// `(function(..){"$ORIG"})(..)`, so the directive is the whole body of its one function.
-fn put_body_in_wrapper(wrapped: &Node, body: Vec<Val>) -> Result<Node, DepsError> {
-    let call = wrapped
-        .nodes(Prop::body)
-        .first()
-        .and_then(|st| st.node(Prop::body));
-    let func = call.and_then(|c| c.node(Prop::expression));
-    match func {
-        Some(f) if f.is(Kind::Lambda) => {
-            f.set(Prop::body, Val::list(body));
-            Ok(wrapped.clone())
+/// The `TreeTransformer` of `wrap_commonjs` and `wrap_enclose`: every `"$ORIG"` directive of the
+/// parsed wrapper (also one the caller put in an argument) becomes the statements of the program.
+fn splice_orig(node: &Node, body: &[Val]) {
+    for p in node.kind().props() {
+        match node.get(*p) {
+            Val::Node(child) => splice_orig(&child, body),
+            Val::List(list) => {
+                let items: Vec<Val> = list.borrow().clone();
+                let mut out: Vec<Val> = Vec::with_capacity(items.len());
+                for item in items {
+                    match &item {
+                        Val::Node(n) if is_orig_directive(n) => out.extend(body.iter().cloned()),
+                        Val::Node(n) => {
+                            splice_orig(n, body);
+                            out.push(item.clone());
+                        }
+                        _ => out.push(item.clone()),
+                    }
+                }
+                *list.borrow_mut() = out;
+            }
+            _ => {}
         }
-        _ => Err(DepsError::Thrown(Thrown::error(
-            "wrapper function not found",
-        ))),
     }
+}
+
+fn is_orig_directive(n: &Node) -> bool {
+    n.is(Kind::Directive) && n.str(Prop::value).as_deref() == Some("$ORIG")
+}
+
+fn put_body_in_wrapper(wrapped: &Node, body: Vec<Val>) -> Result<Node, DepsError> {
+    splice_orig(wrapped, &body);
+    Ok(wrapped.clone())
 }
 
 fn body_vals(toplevel: &Node) -> Vec<Val> {
@@ -269,7 +285,7 @@ fn body_vals(toplevel: &Node) -> Vec<Val> {
 
 /// `toplevel.wrap_commonjs(name)`.
 pub fn wrap_commonjs(toplevel: &Node, name: &JsValue) -> Result<Node, DepsError> {
-    let name = name.to_js_string();
+    let name = name.try_to_js_string()?;
     let text = format!(
         "(function(exports){{'$ORIG';}})(typeof {name}=='undefined'?({name}={{}}):{name});"
     );
@@ -292,12 +308,14 @@ pub fn wrap_enclose(toplevel: &Node, args_values: &JsValue) -> Result<Node, Deps
     put_body_in_wrapper(&wrapped, body_vals(toplevel))
 }
 
+/// The strings of a JS array. Other elements are left out: a `Set` of names holds them, but no name
+/// equals a number or `null`.
 fn js_strings(v: &JsValue) -> Vec<Rc<str>> {
     match v {
         JsValue::Arr(a) => a
             .borrow()
             .iter()
-            .map(|x| Rc::from(x.to_js_string().as_str()))
+            .filter_map(|x| x.as_str().map(Rc::from))
             .collect(),
         _ => Vec::new(),
     }
@@ -331,6 +349,18 @@ fn js_to_val(v: &JsValue) -> Val {
         JsValue::Bool(b) => Val::Bool(*b),
         JsValue::Num(n) => Val::Num(*n),
         JsValue::Str(s) => Val::Str(s.clone()),
+        // an array that a script gave properties (`-d` on `global_defs=[...]`) is read as the object
+        // `for (key in array)` sees: the indexes, then those properties
+        JsValue::Arr(a) if !a.extra_entries().is_empty() => {
+            let mut m: OMap<Val> = OMap::new();
+            for (i, x) in a.borrow().iter().enumerate() {
+                m.set(i.to_string(), js_to_val(x));
+            }
+            for (k, x) in a.extra_entries() {
+                m.set(k, js_to_val(&x));
+            }
+            crate::compress::obj_val(&Rc::new(std::cell::RefCell::new(m)))
+        }
         JsValue::Arr(a) => Val::list(a.borrow().iter().map(js_to_val).collect()),
         JsValue::Obj(o) => {
             let mut m: OMap<Val> = OMap::new();
@@ -364,7 +394,7 @@ pub fn compress(
     options: &JsValue,
     mangle_options: &JsValue,
 ) -> Result<Node, DepsError> {
-    defaults(options, &compress_defs(), true)?;
+    // `new Compressor` checks the options and builds the table `Supported options:` prints
     compress_with(toplevel, options, mangle_options, false)
 }
 
@@ -464,6 +494,9 @@ fn keep_name(v: &JsValue) -> Result<KeepName, Thrown> {
             let re = crate::jsregex::JsRegex::new(&r.0, &r.1).map_err(Thrown::error)?;
             KeepName::Regex(Rc::new(move |s: &str| re.test(s)))
         }
+        // `keep_name(1, name)` is false, but `if (options.keep_fnames)` is true: the mangler still
+        // collects the names it must avoid
+        other if other.truthy() => KeepName::Regex(Rc::new(|_: &str| false)),
         _ => KeepName::False,
     })
 }
@@ -490,10 +523,19 @@ fn cache_from_js(cache: &JsValue) -> CacheLink {
 
 fn cache_sync(link: &CacheLink) {
     if let Some((typed, js)) = link {
+        let old: Vec<(Rc<str>, JsValue)> = js.borrow().clone();
         let entries: Vec<(Rc<str>, JsValue)> = typed
             .borrow()
             .iter()
-            .map(|(k, v)| (k.clone(), JsValue::str(v)))
+            .map(|(k, v)| {
+                // a value the cache came with keeps its type (`2`, not `"2"`) unless the mangler changed it
+                match old.iter().find(|(name, x)| {
+                    name == k && (*x.to_js_string() == **v || (v.is_empty() && !x.truthy()))
+                }) {
+                    Some((_, x)) => (k.clone(), x.clone()),
+                    None => (k.clone(), JsValue::str(v)),
+                }
+            })
             .collect();
         *js.borrow_mut() = entries;
     }
@@ -524,11 +566,79 @@ fn mangle_options(options: &JsValue) -> Result<(MangleOptions, CacheLink), DepsE
     Ok((o, link))
 }
 
+/// The `nth_identifier` a caller gave (JSON cannot carry the object with `get`, `reset`, `consider` and
+/// `sort` that the option stands for): `None` for the default.
+fn custom_nth_identifier(mangle_options_js: &JsValue) -> Option<JsValue> {
+    match prop(mangle_options_js, "nth_identifier") {
+        // (absent, when a harness passes its own table)
+        JsValue::Opaque(_) | JsValue::Undef => None,
+        other => Some(other),
+    }
+}
+
+/// Whether any definition or label was given a mangled name that came from `nth_identifier.get(..)`
+/// (a global whose name `cached` already holds is read from the cache instead).
+fn any_name_mangled(toplevel: &Node, cached: &[Rc<str>]) -> bool {
+    let found = std::cell::Cell::new(false);
+    crate::utils::walk(toplevel, |node| {
+        match node.get(Prop::thedef) {
+            Val::Node(label) => {
+                if label.x("mangled_name").as_str().is_some() {
+                    found.set(true);
+                }
+            }
+            v => {
+                if val_def(&v).is_some_and(|d| {
+                    let d = d.borrow();
+                    d.mangled_name.is_some() && !(d.global && cached.contains(&d.name))
+                }) {
+                    found.set(true);
+                }
+            }
+        }
+        crate::utils::WalkAction::Continue
+    });
+    found.get()
+}
+
+/// `def.mangled_name = ""` (a falsy name from the cache) is no name at all.
+fn clear_empty_mangled_names(toplevel: &Node) {
+    crate::utils::walk(toplevel, |node| {
+        if let Some(d) = val_def(&node.get(Prop::thedef)) {
+            let mut d = d.borrow_mut();
+            if d.mangled_name.as_deref() == Some("") {
+                d.mangled_name = None;
+            }
+        }
+        crate::utils::WalkAction::Continue
+    });
+}
+
+fn has_private_names(toplevel: &Node) -> bool {
+    crate::utils::walk(toplevel, |node| {
+        if node.is(Kind::ClassPrivateProperty)
+            || node.is(Kind::PrivateMethod)
+            || node.is(Kind::PrivateGetter)
+            || node.is(Kind::PrivateSetter)
+            || node.is(Kind::PrivateIn)
+            || node.is(Kind::DotHash)
+        {
+            crate::utils::WalkAction::Abort
+        } else {
+            crate::utils::WalkAction::Continue
+        }
+    })
+}
+
 /// `toplevel.compute_char_frequency(mangle_options)`.
 pub fn compute_char_frequency(
     toplevel: &Node,
     mangle_options_js: &JsValue,
 ) -> Result<(), DepsError> {
+    // `nth_identifier.reset` is read before anything else: `null` has no properties
+    if let Some(JsValue::Null) = custom_nth_identifier(mangle_options_js) {
+        return Err(Thrown::type_error("Cannot read properties of null (reading 'reset')").into());
+    }
     let (opts, _) = mangle_options(mangle_options_js)?;
     install_definition_hook();
     toplevel.compute_char_frequency(&opts, |hook| {
@@ -557,8 +667,26 @@ pub fn expand_names(toplevel: &Node, mangle_options_js: &JsValue) -> Result<(), 
 /// `toplevel.mangle_names(mangle_options)`.
 pub fn mangle_names(toplevel: &Node, mangle_options_js: &JsValue) -> Result<(), DepsError> {
     let (opts, link) = mangle_options(mangle_options_js)?;
+    let cached: Vec<Rc<str>> = link
+        .as_ref()
+        .map(|(c, _)| c.borrow().iter().map(|(k, _)| k.clone()).collect())
+        .unwrap_or_default();
+    // a cached name that is falsy (`null`, `0`, ...) is the definition's `mangled_name`, and the printer
+    // falls back to the plain name for it: it travels as "" and is taken off again below
+    if let Some((typed, js)) = &link {
+        for (k, v) in js.borrow().iter() {
+            if !v.truthy() {
+                typed.borrow_mut().set(k.clone(), Rc::from(""));
+            }
+        }
+    }
     toplevel.mangle_names(&opts);
+    clear_empty_mangled_names(toplevel);
     cache_sync(&link);
+    // a value that is not an identifier generator has no `get`, and the first name asks for one
+    if custom_nth_identifier(mangle_options_js).is_some() && any_name_mangled(toplevel, &cached) {
+        return Err(Thrown::type_error("nth_identifier.get is not a function").into());
+    }
     Ok(())
 }
 
@@ -570,6 +698,10 @@ pub fn mangle_private_properties(
     let (opts, link) = mangle_options(mangle_options_js)?;
     let r = crate::propmangle::mangle_private_properties(toplevel, &opts);
     cache_sync(&link);
+    // every `#name` is given a name by `nth_identifier.get(..)`
+    if custom_nth_identifier(mangle_options_js).is_some() && has_private_names(toplevel) {
+        return Err(Thrown::type_error("nth_identifier.get is not a function").into());
+    }
     Ok(r)
 }
 
@@ -609,7 +741,11 @@ pub fn mangle_properties(
         nth_identifier: base54(),
         only_cache: flag(&o, "only_cache"),
         regex,
-        reserved: js_strings(&prop(&o, "reserved")),
+        // `if (!Array.isArray(reserved)) reserved = [reserved]`
+        reserved: match prop(&o, "reserved") {
+            JsValue::Str(one) => vec![one],
+            other => js_strings(&other),
+        },
         undeclared: flag(&o, "undeclared"),
         only_annotated: flag(&o, "only_annotated"),
         print_to_string: None,
@@ -653,19 +789,55 @@ fn json_of(v: &JsValue) -> serde_json::Value {
     }
 }
 
-/// The merged `format` object as typed output options.
+/// A JS value as the JSON number the typed options take (`NaN` is `null`, which reads as 0).
+fn number_json(v: &JsValue) -> serde_json::Value {
+    serde_json::Number::from_f64(v.to_number())
+        .map_or(serde_json::Value::Null, serde_json::Value::Number)
+}
+
+/// The merged `format` object as typed output options. The output stage reads some options as
+/// numbers (`indent_level`, `width`, ...) and takes whatever JavaScript would coerce; `quote_style`
+/// is compared with `===`, so any other value falls to the default; `source_map` and `spidermonkey`
+/// have no effect on the text.
 fn output_options(format: &JsValue) -> Result<OutputOptions, DepsError> {
     let mut m = serde_json::Map::new();
     for k in format.own_keys() {
-        m.insert(k.to_string(), json_of(&prop(format, &k)));
+        let v = prop(format, &k);
+        let j = match &*k {
+            "indent_level" | "indent_start" | "max_line_len" | "width" => number_json(&v),
+            "quote_style" => match v {
+                JsValue::Num(n) if n.fract() == 0.0 && (0.0..=3.0).contains(&n) => json_of(&v),
+                _ => serde_json::json!(-1),
+            },
+            "source_map" | "spidermonkey" => continue,
+            _ => json_of(&v),
+        };
+        m.insert(k.to_string(), j);
     }
-    OutputOptions::from_json(&serde_json::Value::Object(m))
-        .map_err(|e| DepsError::Thrown(Thrown::error(e)))
+    OutputOptions::from_json(&serde_json::Value::Object(m)).map_err(output_error)
 }
 
-fn print_with(node: &Node, opts: &OutputOptions) -> Result<String, DepsError> {
+/// An error of the output stage: a `RegExp` that does not construct is a `SyntaxError`.
+fn output_error(e: String) -> DepsError {
+    DepsError::Thrown(if e.starts_with("Invalid regular expression:") {
+        Thrown::new("SyntaxError", e)
+    } else {
+        Thrown::error(e)
+    })
+}
+
+/// `OutputStream(options)` (a bad `comments` `RegExp` throws there), then the toplevel's print, which
+/// starts with `options.preamble.replace(...)`.
+fn print_checked(
+    node: &Node,
+    opts: &OutputOptions,
+    preamble: &JsValue,
+) -> Result<String, DepsError> {
     install_definition_hook();
-    let mut out = OutputStream::new(Some(opts)).map_err(|e| DepsError::Thrown(Thrown::error(e)))?;
+    let mut out = OutputStream::new(Some(opts)).map_err(output_error)?;
+    if preamble.truthy() && !matches!(preamble, JsValue::Str(_)) {
+        return Err(Thrown::type_error("preamble.replace is not a function").into());
+    }
     node.print(&mut out, false);
     if let Some(e) = out.error() {
         return Err(DepsError::Thrown(Thrown::type_error(e)));
@@ -677,14 +849,7 @@ fn print_with(node: &Node, opts: &OutputOptions) -> Result<String, DepsError> {
 pub fn print_program(toplevel: &Node, options: &JsValue) -> Result<String, DepsError> {
     let merged = defaults(options, &format_defs(), true)?;
     let opts = output_options(&merged)?;
-    print_with(toplevel, &opts)
-}
-
-/// `node.to_mozilla_ast()` and `AST_Node.from_mozilla_ast`: not part of the port.
-pub fn spidermonkey<T>() -> Result<T, DepsError> {
-    Err(DepsError::NotPorted(
-        "spidermonkey AST input/output is not supported by terser-rs".into(),
-    ))
+    print_checked(toplevel, &opts, &prop(&merged, "preamble"))
 }
 
 /// `parse(text, { expression: true })`, for `lib/cli.js`'s sub-options.
@@ -702,7 +867,7 @@ pub fn print_to_string(node: &Node, quote_keys: bool) -> Result<String, DepsErro
     }
     let merged = defaults(&JsValue::obj(o), &format_defs(), true)?;
     let opts = output_options(&merged)?;
-    print_with(node, &opts)
+    print_checked(node, &opts, &JsValue::Undef)
 }
 
 #[cfg(test)]

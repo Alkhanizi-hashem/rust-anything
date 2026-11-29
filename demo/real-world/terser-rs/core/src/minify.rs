@@ -9,6 +9,7 @@ use crate::deps::{self, DepsError, JsParseError};
 use crate::jsvalue::{
     Defs, JsValue, Obj, Thrown, defaults, dump, json_stringify, map_from_object, map_to_object,
 };
+use crate::kinds::Kind;
 use crate::node::Node;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -57,6 +58,8 @@ pub struct MinifyResult {
     /// `result.timings`, in order: phase and seconds.
     pub timings: Option<Vec<(&'static str, f64)>>,
     pub error: Option<MinifyError>,
+    /// What `console.warn` printed on the way (`inline source map not found`).
+    pub warnings: Vec<String>,
 }
 
 /// The input of `minify`: a map of file name to source text (JS key order), or a parsed tree.
@@ -405,10 +408,137 @@ fn log_input(files: &Files, options: &JsValue, folder: &str) -> Result<(), Throw
     Ok(())
 }
 
+/// `read_source_map(code)`: the source map an input file carries as a `data:` URL at its end.
+/// `/(?:^|[^.])\/\/# sourceMappingURL=data:application\/json(;[\w=-]*)?;base64,([+/0-9A-Za-z]*=*)\s*$/`
+fn read_source_map(code: &str) -> Option<String> {
+    const MARK: &str = "//# sourceMappingURL=data:application/json";
+    let end = code
+        .trim_end_matches(crate::jsvalue::is_js_whitespace)
+        .len();
+    let mut from = 0;
+    while let Some(i) = code[from..end].find(MARK) {
+        let at = from + i;
+        from = at + 1;
+        // `(?:^|[^.])`: the start of the text or any character but a dot
+        if code[..at].ends_with('.') {
+            continue;
+        }
+        let rest = &code[at + MARK.len()..end];
+        // `(;[\w=-]*)?;base64,`: parameters never contain `;` or `,`
+        let rest = match rest.strip_prefix(";base64,") {
+            Some(r) => Some(r),
+            None => rest.strip_prefix(';').and_then(|r| {
+                let k =
+                    r.find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '=' | '-')))?;
+                r[k..].strip_prefix(";base64,")
+            }),
+        };
+        let Some(data) = rest else { continue };
+        let body = data.trim_end_matches('=');
+        if body
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/')
+        {
+            return Some(base64_text(body));
+        }
+    }
+    None
+}
+
+/// `Buffer.from(b64, "base64").toString()`.
+fn base64_text(b64: &str) -> String {
+    let mut bytes = Vec::new();
+    let (mut acc, mut bits) = (0u32, 0);
+    for c in b64.bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            _ => 63,
+        } as u32;
+        acc = (acc << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            bytes.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// What `new SourceMapConsumer(content)` throws before it reads a mapping: the checks of the
+/// `@jridgewell` wrapper and `TraceMap`'s constructor. (A map with `sections`, and mappings that do
+/// not decode, are not looked at.)
+fn precheck_source_map(content: &JsValue) -> Result<(), Thrown> {
+    if !content.truthy() {
+        return Ok(());
+    }
+    let parsed = match content {
+        JsValue::Str(s) => crate::jsvalue::json_parse(s)?,
+        other => other.clone(),
+    };
+    if !matches!(
+        parsed,
+        JsValue::Obj(_) | JsValue::Arr(_) | JsValue::Regex(_)
+    ) {
+        return Err(Thrown::type_error(format!(
+            "Cannot use 'in' operator to search for 'sections' in {}",
+            parsed.to_js_string()
+        )));
+    }
+    if parsed.has_prop("sections") {
+        return Ok(());
+    }
+    let source_root = parsed.get_prop("sourceRoot")?;
+    if source_root.truthy() && !matches!(source_root, JsValue::Str(_)) {
+        return Err(Thrown::type_error("input.startsWith is not a function"));
+    }
+    match parsed.get_prop("sources")? {
+        JsValue::Arr(_) => {}
+        v @ (JsValue::Undef | JsValue::Null) => {
+            return Err(Thrown::type_error(format!(
+                "Cannot read properties of {} (reading 'map')",
+                v.to_js_string()
+            )));
+        }
+        _ => return Err(Thrown::type_error("sources.map is not a function")),
+    }
+    match parsed.get_prop("mappings")? {
+        v @ (JsValue::Undef | JsValue::Null) => Err(Thrown::type_error(format!(
+            "Cannot read properties of {} (reading 'length')",
+            v.to_js_string()
+        ))),
+        _ => Ok(()),
+    }
+}
+
 fn refuse_source_map<T>() -> Result<T, MinifyError> {
     Err(MinifyError::NotPorted(
         "source maps are not supported by terser-rs".into(),
     ))
+}
+
+/// `new Compressor(options.compress)` on a truthy value that is not an object: `defaults()` reads a
+/// string's or an array's indices as unknown option names (a `DefaultsError`, so they are handed on as
+/// an object), and `ret[i] = defs[i]` on a number throws.
+fn compress_options(v: &JsValue) -> Result<JsValue, MinifyError> {
+    match v {
+        // a number takes no properties: this always throws
+        JsValue::Num(_) => v
+            .set_prop("arguments", JsValue::Undef)
+            .map(|()| v.clone())
+            .map_err(MinifyError::from),
+        JsValue::Str(_) | JsValue::Arr(_) => {
+            let o = JsValue::empty_obj();
+            for k in v.own_keys() {
+                o.set_prop(&k, v.get_prop(&k)?)?;
+            }
+            Ok(o)
+        }
+        _ => Ok(v.clone()),
+    }
 }
 
 /// `minify(files, options, fs)`. `has_fs` is whether the caller passed the `fs` module
@@ -515,16 +645,17 @@ fn minify_inner(
     match &files {
         Files::Toplevel(t) => toplevel = t.clone(),
         Files::Sources(sources) => {
-            // `files` is already an object here, so `files = [files]` never applies; the read
-            // still throws for a null `parse`, as the original's does.
+            // `files` is already an object here, so `files = [files]` only applies to spidermonkey;
+            // the read still throws for a null `parse`, as the original's does.
             options.parse.get_prop("spidermonkey")?;
             options.parse = or(options.parse.clone(), JsValue::empty_obj());
             options.parse.set_prop("toplevel", JsValue::Null)?;
+            let names = JsValue::Obj(sources.clone()).own_keys();
             if options.parse.get_prop("spidermonkey")?.truthy() {
-                return deps::spidermonkey().map_err(MinifyError::from);
+                // `files = [files]` puts the whole object where `from_mozilla_ast` expects a tree
+                return Err(Thrown::type_error("MOZ_TO_ME[node.type] is not a function").into());
             }
             options.parse.delete_prop("spidermonkey");
-            let names = JsValue::Obj(sources.clone()).own_keys();
             for name in &names {
                 options.parse.set_prop("filename", JsValue::str(name))?;
                 let text = sources.borrow().at(name);
@@ -535,7 +666,10 @@ fn minify_inner(
                 let tl = deps::parse_program(&text, &options.parse)?;
                 options.parse.set_prop("toplevel", JsValue::Node(tl))?;
                 if options.source_map.truthy()
-                    && matches!(options.source_map.get_prop("content")?, JsValue::Str(ref s) if &**s == "inline")
+                    && options
+                        .source_map
+                        .get_prop("content")?
+                        .loose_eq_str("inline")
                 {
                     if names.len() > 1 {
                         return Err(Thrown::error(
@@ -543,7 +677,14 @@ fn minify_inner(
                         )
                         .into());
                     }
-                    return refuse_source_map();
+                    let map = read_source_map(&text);
+                    if map.is_none() {
+                        result.warnings.push("inline source map not found".into());
+                    }
+                    options.source_map.set_prop(
+                        "content",
+                        map.as_deref().map_or(JsValue::Null, JsValue::str),
+                    )?;
                 }
             }
             match options.parse.get_prop("toplevel")? {
@@ -565,10 +706,20 @@ fn minify_inner(
     if options.mangle.truthy() && options.mangle.get_prop("properties")?.truthy() {
         annotated_props = deps::find_annotated_props(&toplevel)?;
     }
+    // `parse.expression` leaves an expression where the stages below call methods of a toplevel
+    let not_toplevel = |what: &str| -> Result<(), MinifyError> {
+        Err(Thrown::type_error(format!("toplevel.{what} is not a function")).into())
+    };
     if options.wrap.truthy() {
+        if !toplevel.is(Kind::Toplevel) {
+            return not_toplevel("wrap_commonjs");
+        }
         toplevel = deps::wrap_commonjs(&toplevel, &options.wrap)?;
     }
     if options.enclose.truthy() {
+        if !toplevel.is(Kind::Toplevel) {
+            return not_toplevel("wrap_enclose");
+        }
         toplevel = deps::wrap_enclose(&toplevel, &options.enclose)?;
     }
     mark(&mut timings, "rename");
@@ -577,12 +728,19 @@ fn minify_inner(
     // -- Compress phase --
     mark(&mut timings, "compress");
     if options.compress.truthy() {
-        toplevel = deps::compress(&toplevel, &options.compress, &options.mangle)?;
+        if !toplevel.is(Kind::Toplevel) {
+            return not_toplevel("resolve_defines");
+        }
+        let compress = compress_options(&options.compress)?;
+        toplevel = deps::compress(&toplevel, &compress, &options.mangle)?;
     }
 
     // -- Mangle phase --
     mark(&mut timings, "scope");
     if options.mangle.truthy() {
+        if !toplevel.is(Kind::Toplevel) {
+            return not_toplevel("figure_out_scope");
+        }
         deps::figure_out_scope(&toplevel, &options.mangle)?;
     }
     mark(&mut timings, "mangle");
@@ -605,15 +763,21 @@ fn minify_inner(
     if format.get_prop("ast")?.truthy() {
         result.ast = Some(toplevel.clone());
     }
-    if format.get_prop("spidermonkey")?.truthy() {
-        return deps::spidermonkey().map_err(MinifyError::from);
-    }
+    // `format.spidermonkey` builds a SpiderMonkey tree for `result.ast`, which no stage here reads
+    let mut format_source_map = false;
+    let mut refuse_at_end = false;
     let has_code = matches!(&format, JsValue::Obj(o) if o.borrow().has("code"));
     if !has_code || format.get_prop("code")?.truthy() {
-        // Make a shallow copy so that we can modify without mutating the user's input.
+        // `format_options = {...options.format}`: a shallow copy, of whatever `format` is
         let copy = Obj::new().into_ref();
-        if let JsValue::Obj(o) = &format {
-            *copy.borrow_mut() = o.borrow().clone();
+        match &format {
+            JsValue::Obj(o) => *copy.borrow_mut() = o.borrow().clone(),
+            JsValue::Str(_) | JsValue::Arr(_) => {
+                for k in format.own_keys() {
+                    copy.borrow_mut().set(&k, format.get_prop(&k)?);
+                }
+            }
+            _ => {}
         }
         let format_options = JsValue::Obj(copy);
         if !format_options.get_prop("ast")?.truthy() {
@@ -625,8 +789,13 @@ fn minify_inner(
             if options.source_map.get_prop("includeSources")?.truthy() && files_were_tree {
                 return Err(Thrown::error("original source content unavailable").into());
             }
-            return refuse_source_map();
+            // `new SourceMapConsumer(content)` runs before anything is printed
+            precheck_source_map(&options.source_map.get_prop("content")?)?;
+            // the map itself is not produced: everything else runs, and then `minify` refuses
+            refuse_at_end = true;
         }
+        // with `sourceMap` on, the printer's own map replaces the caller's `format.source_map`
+        format_source_map = !refuse_at_end && format_options.get_prop("source_map")?.truthy();
         format_options.delete_prop("ast");
         format_options.delete_prop("code");
         format_options.delete_prop("spidermonkey");
@@ -646,6 +815,15 @@ fn minify_inner(
                 options.name_cache.set_prop("props", cache_to_json(&pc)?)?;
             }
         }
+    }
+    if format_source_map {
+        // `format_options.source_map.destroy()`: what a script can put there is not a source map
+        return Err(
+            Thrown::type_error("format_options.source_map.destroy is not a function").into(),
+        );
+    }
+    if refuse_at_end {
+        return refuse_source_map();
     }
     if let Some(mut t) = timings {
         t.push(("end", now_ms()));

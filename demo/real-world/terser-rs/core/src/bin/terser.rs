@@ -17,7 +17,10 @@ fn main() {
             let code = terser_core::cli::run_cli(&io, &args);
             if let Ok(path) = std::env::var("TERSER_RS_TRACE_FILE") {
                 let lines = terser_core::jsvalue::trace_take();
-                let _ = std::fs::write(path, lines.join("\n"));
+                // the original's hook appends line by line, so no line means no file
+                if !lines.is_empty() {
+                    let _ = std::fs::write(path, lines.join("\n"));
+                }
             }
             code
         });

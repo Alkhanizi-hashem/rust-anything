@@ -11,7 +11,26 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 pub type ObjRef = Rc<RefCell<Obj>>;
-pub type ArrRef = Rc<RefCell<Vec<JsValue>>>;
+/// A JS array: its elements, and the other own properties a script can put on it
+/// (`options.mangle = []; options.mangle.properties = ...`), which `{...array}` copies.
+#[derive(Default, Debug)]
+pub struct Array {
+    items: RefCell<Vec<JsValue>>,
+    extra: RefCell<Obj>,
+}
+impl Array {
+    pub fn borrow(&self) -> std::cell::Ref<'_, Vec<JsValue>> {
+        self.items.borrow()
+    }
+    pub fn borrow_mut(&self) -> std::cell::RefMut<'_, Vec<JsValue>> {
+        self.items.borrow_mut()
+    }
+    /// The properties other than the elements, in order.
+    pub fn extra_entries(&self) -> Vec<(Rc<str>, JsValue)> {
+        self.extra.borrow().entries()
+    }
+}
+pub type ArrRef = Rc<Array>;
 /// A JS `Map` with string keys, in insertion order.
 pub type MapRef = Rc<RefCell<Vec<(Rc<str>, JsValue)>>>;
 
@@ -144,6 +163,7 @@ impl Obj {
             .map(|p| (p.0.clone(), p.1.clone()))
             .collect()
     }
+    /// The number of own properties (the compressor harnesses read a one-key options object).
     pub fn len(&self) -> usize {
         self.props.len()
     }
@@ -163,11 +183,23 @@ impl JsValue {
         JsValue::obj(Obj::new())
     }
     pub fn arr(items: Vec<JsValue>) -> JsValue {
-        JsValue::Arr(Rc::new(RefCell::new(items)))
+        JsValue::Arr(Rc::new(Array {
+            items: RefCell::new(items),
+            extra: RefCell::new(Obj::new()),
+        }))
     }
     pub fn is_undef(&self) -> bool {
         matches!(self, JsValue::Undef)
     }
+    /// `x == "text"` (loose equality with a string): a string, or an array, object or regular
+    /// expression that converts to one.
+    pub fn loose_eq_str(&self, text: &str) -> bool {
+        matches!(
+            self,
+            JsValue::Str(_) | JsValue::Arr(_) | JsValue::Obj(_) | JsValue::Regex(_)
+        ) && self.to_js_string() == text
+    }
+
     /// `x == null`.
     pub fn is_nullish(&self) -> bool {
         matches!(self, JsValue::Undef | JsValue::Null)
@@ -191,18 +223,8 @@ impl JsValue {
             _ => "object",
         }
     }
-    /// `typeof x == "object"` (so `null` counts).
-    pub fn is_object_type(&self) -> bool {
-        self.type_of() == "object"
-    }
     pub fn is_array(&self) -> bool {
         matches!(self, JsValue::Arr(_))
-    }
-    pub fn as_obj(&self) -> Option<ObjRef> {
-        match self {
-            JsValue::Obj(o) => Some(o.clone()),
-            _ => None,
-        }
     }
     pub fn as_str(&self) -> Option<&str> {
         match self {
@@ -235,9 +257,41 @@ impl JsValue {
                 .collect::<Vec<_>>()
                 .join(","),
             JsValue::Regex(r) => format!("/{}/{}", r.0, r.1),
-            JsValue::Node(_) => "[object Object]".into(),
-            JsValue::Obj(_) | JsValue::Map(_) | JsValue::Opaque(_) => "[object Object]".into(),
+            JsValue::Node(_) | JsValue::Obj(_) | JsValue::Map(_) | JsValue::Opaque(_) => {
+                "[object Object]".into()
+            }
         }
+    }
+
+    /// `ToPrimitive` throws for an object that has a `toString` of its own which is not a function
+    /// (`{"toString": 1}` from a JSON file): the data property hides the inherited method, and the
+    /// inherited `valueOf` hands the object back. Arrays check each element.
+    fn check_to_primitive(&self) -> Result<(), Thrown> {
+        match self {
+            JsValue::Obj(o) if o.borrow().has("toString") => Err(Thrown::type_error(
+                "Cannot convert object to primitive value",
+            )),
+            JsValue::Arr(a) => a.borrow().iter().try_for_each(JsValue::check_to_primitive),
+            _ => Ok(()),
+        }
+    }
+
+    /// `String(x)` where a conversion can throw.
+    pub fn try_to_js_string(&self) -> Result<String, Thrown> {
+        self.check_to_primitive()?;
+        Ok(self.to_js_string())
+    }
+
+    /// `Number(x)` where the conversion can throw.
+    pub fn try_to_number(&self) -> Result<f64, Thrown> {
+        self.check_to_primitive()?;
+        Ok(self.to_number())
+    }
+
+    /// `x | 0` where the conversion can throw.
+    pub fn try_to_int32(&self) -> Result<i32, Thrown> {
+        self.check_to_primitive()?;
+        Ok(self.to_int32())
     }
 
     /// `ToNumber(x)`.
@@ -285,24 +339,26 @@ impl JsValue {
             JsValue::Arr(a) => {
                 if key == "length" {
                     JsValue::Num(a.borrow().len() as f64)
-                } else {
-                    array_index(key)
-                        .and_then(|i| a.borrow().get(i as usize).cloned())
+                } else if let Some(i) = array_index(key) {
+                    a.borrow()
+                        .get(i as usize)
+                        .cloned()
                         .unwrap_or(JsValue::Undef)
+                } else {
+                    a.extra.borrow().at(key)
                 }
             }
             JsValue::Str(s) => {
                 if key == "length" {
                     JsValue::Num(js::length(s) as f64)
+                } else if let Some(i) = array_index(key)
+                    && (i as usize) < js::length(s)
+                {
+                    JsValue::Str(Rc::from(js::slice(s, i as usize, i as usize + 1).as_str()))
                 } else {
                     JsValue::Undef
                 }
             }
-            JsValue::Regex(r) => match key {
-                "source" => JsValue::str(&r.0),
-                "flags" => JsValue::str(&r.1),
-                _ => JsValue::Undef,
-            },
             _ => JsValue::Undef,
         })
     }
@@ -315,6 +371,8 @@ impl JsValue {
                 self.to_js_string(),
                 key
             ))),
+            // `x.__proto__ = v` calls the setter of Object.prototype: no-op on a primitive
+            JsValue::Bool(_) | JsValue::Num(_) | JsValue::Str(_) if key == "__proto__" => Ok(()),
             JsValue::Obj(o) => {
                 o.borrow_mut().set(key, v);
                 Ok(())
@@ -327,6 +385,9 @@ impl JsValue {
                         a.resize(i + 1, JsValue::Undef);
                     }
                     a[i] = v;
+                } else if key != "length" {
+                    // `Obj::set` leaves `__proto__` alone, which is what an array does too
+                    a.extra.borrow_mut().set(key, v);
                 }
                 Ok(())
             }
@@ -336,9 +397,15 @@ impl JsValue {
                 self.type_of(),
                 self.to_js_string()
             ))),
-            JsValue::Str(s) => Err(Thrown::type_error(format!(
-                "Cannot create property '{key}' on string '{s}'"
-            ))),
+            JsValue::Str(s) => {
+                let read_only = key == "length"
+                    || array_index(key).is_some_and(|i| (i as usize) < js::length(s));
+                Err(Thrown::type_error(if read_only {
+                    format!("Cannot assign to read only property '{key}' of string '{s}'")
+                } else {
+                    format!("Cannot create property '{key}' on string '{s}'")
+                }))
+            }
             _ => Ok(()),
         }
     }
@@ -348,7 +415,9 @@ impl JsValue {
         match self {
             JsValue::Obj(o) => o.borrow().has(key),
             JsValue::Arr(a) => {
-                key == "length" || array_index(key).is_some_and(|i| (i as usize) < a.borrow().len())
+                key == "length"
+                    || array_index(key).is_some_and(|i| (i as usize) < a.borrow().len())
+                    || a.extra.borrow().has(key)
             }
             _ => false,
         }
@@ -356,8 +425,10 @@ impl JsValue {
 
     /// `delete x.<key>`.
     pub fn delete_prop(&self, key: &str) {
-        if let JsValue::Obj(o) = self {
-            o.borrow_mut().remove(key);
+        match self {
+            JsValue::Obj(o) => o.borrow_mut().remove(key),
+            JsValue::Arr(a) => a.extra.borrow_mut().remove(key),
+            _ => {}
         }
     }
 
@@ -367,6 +438,7 @@ impl JsValue {
             JsValue::Obj(o) => o.borrow().keys(),
             JsValue::Arr(a) => (0..a.borrow().len())
                 .map(|i| Rc::from(i.to_string().as_str()))
+                .chain(a.extra.borrow().keys())
                 .collect(),
             JsValue::Str(s) => (0..js::length(s))
                 .map(|i| Rc::from(i.to_string().as_str()))
@@ -460,6 +532,34 @@ pub fn is_js_whitespace(c: char) -> bool {
     )
 }
 
+/// The number of the digits of a binary, octal or hexadecimal literal, rounded once, to nearest
+/// with ties to even, as `StringToNumber` does (a running `acc * radix + digit` rounds at every step).
+fn radix_digits_to_number(digits: &str, radix: u32) -> f64 {
+    let width = radix.trailing_zeros();
+    let mut bits: Vec<bool> = Vec::with_capacity(digits.len() * width as usize);
+    for c in digits.chars() {
+        let d = c.to_digit(radix).unwrap_or(0);
+        for i in (0..width).rev() {
+            bits.push(d >> i & 1 == 1);
+        }
+    }
+    let first = bits.iter().position(|b| *b).unwrap_or(bits.len());
+    let bits = &bits[first..];
+    if bits.len() <= 53 {
+        return bits.iter().fold(0.0, |acc, b| acc * 2.0 + *b as u8 as f64);
+    }
+    let mut m = bits[..53].iter().fold(0u64, |acc, b| acc << 1 | *b as u64);
+    let (half, rest) = (bits[53], bits[54..].iter().any(|b| *b));
+    if half && (rest || m & 1 == 1) {
+        m += 1;
+    }
+    let exponent = (bits.len() - 53) as i32;
+    if exponent > 1100 {
+        return f64::INFINITY;
+    }
+    m as f64 * 2f64.powi(exponent)
+}
+
 /// `StringToNumber`.
 pub fn string_to_number(s: &str) -> f64 {
     let t = s.trim_matches(is_js_whitespace);
@@ -478,9 +578,7 @@ pub fn string_to_number(s: &str) -> f64 {
             if rest.is_empty() || !rest.chars().all(|c| c.is_digit(radix)) {
                 return f64::NAN;
             }
-            return rest.chars().fold(0.0, |acc, c| {
-                acc * radix as f64 + c.to_digit(radix).unwrap_or(0) as f64
-            });
+            return radix_digits_to_number(rest, radix);
         }
     }
     let (sign, body) = match t.as_bytes()[0] {
@@ -704,21 +802,23 @@ impl JsonParser<'_> {
                 src(0, len)
             );
         }
-        let start = pos.saturating_sub(10);
-        let end = (pos + 10).min(len);
-        match (start == 0, end == len) {
-            (true, _) => format!(
+        // V8: the start of the text is shown for `pos < 10`, its end for `pos >= len - 10`
+        let (start, end) = (pos.saturating_sub(10), (pos + 10).min(len));
+        if pos < 10 {
+            format!(
                 "Unexpected token '{tok}', \"{}\"... is not valid JSON",
                 src(0, end)
-            ),
-            (false, true) => format!(
-                "Unexpected token '{tok}', ...\"{}\" is not valid JSON",
-                src(start, len)
-            ),
-            (false, false) => format!(
+            )
+        } else if pos < len - 10 {
+            format!(
                 "Unexpected token '{tok}', ...\"{}\"... is not valid JSON",
                 src(start, end)
-            ),
+            )
+        } else {
+            format!(
+                "Unexpected token '{tok}', ...\"{}\" is not valid JSON",
+                src(start, len)
+            )
         }
     }
     fn ws(&mut self) {
@@ -743,9 +843,10 @@ impl JsonParser<'_> {
             0x66 => self.literal("false", JsValue::Bool(false)),
             0x6e => self.literal("null", JsValue::Null),
             _ => {
+                // the whole text is one of the three words JavaScript prints but JSON lacks
                 let rest = String::from_utf16_lossy(self.u);
-                if self.pos == 0 && matches!(rest.trim(), "undefined" | "NaN" | "Infinity") {
-                    return Err(format!("\"{}\" is not valid JSON", rest.trim()));
+                if matches!(rest.as_str(), "undefined" | "NaN" | "Infinity") {
+                    return Err(format!("\"{rest}\" is not valid JSON"));
                 }
                 Err(self.unexpected_token(self.pos))
             }
@@ -756,7 +857,14 @@ impl JsonParser<'_> {
             match self.u.get(self.pos + i) {
                 None => return Err("Unexpected end of JSON input".into()),
                 Some(&c) if c == b as u16 => {}
-                Some(_) => return Err(self.unexpected_token(self.pos + i)),
+                Some(&c) => {
+                    // V8 names the token that stopped the literal: a number or a string
+                    return Err(match c {
+                        0x2d | 0x30..=0x39 => self.at("Unexpected number", self.pos + i),
+                        0x22 => self.at("Unexpected string", self.pos + i),
+                        _ => self.unexpected_token(self.pos + i),
+                    });
+                }
             }
         }
         self.pos += word.len();
@@ -843,6 +951,8 @@ impl JsonParser<'_> {
                             units.push(v);
                             self.pos += 4;
                         }
+                        // V8 reads the character after a backslash as a token when it is not Latin-1
+                        e if e > 0xff => return Err(self.unexpected_token(self.pos)),
                         _ => return Err(self.at("Bad escaped character", self.pos)),
                     }
                     self.pos += 1;
@@ -947,7 +1057,7 @@ pub fn format_object(defs: &Defs) -> String {
     let rows: Vec<(String, String)> = defs
         .iter()
         .map(|(name, v)| {
-            padding = padding.max(name.len());
+            padding = padding.max(js::length(name));
             (
                 name.to_string(),
                 json_stringify(v, 0).unwrap_or_else(|| "undefined".into()),
@@ -957,7 +1067,7 @@ pub fn format_object(defs: &Defs) -> String {
     // `padding.slice(name.length - 2)` of a run of `max` spaces.
     rows.iter()
         .map(|(n, v)| {
-            let start = (n.len() as isize - 2).max(-(padding as isize));
+            let start = (js::length(n) as isize - 2).max(-(padding as isize));
             let start = if start < 0 {
                 padding as isize + start
             } else {
@@ -987,6 +1097,9 @@ pub fn defaults(args: &JsValue, defs: &Defs, croak: bool) -> Result<JsValue, Thr
             for (i, v) in a.borrow().iter().enumerate() {
                 o.define(&i.to_string(), v.clone());
             }
+            for (k, v) in a.extra.borrow().entries() {
+                o.define(&k, v);
+            }
             JsValue::obj(o)
         }
         other => other.clone(),
@@ -1011,7 +1124,7 @@ pub fn defaults(args: &JsValue, defs: &Defs, croak: bool) -> Result<JsValue, Thr
         if !has {
             ret.set_prop(i, d.clone())?;
         } else if *i == "ecma" || *i == "builtins_ecma" {
-            let mut ecma = args_v.get_prop(i)?.to_int32();
+            let mut ecma = args_v.get_prop(i)?.try_to_int32()?;
             if ecma > 5 && ecma < 2015 {
                 ecma += 2009;
             }
@@ -1021,24 +1134,26 @@ pub fn defaults(args: &JsValue, defs: &Defs, croak: bool) -> Result<JsValue, Thr
             ret.set_prop(i, v)?;
         }
     }
-    if croak {
-        TRACE.with(|t| {
-            if let Some(log) = t.borrow_mut().as_mut() {
-                let keys: Vec<&str> = defs.iter().map(|(k, _)| *k).collect();
-                log.push(format!(
-                    "defaults [{}] => {}",
-                    keys.join(","),
-                    dump(&ret, &|n| crate::deps::print_to_string(n, true)
-                        .unwrap_or_default())
-                ));
-            }
-        });
+    if croak && tracing() {
+        // the line is built first: dumping a node prints it, which calls `defaults()` again
+        let keys: Vec<&str> = defs.iter().map(|(k, _)| *k).collect();
+        let line = format!(
+            "defaults [{}] => {}",
+            keys.join(","),
+            dump(&ret, &|n| crate::deps::print_to_string(n, true)
+                .unwrap_or_default())
+        );
+        trace_line(line);
     }
     Ok(ret)
 }
 
 thread_local! {
     static TRACE: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+}
+
+fn tracing() -> bool {
+    TRACE.with(|t| t.borrow().is_some())
 }
 
 /// Starts recording every `defaults(.., croak = true)` call (its keys and its result), to compare
@@ -1157,12 +1272,8 @@ pub fn map_from_object(obj: &JsValue) -> JsValue {
     for k in obj.own_keys() {
         if k.starts_with('$') {
             let v = obj.get_prop(&k).unwrap_or(JsValue::Undef);
-            let key: Rc<str> = Rc::from(js::slice(&k, 1, usize::MAX).as_str());
-            if let Some(slot) = items.iter_mut().find(|(n, _)| *n == key) {
-                slot.1 = v;
-            } else {
-                items.push((key, v));
-            }
+            // own keys are distinct, and so are they without their `$`
+            items.push((Rc::from(js::slice(&k, 1, usize::MAX).as_str()), v));
         }
     }
     JsValue::Map(Rc::new(RefCell::new(items)))
@@ -1213,9 +1324,108 @@ mod tests {
         }
     }
 
+    // Expected messages come from Node 22 (`JSON.parse`), see scripts/check-coverage/covcli/jsvalue_diff.py.
+    #[test]
+    fn json_errors_name_the_token_v8_names() {
+        for (src, msg) in [
+            (
+                "tr3e",
+                "Unexpected number in JSON at position 2 (line 1 column 3)",
+            ),
+            (
+                "nu\"l",
+                "Unexpected string in JSON at position 2 (line 1 column 3)",
+            ),
+            (
+                "\"\\\u{2028}\"",
+                "Unexpected token '\u{2028}', \"\"\\\u{2028}\"\" is not valid JSON",
+            ),
+            (
+                "\"\\q\"",
+                "Bad escaped character in JSON at position 2 (line 1 column 3)",
+            ),
+            // the start of the text is shown for positions below 10, the middle from 10 on
+            (
+                "[0,0,0,0,0,x,0,0,0,0,0,0]",
+                "Unexpected token 'x', ...\"0,0,0,0,0,x,0,0,0,0,\"... is not valid JSON",
+            ),
+            (
+                "[0,0,0,0,x,0,0,0,0,0,0,0,0]",
+                "Unexpected token 'x', \"[0,0,0,0,x,0,0,0,0,\"... is not valid JSON",
+            ),
+        ] {
+            assert_eq!(
+                json_parse(src).err().map(|e| e.message),
+                Some(msg.to_string()),
+                "{src}"
+            );
+        }
+    }
+
+    #[test]
+    fn arrays_keep_the_properties_a_script_puts_on_them() {
+        // `options.mangle = []; options.mangle.properties = {...}`: `{...array}` copies it
+        let a = JsValue::arr(vec![]);
+        a.set_prop("properties", JsValue::Bool(true)).unwrap();
+        assert!(a.has_prop("properties"));
+        assert!(a.get_prop("properties").unwrap().is_true());
+        assert_eq!(a.own_keys().len(), 1);
+        let defs: Defs = Rc::new(vec![("properties", JsValue::Bool(false))]);
+        let merged = defaults(&a, &defs, true).unwrap();
+        assert!(merged.get_prop("properties").unwrap().is_true());
+        a.delete_prop("properties");
+        assert!(!a.has_prop("properties"));
+    }
+
+    #[test]
+    fn strings_are_indexed_and_read_only() {
+        let s = JsValue::str("abc");
+        assert_eq!(s.get_prop("1").unwrap().as_str(), Some("b"));
+        assert!(s.get_prop("3").unwrap().is_undef());
+        assert_eq!(
+            s.set_prop("0", JsValue::Null).err().map(|e| e.message),
+            Some("Cannot assign to read only property '0' of string 'abc'".into())
+        );
+        assert_eq!(
+            s.set_prop("x", JsValue::Null).err().map(|e| e.message),
+            Some("Cannot create property 'x' on string 'abc'".into())
+        );
+        assert!(
+            JsValue::Num(5.0)
+                .set_prop("__proto__", JsValue::Null)
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn an_own_to_string_makes_the_conversion_throw() {
+        let o = json_parse(r#"{"toString": 1}"#).unwrap();
+        assert!(o.try_to_int32().is_err());
+        assert_eq!(
+            o.try_to_js_string().err().map(|e| e.message),
+            Some("Cannot convert object to primitive value".into())
+        );
+        let nested = json_parse(r#"[[{"toString": null}]]"#).unwrap();
+        assert!(nested.try_to_int32().is_err());
+        assert_eq!(json_parse(r#"[[5]]"#).unwrap().try_to_int32().unwrap(), 5);
+    }
+
     #[test]
     fn numbers() {
         assert_eq!(string_to_number(" 0x10 "), 16.0);
+        // rounded once, not at every digit (Node: Number("0x40B6aBfE60E02A9d36C"))
+        assert_eq!(
+            string_to_number("0x40B6aBfE60E02A9d36C"),
+            1.910007223592581e22
+        );
+        assert_eq!(
+            string_to_number("0b1111111111111111111111111111111111111111111111111111111"),
+            36028797018963968.0
+        );
+        assert_eq!(
+            string_to_number(&format!("0x{}", "f".repeat(300))),
+            f64::INFINITY
+        );
         assert!(string_to_number("5x").is_nan());
         assert_eq!(string_to_number(""), 0.0);
         assert_eq!(string_to_number("1e3"), 1000.0);

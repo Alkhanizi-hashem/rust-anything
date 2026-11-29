@@ -210,6 +210,19 @@ switch and reads the original. `oracle::guard` takes the crate whose block the c
 neutralizes and skips it; `record --from-tests` runs the sources as they are, with no switch, so it
 skips nothing. Another unit's block always counts.
 
+**An instrumented build left a process chain that filled the pid table.** Under `cargo llvm-cov
+show-env`'s `RUSTC_WRAPPER=cargo-llvm-cov`, a build that fails or is killed leaves
+`cargo-llvm-cov rustc --print cfg` processes that each start the next (about 28,000, no command could
+fork). Run a plain `cargo check` first, never retry a failing build in a loop, never run
+`show-env`'s variables in the shell that runs `cargo llvm-cov report`; to stop a chain, SIGSTOP the
+processes whose environment names your target dir, then SIGKILL.
+
+**A falsy name from a name cache became the text `null`.** `{"vars":{"props":{"$a":null}}}` leaves
+Terser's `mangled_name` falsy, so the printer keeps the plain name; converting every cache value with
+`to_js_string` printed `var null=1`. A config value of the wrong type (`{"compress":1}`) also ran with
+defaults where Terser throws. Test each option with a config of every JSON type, and port the order of
+two errors, not only the errors.
+
 ## Numbers and claims
 
 **Benchmarks taken while other builds ran were off by a wide margin.** Run `bench` on a quiet

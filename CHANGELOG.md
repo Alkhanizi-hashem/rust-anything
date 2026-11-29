@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Terser 5.51.4 port (`demo/real-world/terser-rs`): 2,607 of 2,607 compressor fixtures match Terser's
+  output and the corpus checks match (213 identical, 3 both fail, per option set); six coverage passes
+  (`scripts/check-coverage`) fixed bugs the first checks missed: number digits on ties, `Math.pow`
+  last bits, regexp `u`/`v` flags, falsy name-cache values printed as `null`, config values of the
+  wrong type running with defaults, and `-o ast` (now supported). `cargo test` alone covers 88.95%
+  of the lines. Known gaps are in the demo's README.
 - Bazel's Java through rust-anything (`demo/real-world/bazel-rs`, one unit: Starlark's
   `SpellChecker`) found four faults, fixed: `analyze` panicked on a repository whose only manifest
   is nested (`unit_id` sliced a path by another folder's length); `bridge` had no `--lang`, so a

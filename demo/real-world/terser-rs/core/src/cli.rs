@@ -44,12 +44,7 @@ fn errno_info(raw: i32) -> Option<(&'static str, i32, &'static str)> {
 
 /// The `Error` Node's `fs` throws for a failed `syscall` on `path` (`path` empty: none).
 pub fn fs_error(e: &std::io::Error, syscall: &str, path: Option<&str>) -> Thrown {
-    let raw = e.raw_os_error().unwrap_or(match e.kind() {
-        std::io::ErrorKind::NotFound => 2,
-        std::io::ErrorKind::PermissionDenied => 13,
-        std::io::ErrorKind::AlreadyExists => 17,
-        _ => 0,
-    });
+    let raw = e.raw_os_error().unwrap_or(0);
     let (code, errno, desc) = errno_info(raw).unwrap_or(("EIO", -5, "i/o error"));
     let mut message = format!("{code}: {desc}, {syscall}");
     if let Some(path) = path {
@@ -73,6 +68,25 @@ fn invalid_arg_type(message: String) -> Thrown {
     t
 }
 
+/// How Node words the value of a bad argument: `Received ...` of `ERR_INVALID_ARG_TYPE`.
+fn received(v: &JsValue) -> String {
+    match v {
+        JsValue::Null => "null".into(),
+        JsValue::Bool(b) => format!("type boolean ({b})"),
+        JsValue::Num(n) => format!(
+            "type number ({})",
+            if *n == 0.0 && n.is_sign_negative() {
+                "-0".into()
+            } else {
+                crate::jsvalue::number_to_string(*n)
+            }
+        ),
+        JsValue::Arr(_) => "an instance of Array".into(),
+        JsValue::Regex(_) => "an instance of RegExp".into(),
+        _ => "an instance of Object".into(),
+    }
+}
+
 /// `err.code` of a failed read.
 fn read_error(e: &std::io::Error, path: &str) -> (Thrown, &'static str) {
     if e.raw_os_error() == Some(21) {
@@ -90,13 +104,9 @@ fn read_error(e: &std::io::Error, path: &str) -> (Thrown, &'static str) {
 }
 
 mod path {
-    /// `path.normalize` (POSIX).
+    /// `path.normalize` (POSIX) without the trailing slash, which `join` and `resolve` never keep.
     pub fn normalize(p: &str) -> String {
-        if p.is_empty() {
-            return ".".into();
-        }
         let absolute = p.starts_with('/');
-        let trailing = p.ends_with('/');
         let mut out: Vec<&str> = Vec::new();
         for seg in p.split('/') {
             match seg {
@@ -115,19 +125,11 @@ mod path {
         if r.is_empty() && !absolute {
             r = ".".into();
         }
-        if !r.is_empty() && r != "." && trailing {
-            r.push('/');
-        } else if r == "." && trailing {
-            r = "./".into();
-        }
         if absolute { format!("/{r}") } else { r }
     }
 
-    /// `path.dirname`.
+    /// `path.dirname` (of a non-empty path).
     pub fn dirname(p: &str) -> String {
-        if p.is_empty() {
-            return ".".into();
-        }
         let b = p.as_bytes();
         let has_root = b[0] == b'/';
         let mut end: isize = -1;
@@ -174,11 +176,7 @@ mod path {
             format!("{cwd}/{p}")
         };
         let n = normalize(&full);
-        if n.len() > 1 {
-            n.trim_end_matches('/').to_string()
-        } else {
-            n
-        }
+        n.trim_end_matches('/').to_string()
     }
 
     /// `path.relative(from, to)`.
@@ -196,6 +194,54 @@ mod path {
     }
 }
 
+/// `fs.writeFileSync(path, data)`: the error names `open` and the path when the file cannot be
+/// opened, and only `write` when it opens and then fails (`/dev/full`).
+fn write_file(path: &str, data: &str) -> CResult<()> {
+    use std::io::Write;
+    let mut f =
+        std::fs::File::create(path).map_err(|e| Abort::Throw(fs_error(&e, "open", Some(path))))?;
+    f.write_all(data.as_bytes())
+        .map_err(|e| Abort::Throw(fs_error(&e, "write", None)))
+}
+
+/// `util.inspect(string)`: single quotes unless the text has one (then double, then backticks), with
+/// control characters, the quote and the backslash escaped.
+fn inspect_str(x: &str) -> String {
+    let quote = if !x.contains('\'') {
+        '\''
+    } else if !x.contains('"') {
+        '"'
+    } else if !x.contains('`') && !x.contains("${") {
+        '`'
+    } else {
+        '\''
+    };
+    let units = js::units(x);
+    let mut out: Vec<u16> = vec![quote as u16];
+    let mut i = 0;
+    while i < units.len() {
+        let u = units[i];
+        i += 1;
+        let escaped = match u {
+            0x5c => Some("\\\\".to_string()),
+            0x0a => Some("\\n".into()),
+            0x09 => Some("\\t".into()),
+            0x0d => Some("\\r".into()),
+            0x08 => Some("\\b".into()),
+            0x0c => Some("\\f".into()),
+            0..=0x1f | 0x7f..=0x9f => Some(format!("\\x{u:02X}")),
+            _ if u == quote as u16 && quote == '\'' => Some("\\'".into()),
+            _ => None,
+        };
+        match escaped {
+            Some(e) => out.extend(e.encode_utf16()),
+            None => out.push(u),
+        }
+    }
+    out.push(quote as u16);
+    js::from_units(&out)
+}
+
 /// `console.error(error)` for an exception nothing caught: the first line of its stack, and the
 /// extra properties `util.inspect` shows after it.
 fn console_error_text(t: &Thrown) -> String {
@@ -207,13 +253,7 @@ fn console_error_text(t: &Thrown) -> String {
             .iter()
             .map(|(k, v)| {
                 let shown = match v {
-                    JsValue::Str(x) => {
-                        if x.contains('\'') && !x.contains('"') {
-                            format!("\"{x}\"")
-                        } else {
-                            format!("'{x}'")
-                        }
-                    }
+                    JsValue::Str(x) => inspect_str(x),
                     other => other.to_js_string(),
                 };
                 format!("  {k}: {shown}")
@@ -261,6 +301,18 @@ impl Cli {
         }
     }
 
+    /// `read_file(content, content)` for `sourceMap.content`: a path, whose text is the default when
+    /// the file does not exist. Anything but a string is a bad `path` argument.
+    fn read_content(&self, content: &JsValue) -> CResult<String> {
+        match content {
+            JsValue::Str(path) => self.read_file(path, Some(path)),
+            other => self.fatal_error(&invalid_arg_type(format!(
+                "The \"path\" argument must be of type string or an instance of Buffer or URL. Received {}",
+                received(other)
+            ))),
+        }
+    }
+
     /// `parse_js(flag)`: the coercion of `-c`, `-m`, `-d` and the like. The sub-options are
     /// parsed as a JavaScript expression and evaluated, as Terser does.
     fn parse_js(&self, flag: Option<&'static str>) -> Coerce {
@@ -277,9 +329,6 @@ impl Cli {
                 .then_walk(|ast| walk_option(&ast, flag.is_some(), &options));
             match outcome {
                 Ok(()) => {}
-                Err(OptionError::NotPorted(m)) => {
-                    return cli.fatal(&format!("ERROR: terser-rs: {m}"));
-                }
                 Err(OptionError::Caught) => {
                     if let Some(flag) = flag {
                         return cli.fatal(&format!("Error parsing arguments for '{flag}': {text}"));
@@ -384,7 +433,7 @@ impl Cli {
     }
 
     /// `simple_glob`: `*` and `?` in the basename only.
-    fn simple_glob(&self, glob: &JsValue) -> CResult<Vec<String>> {
+    fn simple_glob(&self, glob: &JsValue) -> CResult<Vec<JsValue>> {
         match glob {
             JsValue::Arr(items) => {
                 let mut out = Vec::new();
@@ -409,12 +458,14 @@ impl Cli {
                             .map(|n| path::join(&dir, &n))
                             .collect();
                         if !results.is_empty() {
-                            return Ok(results);
+                            return Ok(results.iter().map(|r| JsValue::str(r)).collect());
                         }
                     }
                 }
-                Ok(vec![g.to_string()])
+                Ok(vec![JsValue::Str(g.clone())])
             }
+            // `glob && glob.match(...)`: a falsy value goes on as it is
+            other if !other.truthy() => Ok(vec![other.clone()]),
             _ => Err(Abort::Throw(Thrown::type_error(
                 "glob.match is not a function",
             ))),
@@ -445,18 +496,14 @@ fn glob_match(pat: &[char], s: &[char]) -> bool {
     }
 }
 
+/// The expression did not parse or was not an option list: the `catch (ex)` of `parse_js`.
 enum OptionError {
-    /// The expression did not parse or was not an option list: `catch (ex)` of `parse_js`.
     Caught,
-    NotPorted(String),
 }
 
 impl From<DepsError> for OptionError {
-    fn from(e: DepsError) -> OptionError {
-        match e {
-            DepsError::NotPorted(m) => OptionError::NotPorted(m),
-            _ => OptionError::Caught,
-        }
+    fn from(_: DepsError) -> OptionError {
+        OptionError::Caught
     }
 }
 
@@ -493,10 +540,21 @@ fn option_to_string(value: &Node) -> Result<JsValue, OptionError> {
             Kind::Null => JsValue::Null,
             Kind::True => JsValue::Bool(true),
             Kind::False => JsValue::Bool(false),
+            // `1e400` is an `AST_Infinity`, whose `value` is `1/0`
+            Kind::Infinity => JsValue::Num(f64::INFINITY),
             _ => JsValue::Undef,
         });
     }
     Ok(JsValue::str(&deps::print_to_string(value, true)?))
+}
+
+/// Whether `new RegExp(source, flags)` constructs. The engine reports what it does not run
+/// (`\p{..}`) as unsupported, which is valid JavaScript.
+fn regexp_is_valid(source: &str, flags: &str) -> bool {
+    match crate::jsregex::JsRegex::new(source, flags) {
+        Ok(_) => true,
+        Err(m) => m.contains("is not supported"),
+    }
 }
 
 /// The `walk` callback of `parse_js`, depth first in the order the walk visits.
@@ -516,7 +574,13 @@ fn walk_option(node: &Node, flag: bool, options: &JsValue) -> Result<(), OptionE
             JsValue::arr(items?)
         } else if value.is(Kind::RegExp) {
             match value.get(Prop::value) {
-                Val::Regex(r) => JsValue::Regex(Rc::new((r.0.to_string(), r.1.to_string()))),
+                // `new RegExp(source, flags)` throws for what the parser let through (`/(/`, `/a/gg`)
+                Val::Regex(r) if !regexp_is_valid(&r.0, &r.1) => return Err(OptionError::Caught),
+                // `RegExp#flags` lists the flags in the order `dgimsuvy`
+                Val::Regex(r) => JsValue::Regex(Rc::new((
+                    r.0.to_string(),
+                    "dgimsuvy".chars().filter(|c| r.1.contains(*c)).collect(),
+                ))),
                 _ => JsValue::Undef,
             }
         } else {
@@ -542,6 +606,97 @@ fn walk_option(node: &Node, flag: bool, options: &JsValue) -> Result<(), OptionE
         return Ok(());
     }
     Err(OptionError::Caught)
+}
+
+// ---------------------------------------------------------------------------------------------
+// `-o ast`: the replacer of `JSON.stringify(result.ast, replacer, 2)` in `lib/cli.js`
+
+/// `symdef(def)`: `(1e6 + def.id) + " " + def.name` and the mangled name when there is one.
+fn symdef(id: f64, name: &str, mangled: Option<&str>) -> JsValue {
+    let mut text = format!("{} {name}", crate::jsvalue::number_to_string(1e6 + id));
+    if let Some(m) = mangled {
+        text.push(' ');
+        text.push_str(m);
+    }
+    JsValue::str(&text)
+}
+
+fn def_text(d: &crate::scope::Def) -> JsValue {
+    let d = d.borrow();
+    symdef(d.id as f64, &d.name, d.mangled_name.as_deref())
+}
+
+/// The value of property `key` after the replacer: `Undef` stands for "left out".
+fn ast_value(key: &str, v: &Val) -> JsValue {
+    if v.truthy() && key == "thedef" {
+        return match v {
+            // a label's `thedef` is the label itself, which has no `id`
+            Val::Node(l) => symdef(
+                f64::NAN,
+                l.str(Prop::name).as_deref().unwrap_or(""),
+                l.x("mangled_name").as_str(),
+            ),
+            other => crate::scope::val_def(other).map_or(JsValue::Undef, |d| def_text(&d)),
+        };
+    }
+    if ["cname", "parent_scope", "scope", "uses_eval", "uses_with"].contains(&key) {
+        return JsValue::Undef;
+    }
+    match v {
+        Val::Undef | Val::Token(_) | Val::Any(_) => JsValue::Undef,
+        Val::Null => JsValue::Null,
+        Val::Bool(b) => JsValue::Bool(*b),
+        Val::Num(n) => JsValue::Num(*n),
+        Val::Str(s) => JsValue::Str(s.clone()),
+        Val::Regex(r) => {
+            let mut o = Obj::new();
+            o.define("source", JsValue::str(&r.0));
+            o.define("flags", JsValue::str(&r.1));
+            JsValue::obj(o)
+        }
+        Val::List(l) => JsValue::arr(l.borrow().iter().map(|x| ast_value("", x)).collect()),
+        Val::Node(n) => ast_node(n),
+    }
+}
+
+/// The `AST_Node` branch of the replacer.
+fn ast_node(n: &Node) -> JsValue {
+    let mut o = Obj::new();
+    o.define("_class", JsValue::str(n.kind().name()));
+    let block_scope = match n.get(Prop::block_scope) {
+        Val::Node(b) => Some(b),
+        _ => None,
+    };
+    let defs = |d: Option<crate::scope::Enclosed>| match d {
+        Some(list) if !list.borrow().is_empty() => {
+            JsValue::arr(list.borrow().iter().map(def_text).collect())
+        }
+        _ => JsValue::Undef,
+    };
+    let map_defs = |m: Option<crate::scope::Variables>| match m {
+        Some(map) if !map.borrow().is_empty() => {
+            JsValue::arr(map.borrow().values().map(def_text).collect())
+        }
+        _ => JsValue::Undef,
+    };
+    if let Some(b) = &block_scope {
+        o.define("variables", map_defs(b.variables()));
+        o.define("enclosed", defs(b.enclosed()));
+    }
+    for p in n.kind().props() {
+        // Terser's `AST_ClassPrivateProperty` does not list `static` among its `PROPS`
+        if *p == Prop::block_scope || (*p == Prop::static_ && n.is(Kind::ClassPrivateProperty)) {
+            continue;
+        }
+        let v = match p {
+            Prop::variables => map_defs(n.variables()),
+            Prop::globals => map_defs(n.globals()),
+            Prop::enclosed => defs(n.enclosed()),
+            _ => ast_value(p.name(), &n.get(*p)),
+        };
+        o.define(p.name(), v);
+    }
+    JsValue::obj(o)
 }
 
 fn typeof_is_object(v: &JsValue) -> bool {
@@ -597,7 +752,7 @@ fn run_cli_inner(io: &Rc<Io>, args: &[String]) -> CResult<()> {
     }
     if !pv("output").truthy() && pv("sourceMap").truthy() {
         let url = pv("sourceMap").get_prop("url")?;
-        if !matches!(&url, JsValue::Str(s) if &**s == "inline") {
+        if !url.loose_eq_str("inline") {
             return cli.fatal("ERROR: cannot write source map to STDOUT");
         }
     }
@@ -715,7 +870,7 @@ fn run_cli_inner(io: &Rc<Io>, args: &[String]) -> CResult<()> {
         if !p.get_prop("acorn")?.truthy() && !p.get_prop("spidermonkey")?.truthy() {
             options.set_prop("parse", p)?;
         } else if pv("sourceMap").truthy()
-            && matches!(pv("sourceMap").get_prop("content")?, JsValue::Str(ref s) if &**s == "inline")
+            && pv("sourceMap").get_prop("content")?.loose_eq_str("inline")
         {
             return cli.fatal("ERROR: inline source map only works with built-in parser");
         }
@@ -733,18 +888,21 @@ fn run_cli_inner(io: &Rc<Io>, args: &[String]) -> CResult<()> {
         options.get_prop("sourceMap")?.delete_prop("base");
         convert_base = Some(base);
     }
-    let convert_path = |name: &str| -> CResult<String> {
+    // `path.relative(base, name)` when `base` is given (it throws for anything but strings), else the
+    // name itself as the property key
+    let convert_path = |name: &JsValue| -> CResult<String> {
         match &convert_base {
-            None => Ok(name.to_string()),
-            Some(JsValue::Str(base)) => Ok(path::relative(base, name)),
+            None => Ok(name.to_js_string()),
+            Some(JsValue::Str(base)) => match name {
+                JsValue::Str(name) => Ok(path::relative(base, name)),
+                other => Err(Abort::Throw(invalid_arg_type(format!(
+                    "The \"to\" argument must be of type string. Received {}",
+                    received(other)
+                )))),
+            },
             Some(other) => Err(Abort::Throw(invalid_arg_type(format!(
                 "The \"from\" argument must be of type string. Received {}",
-                match other {
-                    JsValue::Bool(b) => format!("type boolean ({b})"),
-                    JsValue::Num(n) =>
-                        format!("type number ({})", crate::jsvalue::number_to_string(*n)),
-                    v => format!("type {}", v.type_of()),
-                }
+                received(other)
             )))),
         }
     };
@@ -763,7 +921,17 @@ fn run_cli_inner(io: &Rc<Io>, args: &[String]) -> CResult<()> {
     if let Some(list) = files_list {
         for name in cli.simple_glob(&list)? {
             let key = convert_path(&name)?;
-            let text = cli.read_file(&name, None)?;
+            let text = match &name {
+                JsValue::Str(file) => cli.read_file(file, None)?,
+                // a number is a file descriptor: 0 is standard input
+                JsValue::Num(n) if *n == 0.0 => io.read_stdin(),
+                _ => {
+                    return cli.fatal_error(&invalid_arg_type(format!(
+                        "The \"path\" argument must be of type string or an instance of Buffer or URL. Received {}",
+                        received(&name)
+                    )));
+                }
+            };
             files.set(&key, JsValue::str(&text));
         }
     } else {
@@ -781,7 +949,7 @@ fn run_cli_inner(io: &Rc<Io>, args: &[String]) -> CResult<()> {
             pv("sourceMap")
         };
         if content.truthy() && !matches!(&content, JsValue::Str(s) if &**s == "inline") {
-            let text = cli.read_file(&content.to_js_string(), Some(&content.to_js_string()))?;
+            let text = cli.read_content(&content)?;
             options
                 .get_prop("sourceMap")?
                 .set_prop("content", JsValue::str(&text))?;
@@ -800,7 +968,7 @@ fn run_cli_inner(io: &Rc<Io>, args: &[String]) -> CResult<()> {
         pv("sourceMap")
     };
     if content.truthy() && !matches!(&content, JsValue::Str(s) if &**s == "inline") {
-        let text = cli.read_file(&content.to_js_string(), Some(&content.to_js_string()))?;
+        let text = cli.read_content(&content)?;
         options
             .get_prop("sourceMap")?
             .set_prop("content", JsValue::str(&text))?;
@@ -814,6 +982,12 @@ fn run_cli_inner(io: &Rc<Io>, args: &[String]) -> CResult<()> {
         if p.get_prop("acorn")?.truthy() {
             return cli.fatal("ERROR: terser-rs: the acorn parser option is not supported");
         } else if p.get_prop("spidermonkey")?.truthy() {
+            // each file is read as a SpiderMonkey tree first: `JSON.parse(files[name])`
+            for name in files.keys() {
+                if let Err(t) = json_parse(&files.at(&name).to_js_string()) {
+                    return cli.fatal_error(&t);
+                }
+            }
             return cli.fatal(
                 "ERROR: terser-rs: spidermonkey AST input/output is not supported by terser-rs",
             );
@@ -822,6 +996,9 @@ fn run_cli_inner(io: &Rc<Io>, args: &[String]) -> CResult<()> {
 
     let files_ref = files.clone().into_ref();
     let result = minify::minify(Files::Sources(files_ref.clone()), &options, true);
+    for warning in &result.warnings {
+        cli.print_error(warning);
+    }
     if let Some(err) = result.error {
         match &err {
             MinifyError::Syntax(ex) => {
@@ -885,6 +1062,17 @@ fn run_cli_inner(io: &Rc<Io>, args: &[String]) -> CResult<()> {
                 return cli.fatal(&format!("ERROR: {}", ex.message));
             }
             MinifyError::Thrown(t) => {
+                if t.name == "SyntaxError" {
+                    // a `SyntaxError` of the engine (a bad `RegExp`, a bad `JSON.parse`) has no
+                    // `filename`, `line` or `col`, and `files["undefined"]` is not a file
+                    cli.print_error("Parse error at undefined:undefined,undefined");
+                    let message = if files_ref.borrow().has("undefined") {
+                        "Cannot read properties of undefined (reading 'length')"
+                    } else {
+                        "Cannot read properties of undefined (reading 'split')"
+                    };
+                    return Err(Abort::Throw(Thrown::type_error(message)));
+                }
                 if let Some(defs) = &t.defs {
                     cli.print_error("Supported options:");
                     cli.print_error(&format_object(defs));
@@ -895,11 +1083,42 @@ fn run_cli_inner(io: &Rc<Io>, args: &[String]) -> CResult<()> {
         }
     }
 
-    if output_is("ast") || output_is("spidermonkey") {
-        return cli.fatal(&format!(
-            "ERROR: terser-rs: `-o {}` is not supported yet",
-            output.to_js_string()
-        ));
+    if output_is("ast") {
+        if let Some(ast) = &result.ast {
+            if !ast.is(Kind::Toplevel) {
+                return Err(Abort::Throw(Thrown::type_error(
+                    "result.ast.figure_out_scope is not a function",
+                )));
+            }
+            if !options.get_prop("compress")?.truthy() && !options.get_prop("mangle")?.truthy() {
+                // outside `minify`'s try: a failure here is an uncaught exception
+                deps::figure_out_scope(ast, &JsValue::empty_obj()).map_err(|e| match e {
+                    DepsError::Thrown(t) => t,
+                    DepsError::Syntax(p) => {
+                        // what `console.error` shows of a `JS_Parse_Error`
+                        let mut t = Thrown::new("JS_Parse_Error [SyntaxError]", p.message);
+                        t.props.push((
+                            "filename".into(),
+                            p.filename.as_deref().map_or(JsValue::Null, JsValue::str),
+                        ));
+                        t.props.push(("line".into(), JsValue::Num(p.line as f64)));
+                        t.props.push(("col".into(), JsValue::Num(p.col as f64)));
+                        t.props.push(("pos".into(), JsValue::Num(p.pos as f64)));
+                        t
+                    }
+                    DepsError::NotPorted(m) => Thrown::error(m),
+                })?;
+            }
+            io.log(&json_stringify(&ast_node(ast), 2).unwrap_or_default());
+        }
+    } else if output_is("spidermonkey") {
+        // the second `minify(result.code, ...)` has nothing to parse without code
+        let Some(_code) = &result.code else {
+            return cli.fatal("ERROR: no source file given");
+        };
+        return cli.fatal(
+            "ERROR: terser-rs: spidermonkey AST input/output is not supported by terser-rs",
+        );
     } else if output.truthy() {
         let out = output.to_js_string();
         let dir = path::dirname(&out);
@@ -911,9 +1130,7 @@ fn run_cli_inner(io: &Rc<Io>, args: &[String]) -> CResult<()> {
                 "The \"data\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received undefined".into(),
             )));
         };
-        if let Err(e) = std::fs::write(&out, js::encode(code)) {
-            return Err(Abort::Throw(fs_error(&e, "open", Some(&out))));
-        }
+        write_file(&out, &js::encode(code))?;
         // `result.map` is never set (source maps are refused in `minify`), so no `.map` file.
     } else {
         io.log(result.code.as_deref().unwrap_or("undefined"));
@@ -923,9 +1140,7 @@ fn run_cli_inner(io: &Rc<Io>, args: &[String]) -> CResult<()> {
         match json_stringify(&cache, 0) {
             Some(text) => {
                 let path = pv("nameCache").to_js_string();
-                if let Err(e) = std::fs::write(&path, js::encode(&text)) {
-                    return Err(Abort::Throw(fs_error(&e, "open", Some(&path))));
-                }
+                write_file(&path, &js::encode(&text))?;
             }
             None => {
                 return Err(Abort::Throw(invalid_arg_type(
@@ -1051,6 +1266,105 @@ mod tests {
         assert_eq!(out, "function f(a){return a?1:2}x=f(3);\n");
     }
 
+    // Expected values below come from `node bin/terser` of Terser 5.51.4 (scripts/check-coverage/covcli).
+    #[test]
+    fn output_ast_prints_the_tree_with_its_definitions() {
+        let (code, out, _) = run(&["-o", "ast"], "var x = 1;");
+        assert_eq!(code, 0);
+        assert_eq!(
+            out,
+            r#"{
+  "_class": "AST_Toplevel",
+  "variables": [
+    "1000001 x"
+  ],
+  "screwy_argnames_scope": false,
+  "body": [
+    {
+      "_class": "AST_Var",
+      "definitions": [
+        {
+          "_class": "AST_VarDef",
+          "name": {
+            "_class": "AST_SymbolVar",
+            "name": "x",
+            "thedef": "1000001 x"
+          },
+          "value": {
+            "_class": "AST_Number",
+            "value": 1,
+            "raw": "1"
+          }
+        }
+      ]
+    }
+  ]
+}
+"#
+        );
+        // a label is its own definition, which has no id; a redeclaration is an uncaught error
+        let (_, out, _) = run(&["-m", "-o", "ast"], "a:1");
+        assert!(out.contains("\"thedef\": \"NaN a a\""));
+        let (code, _, err) = run(&["-o", "ast", "-e", "a:b"], "let a = 1;");
+        assert_eq!(code, 1);
+        assert_eq!(
+            err,
+            "JS_Parse_Error [SyntaxError]: \"a\" is redeclared {\n  filename: '0',\n  line: 1,\n  col: 4,\n  pos: 4\n}\n"
+        );
+    }
+
+    #[test]
+    fn a_regular_expression_that_does_not_construct_is_not_an_option() {
+        // `new RegExp("(")` throws inside `parse_js`, which then stores `options[text] = null`
+        let (code, _, err) = run(&["-m", "a=/(/"], "x=1");
+        assert_eq!(code, 1);
+        assert!(err.ends_with("ERROR: `a=/(/` is not a supported option\n"));
+    }
+
+    #[test]
+    fn source_map_url_compares_loosely() {
+        // `url != "inline"` is false for ["inline"], so no "cannot write source map to STDOUT"
+        let (_, _, err) = run(&["--source-map", "url=[inline]"], "x=1");
+        assert!(!err.contains("cannot write source map"));
+        let (_, _, err) = run(&["--source-map", "url=[a]"], "x=1");
+        assert!(err.contains("cannot write source map"));
+    }
+
+    #[test]
+    fn an_engine_syntax_error_has_no_position() {
+        // a `RegExp` that does not construct, from the printer: `ex.name == "SyntaxError"` but no `filename`
+        let (code, _, err) = run(&["--comments", "/(/"], "x=1");
+        assert_eq!(code, 1);
+        assert_eq!(
+            err,
+            "Parse error at undefined:undefined,undefined\nTypeError: Cannot read properties of undefined (reading 'split')\n"
+        );
+    }
+
+    #[test]
+    fn enclose_replaces_every_orig_directive() {
+        let (_, out, _) = run(&["-e", "a:function(){\"$ORIG\"}"], "var x = 1;");
+        assert_eq!(out, "(function(a){var x=1})(function(){var x=1});\n");
+    }
+
+    #[test]
+    fn inspect_quotes_like_node() {
+        assert_eq!(inspect_str("it's"), "\"it's\"");
+        assert_eq!(inspect_str("it's\""), "`it's\"`");
+        assert_eq!(inspect_str("a'b`c\"d"), "'a\\'b`c\"d'");
+        assert_eq!(inspect_str("a\nb\\\u{b}\u{85}"), "'a\\nb\\\\\\x0B\\x85'");
+        assert_eq!(inspect_str("\u{1F600}"), "'\u{1F600}'");
+    }
+
+    #[test]
+    fn the_options_table_follows_defaults_false() {
+        // the table printed with an unknown compress option reads `false` for what `defaults: false` turns off
+        let (_, _, err) = run(&["-c", "mangle", "-c", "defaults=false"], "x=1");
+        assert!(err.contains("  arrows                false\n"));
+        let (_, _, err) = run(&["-c", "mangle"], "x=1");
+        assert!(err.contains("  arrows                true\n"));
+    }
+
     #[test]
     fn glob_matches_wildcards() {
         let p: Vec<char> = "a*.?s".chars().collect();
@@ -1063,6 +1377,6 @@ mod tests {
         assert_eq!(path::dirname("a/b/*.js"), "a/b");
         assert_eq!(path::dirname("*.js"), ".");
         assert_eq!(path::join(".", "x.js"), "x.js");
-        assert_eq!(path::normalize("a//b/../c/"), "a/c/");
+        assert_eq!(path::normalize("a//b/../c"), "a/c");
     }
 }
