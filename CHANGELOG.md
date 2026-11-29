@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `analyze` on a Java repository no longer skips folders named `build` (and `out`, `bin`, `target`) under a `src` folder: Bazel's `com/google/devtools/build/...` was missing, so 1,117 of its 5,889 Java files were planned (74 units); it is now 4,192 source files, 277 units.
+- The MCP `bridge` tool takes `lang`, as `bridge --lang` does.
 - Terser 5.51.4 port (`demo/real-world/terser-rs`): 2,607 of 2,607 compressor fixtures match Terser's
   output and the corpus checks match (213 identical, 3 both fail, per option set); six coverage passes
   (`scripts/check-coverage`) fixed bugs the first checks missed: number digits on ties, `Math.pow`

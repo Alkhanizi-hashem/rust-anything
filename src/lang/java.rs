@@ -29,6 +29,15 @@ const SKIP_DIRS: &[&str] = &[
     "bin",
 ];
 
+/// Whether `dir` sits under a folder named `src`: there `build`, `out` or `bin` is a package name
+/// (Bazel's `com/google/devtools/build/lib`), not a build output.
+fn inside_source_tree(root: &Path, dir: &Path) -> bool {
+    dir.strip_prefix(root)
+        .ok()
+        .and_then(Path::parent)
+        .is_some_and(|parent| parent.components().any(|c| c.as_os_str() == "src"))
+}
+
 // ---- discovery -------------------------------------------------------------------------------
 
 /// `groupId:artifactId` of each `<dependency>` in a pom, or `group:name` of Gradle coordinates.
@@ -80,9 +89,11 @@ pub(crate) fn dependencies(text: &str) -> (Vec<String>, Vec<String>) {
 pub fn discover(root: &Path) -> Result<Workspace> {
     let mut packages: Vec<Package> = Vec::new();
     let mut files = Vec::new();
-    let walker = crate::walk::filtered(root, |e| {
+    let top = root.to_path_buf();
+    let walker = crate::walk::filtered(root, move |e| {
         !(e.file_type().is_some_and(|t| t.is_dir())
-            && SKIP_DIRS.contains(&e.file_name().to_string_lossy().as_ref()))
+            && SKIP_DIRS.contains(&e.file_name().to_string_lossy().as_ref())
+            && !inside_source_tree(&top, e.path()))
     })
     .hidden(true)
     .require_git(false)

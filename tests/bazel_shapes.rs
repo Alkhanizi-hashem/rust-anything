@@ -71,6 +71,32 @@ fn a_repository_with_one_nested_manifest_is_analyzed_not_a_panic() {
 }
 
 #[test]
+fn a_package_named_build_under_src_is_read_but_a_build_output_folder_is_not() {
+    let root = fresh("build-package");
+    write(
+        &root,
+        "src/main/java/com/x/build/lib/Util.java",
+        "package com.x.build.lib;\npublic final class Util { public static int two() { return 2; } }\n",
+    );
+    write(
+        &root,
+        "build/generated/Gen.java",
+        "package gen;\npublic final class Gen { public static int one() { return 1; } }\n",
+    );
+    let report = analyze::analyze_lang(&root, Lang::Java).unwrap();
+    let ids: Vec<&String> = report.units.iter().map(|u| &u.id).collect();
+    assert!(
+        ids.iter().any(|id| id.contains("com/x/build/lib")),
+        "units: {ids:?}"
+    );
+    assert!(
+        !ids.iter().any(|id| id.contains("generated")),
+        "units: {ids:?}"
+    );
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn an_iterable_parameter_is_bridged_and_recorded_without_compiling_the_whole_tree() {
     let root = bazel_like();
     let out = root.join("port");

@@ -131,6 +131,12 @@ full `cargo test`. After adding a CLI option, add the tool parameter, run `UPDAT
 and run the whole suite, not the tests of the file you touched. The Java app tests need
 `env -u JAVA_TOOL_OPTIONS LC_ALL=C.UTF-8` in a container that sets a proxy banner and no locale.
 
+**`analyze` skipped Bazel's whole main tree.** The Java walker skipped every folder named `build`, and
+Bazel's code is in `com/google/devtools/build/...`: 1,117 of 5,889 files were read (74 units instead of 277), and
+`lib/util`, `lib/vfs` and `lib/skyframe` were not in the plan. A folder named like a build output is skipped only
+when no `src` folder is above it (Kotlin already did this). After `analyze` on a big repository, compare the file
+count with `git ls-files '*.java' | wc -l`.
+
 ## Recording
 
 **Capture code tripped the project's coverage threshold.** Code `record --from-tests` appends to
