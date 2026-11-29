@@ -10,7 +10,12 @@ use rust_anything::lang::Lang;
 use rust_anything::{analyze, bridge};
 
 fn fresh(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("rust-anything-{name}-{}", std::process::id()));
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let root = std::env::temp_dir().join(format!(
+        "rust-anything-{name}-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     root
