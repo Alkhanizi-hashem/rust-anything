@@ -190,6 +190,17 @@ fn report_on_a_built_crate_writes_markdown_and_svg_and_reflects_enable() {
         card_before.cases - card_before.matched
     );
     assert_eq!(card_before.enabled, Some(false));
+    let saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(out_dir.join("report.json")).unwrap())
+            .unwrap();
+    assert_eq!(saved["schema"], card::SCHEMA);
+    assert_eq!(saved["matched"], card_before.matched);
+    assert_eq!(saved["language_id"], "ts");
+    assert_eq!(saved["language"], "TypeScript/JavaScript");
+    assert_eq!(
+        saved["port"],
+        rust_anything::state::port_version(&crate_dir.canonicalize().unwrap())
+    );
 
     let md_before = std::fs::read_to_string(&card_before.markdown).unwrap();
     assert!(

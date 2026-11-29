@@ -1259,9 +1259,16 @@ pub fn tests_check(crate_dir: &Path) -> Check {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Default, Serialize)]
 pub struct GateOutcome {
+    #[serde(flatten)]
+    pub stamp: crate::state::Stamp,
     pub passed: bool,
+    /// The names of the checks that failed; a check's `name` is its stable id.
+    pub failed: Vec<&'static str>,
+    /// Recorded cases the behavior check matched, as numbers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub behavior: Option<crate::audit::Count>,
     pub checks: Vec<Check>,
     /// Recorded cases the behavior check matched, for the audit log.
     #[serde(skip)]
@@ -1331,6 +1338,31 @@ pub fn text(outcome: &GateOutcome) -> String {
 }
 
 /// Runs every check and appends the result to the repository's audit log.
+static EVENTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// `gate --json-events`: print each check as one JSON line on stdout as soon as it is known,
+/// so a long gate shows progress, then the whole result as a last `result` line.
+pub fn set_events(on: bool) {
+    EVENTS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn emit(crate_dir: &Path, checks: &[Check], sent: &mut usize) {
+    if !EVENTS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let repo = crate::rules::repo_of(crate_dir);
+    for c in checks.iter().skip(*sent) {
+        let line = serde_json::json!({
+            "event": "check",
+            "name": c.name,
+            "passed": c.passed,
+            "detail": crate::state::relative_to_repo(&c.detail, &repo),
+        });
+        println!("{line}");
+    }
+    *sent = checks.len();
+}
+
 pub fn gate(crate_dir: &Path, node_args: &[String]) -> Result<GateOutcome> {
     gate_with(crate_dir, node_args, &GateOptions::default())
 }
@@ -1341,8 +1373,26 @@ pub fn gate_with(
     node_args: &[String],
     opts: &GateOptions,
 ) -> Result<GateOutcome> {
-    let outcome = run(crate_dir, node_args, opts)?;
+    let mut outcome = run(crate_dir, node_args, opts)?;
+    let repo = crate::rules::repo_of(crate_dir);
+    for c in &mut outcome.checks {
+        c.detail = crate::state::relative_to_repo(&c.detail, &repo);
+        if let Some(fix) = &mut c.fix {
+            *fix = crate::state::relative_to_repo(fix, &repo);
+        }
+    }
+    outcome.failed = outcome
+        .checks
+        .iter()
+        .filter(|c| !c.passed)
+        .map(|c| c.name)
+        .collect();
+    outcome.behavior = outcome
+        .cases
+        .map(|(matched, total)| crate::audit::Count { matched, total });
+    outcome.stamp = crate::state::Stamp::new(crate_dir, "gate");
     crate::audit::gate(crate_dir, &outcome);
+    crate::state::save(crate_dir, crate::state::LAST_GATE, &outcome);
     Ok(outcome)
 }
 
@@ -1616,6 +1666,7 @@ fn lifted_checks(crate_dir: &Path, app: &str) -> Result<GateOutcome> {
         cases: None,
         comparison: crate::recording::Loosening::read(crate_dir),
         notes,
+        ..GateOutcome::default()
     })
 }
 
@@ -1631,8 +1682,11 @@ fn run(crate_dir: &Path, node_args: &[String], opts: &GateOptions) -> Result<Gat
     checks.extend(lockfile);
     checks.extend(advisories_check(crate_dir));
     checks.push(ported_check(crate_dir));
+    let mut sent = 0;
+    emit(crate_dir, &checks, &mut sent);
 
     static_checks(crate_dir, &manifest, &mut checks, &mut notes);
+    emit(crate_dir, &checks, &mut sent);
     let built = harness::build(crate_dir);
     let built_ok = built.is_ok();
     let (build_detail, build_fix) = match built {
@@ -1645,6 +1699,7 @@ fn run(crate_dir: &Path, node_args: &[String], opts: &GateOptions) -> Result<Gat
         passed: built_ok,
         detail: build_detail,
     });
+    emit(crate_dir, &checks, &mut sent);
 
     checks.extend(recording_check(crate_dir, &manifest, opts, &mut notes));
 
@@ -1751,6 +1806,7 @@ fn run(crate_dir: &Path, node_args: &[String], opts: &GateOptions) -> Result<Gat
     }
 
     add_fixes(&mut checks, crate_dir);
+    emit(crate_dir, &checks, &mut sent);
     let passed = checks.iter().all(|c| c.passed);
     if passed {
         save_baseline(crate_dir, accepted_known)?;
@@ -1761,6 +1817,7 @@ fn run(crate_dir: &Path, node_args: &[String], opts: &GateOptions) -> Result<Gat
         cases,
         comparison: crate::recording::Loosening::read(crate_dir),
         notes,
+        ..GateOutcome::default()
     })
 }
 
@@ -3221,6 +3278,9 @@ mod tests {
         let text = super::text(&GateOutcome {
             passed: false,
             cases: None,
+            stamp: crate::state::Stamp::default(),
+            failed: vec!["size"],
+            behavior: None,
             checks: vec![check],
             comparison: Default::default(),
             notes: Vec::new(),
@@ -3241,6 +3301,9 @@ mod tests {
         let outcome = GateOutcome {
             passed: true,
             cases: None,
+            stamp: crate::state::Stamp::default(),
+            failed: Vec::new(),
+            behavior: None,
             checks: vec![
                 Check {
                     name: "tests",
@@ -3298,6 +3361,9 @@ mod tests {
         let outcome = GateOutcome {
             passed: false,
             cases: None,
+            stamp: crate::state::Stamp::default(),
+            failed: Vec::new(),
+            behavior: None,
             checks: vec![
                 Check {
                     name: "ported",

@@ -433,6 +433,9 @@ enum Cmd {
         /// Print the machine-readable report as JSON.
         #[arg(long)]
         json: bool,
+        /// Print each check as a JSON line as soon as it is known, then a `result` line.
+        #[arg(long, conflicts_with = "json")]
+        json_events: bool,
         /// Extra arguments for node, e.g. `--node-arg=--import=tsx`.
         #[arg(long = "node-arg", allow_hyphen_values = true)]
         node_args: Vec<String>,
@@ -954,7 +957,51 @@ fn recorded_summary(
 /// an unoptimized `run` overflows before it parses the arguments.
 const STACK_SIZE: usize = 8 << 20;
 
+/// Under `--json` a failure is JSON on stdout too, so a tool reading the output never has to
+/// parse a sentence from stderr.
+fn wants_json() -> bool {
+    std::env::args()
+        .skip(1)
+        .any(|a| a == "--json" || a == "--json-events")
+}
+
+fn error_code(e: &anyhow::Error) -> &'static str {
+    let text = format!("{e:#}");
+    if text.contains("recorded cases match; switch it on once they all do") {
+        "cases_mismatch"
+    } else if text.contains("run `rust-anything bridge` first") {
+        "not_bridged"
+    } else if text.contains("run `rust-anything record` first") {
+        "not_recorded"
+    } else if text.starts_with("no folder") || text.contains("No such file or directory") {
+        "not_found"
+    } else {
+        "failed"
+    }
+}
+
+fn version_json() -> String {
+    let schemas: serde_json::Map<String, serde_json::Value> = rust_anything::state::SCHEMAS
+        .iter()
+        .map(|c| ((*c).to_string(), rust_anything::state::schema(c).into()))
+        .collect();
+    serde_json::json!({
+        "name": "rust-anything",
+        "version": env!("CARGO_PKG_VERSION"),
+        "schemas": schemas,
+    })
+    .to_string()
+}
+
 fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.len() == 2
+        && args.contains(&"--version".to_string())
+        && args.contains(&"--json".to_string())
+    {
+        println!("{}", version_json());
+        return ExitCode::SUCCESS;
+    }
     let worker = std::thread::Builder::new()
         .name("main".into())
         .stack_size(STACK_SIZE)
@@ -963,6 +1010,15 @@ fn main() -> ExitCode {
     match worker.join() {
         Ok(Ok(code)) => code,
         Ok(Err(e)) => {
+            if wants_json() {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "schema": rust_anything::state::schema("error"),
+                        "error": { "code": error_code(&e), "message": format!("{e:#}") },
+                    })
+                );
+            }
             eprintln!("error: {e:#}");
             ExitCode::from(2)
         }
@@ -1873,11 +1929,13 @@ fn run() -> Result<ExitCode> {
         Cmd::Gate {
             crate_dir,
             json,
+            json_events,
             node_args,
             accept_known_diffs,
             accept_smaller_recording,
             accept_dropped,
         } => {
+            gate::set_events(json_events);
             let outcome = gate::gate_with(
                 &crate_dir,
                 &node_args,
@@ -1887,7 +1945,11 @@ fn run() -> Result<ExitCode> {
                     accept_dropped,
                 },
             )?;
-            if json {
+            if json_events {
+                let mut line = serde_json::to_value(&outcome)?;
+                line["event"] = "result".into();
+                say!("{line}");
+            } else if json {
                 say!("{}", serde_json::to_string_pretty(&outcome)?);
             } else {
                 say_raw!("{}", gate::text(&outcome));

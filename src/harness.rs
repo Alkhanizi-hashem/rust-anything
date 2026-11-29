@@ -128,6 +128,30 @@ pub struct DiffOutcome {
     /// errors compared without their class, crash cases not re-run. Show them next to the count.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<String>,
+    /// Version of this JSON ([`crate::state::schema`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schema: Option<String>,
+    /// When the diff ran, UTC.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    /// The port version it ran on ([`crate::state::port_version`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<String>,
+}
+
+/// Stamps a diff of the crate's own port and saves it as `.rust-anything/last-diff.json`, with
+/// the first mismatches only, as `diff` prints it.
+fn keep_last(crate_dir: &Path, outcome: &mut DiffOutcome) {
+    let stamp = crate::state::Stamp::new(crate_dir, "diff");
+    outcome.schema = Some(stamp.schema);
+    outcome.at = Some(stamp.at);
+    outcome.port = Some(stamp.port);
+    if let Ok(mut saved) = serde_json::to_value(&*outcome) {
+        if let Some(m) = saved["mismatches"].as_array_mut() {
+            m.truncate(SHOWN_MISMATCHES);
+        }
+        crate::state::save(crate_dir, crate::state::LAST_DIFF, &saved);
+    }
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -1535,6 +1559,7 @@ pub fn diff_full(opts: &DiffOptions) -> Result<DiffOutcome> {
     );
     if opts.module.is_none() {
         outcome.trend = crate::recording::track(opts.crate_dir, outcome.passed, outcome.total);
+        keep_last(opts.crate_dir, &mut outcome);
     }
     Ok(outcome)
 }
@@ -1627,6 +1652,7 @@ fn diff_after(opts: &DiffOptions, exact: DiffOutcome) -> Result<DiffOutcome> {
     );
     if opts.module.is_none() {
         outcome.trend = crate::recording::track(opts.crate_dir, outcome.passed, outcome.total);
+        keep_last(opts.crate_dir, &mut outcome);
     }
     Ok(outcome)
 }

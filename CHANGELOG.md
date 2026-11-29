@@ -73,6 +73,29 @@
   and the GitHub Action fails when its `crates` input is empty.
 - `crates.toml`: `fit = "good"` is now `partial` for dayjs/moment, lodash, minimist/yargs,
   fast-xml-parser, pino, marked and ora; PHP's `symfony/yaml` maps to `serde_yaml_ng`.
+- `bridge` keeps a Java method in Java when it reads the clock (`System.currentTimeMillis`,
+  `Instant.now`, ...) or the machine's default locale, time zone or charset, since a port would read
+  the machine it runs on (#745, #1036 by @XiaoBinGan).
+- Steadier `--json` for scripts, CI and other tools. Every result says which JSON it is
+  (`"schema": "rust-anything/gate@1"` and likewise for `map`, `diff`, `enable`, `disable`,
+  `report`), and `gate`, `diff`, `report`, `enable` and `disable` say when they ran (`at`, UTC).
+  `gate`, `diff` and `report` also print `port`, a hash of the port's `src/`, `Cargo.toml`,
+  `cases.jsonl`, `known-diffs.jsonl` and `rust-anything.json`, so a saved result can be matched
+  to the port it was made on.
+  - `gate` saves its last result in `<crate>/.rust-anything/last-gate.json`, lists the failed
+    check names in `failed`, gives the behavior check as numbers (`"behavior": {"matched",
+    "total"}`) and writes paths relative to the repository. `gate --json-events` prints each check
+    as a JSON line as soon as it is known, then a `result` line.
+  - `diff` saves its last result, groups and trend included, in
+    `<crate>/.rust-anything/last-diff.json`.
+  - `report` writes `report.json` next to `REPORT.md` and `card.svg`, with `language_id` next to
+    the display name.
+  - `map --json` says whether each unit is on (`enabled`), its `port`, `language_name`, and the
+    last gate and diff with their time and port version.
+  - A failure under `--json` prints `{"schema": "rust-anything/error@1", "error": {"code",
+    "message"}}` on stdout as well as the usual line on stderr; codes are `cases_mismatch`,
+    `not_bridged`, `not_recorded`, `not_found` and `failed`.
+  - `rust-anything --version --json` prints the version and the schema of every output.
 
 - `analyze` looks type aliases up by name instead of scanning every type in scope, which was most
   of its time on large TypeScript repositories (#1032, #1033 by @XiaoBinGan).

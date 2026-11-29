@@ -20,9 +20,15 @@ pub const SCHEMA: &str = "rust-anything/report@1";
 #[derive(Debug, Serialize)]
 pub struct Card {
     pub schema: &'static str,
+    /// When the report ran, UTC.
+    pub at: String,
+    /// The port version it ran on ([`crate::state::port_version`]).
+    pub port: String,
     pub crate_name: String,
     pub unit: String,
+    /// The language's display name; `language_id` is the id `map` prints.
     pub language: String,
+    pub language_id: String,
     pub functions: Vec<String>,
     pub cases: usize,
     /// Cases that match the original, the ones `known-diffs.jsonl` accepts included.
@@ -161,9 +167,12 @@ pub fn report(opts: &Options) -> Result<Card> {
     std::fs::create_dir_all(&out).with_context(|| format!("creating {}", out.display()))?;
     let card = Card {
         schema: SCHEMA,
+        at: crate::state::now(),
+        port: crate::state::port_version(&crate_dir),
         crate_name: manifest.crate_name.clone(),
         unit: manifest.unit.clone(),
         language: manifest.language.name().to_string(),
+        language_id: format!("{:?}", manifest.language).to_lowercase(),
         functions: manifest.exports.iter().map(|f| f.name.clone()).collect(),
         cases: diff.total,
         matched: diff.passed,
@@ -193,6 +202,10 @@ pub fn report(opts: &Options) -> Result<Card> {
     };
     std::fs::write(&card.svg, svg(&card))?;
     std::fs::write(&card.markdown, markdown(&card))?;
+    std::fs::write(
+        out.join("report.json"),
+        serde_json::to_string_pretty(&card)? + "\n",
+    )?;
     Ok(card)
 }
 
@@ -628,9 +641,12 @@ mod tests {
     fn card() -> Card {
         Card {
             schema: SCHEMA,
+            at: "2026-11-28T10:00:00Z".into(),
+            port: "0123456789abcdef".into(),
             crate_name: "fuzzy-rs".into(),
             unit: "app.py".into(),
             language: "Python".into(),
+            language_id: "python".into(),
             functions: vec!["dedupe".into()],
             cases: 412,
             matched: 412,

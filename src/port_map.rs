@@ -14,6 +14,8 @@ pub const MAP_FILE: &str = "rust/PORT_MAP.md";
 
 #[derive(Debug, Serialize)]
 pub struct PortMap {
+    /// Version of this JSON ([`crate::state::schema`]).
+    pub schema: String,
     pub root: PathBuf,
     pub ports: Vec<Port>,
     pub not_ported: Vec<Unported>,
@@ -48,14 +50,27 @@ pub struct Port {
     pub unit: String,
     #[serde(rename = "crate")]
     pub crate_dir: String,
+    /// The language id (`ts`, `python`, ...); `language_name` is how people write it.
     pub language: String,
+    pub language_name: String,
     pub kind: String,
+    /// The port version now ([`crate::state::port_version`]); a saved gate or diff with another
+    /// `port` was made before the port last changed.
+    pub port: String,
+    /// The original calls Rust now (`enable` added its block).
+    pub enabled: bool,
     pub in_rust: Vec<String>,
     pub kept_in_original: Vec<String>,
     pub cases: usize,
     pub recorded: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_diff: Option<(usize, usize)>,
+    /// When that diff ran and on which port version, from `.rust-anything/last-diff.json`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_diff_at: Option<Saved>,
+    /// The last `gate`, from `.rust-anything/last-gate.json`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_gate: Option<LastGate>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub changed_upstream: Option<String>,
     /// Why the recording cannot be trusted besides a changed original: its fingerprint file is
@@ -66,6 +81,23 @@ pub struct Port {
     /// The last `enable`, `disable`, `app wire` or `app lift` of this crate in the audit log.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_change: Option<crate::audit::Entry>,
+}
+
+#[derive(Debug, Clone, Serialize, serde::Deserialize, PartialEq)]
+pub struct Saved {
+    pub at: String,
+    pub port: String,
+}
+
+#[derive(Debug, Clone, Serialize, serde::Deserialize, PartialEq)]
+pub struct LastGate {
+    pub passed: bool,
+    #[serde(default)]
+    pub failed: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub behavior: Option<crate::audit::Count>,
+    pub at: String,
+    pub port: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -230,6 +262,7 @@ pub fn map(root: &Path, extra: &[PathBuf]) -> Result<PortMap> {
     };
 
     Ok(PortMap {
+        schema: crate::state::schema("map"),
         glue: glue(&root),
         root,
         ports,
@@ -269,12 +302,17 @@ fn port(root: &Path, dir: &Path, m: &Manifest, log: &[crate::audit::Entry]) -> P
         last_change: crate::audit::last_switch(log, &logged_dir, &m.crate_name).cloned(),
         crate_dir,
         language: format!("{:?}", m.language).to_lowercase(),
+        language_name: m.language.name().to_string(),
         kind: kind_str(m.kind),
+        port: crate::state::port_version(dir),
+        enabled: crate::enable::is_supported(m) && crate::enable::is_enabled(dir).unwrap_or(false),
         in_rust,
         kept_in_original,
         cases,
         recorded: dir.join(recording::RECORDED_FROM).is_file(),
         last_diff: recording::last_diff(dir),
+        last_diff_at: crate::state::load(dir, crate::state::LAST_DIFF),
+        last_gate: crate::state::load(dir, crate::state::LAST_GATE),
         changed_upstream: recording::stale(dir, m),
         recording_problems: recording::verify(dir, m, recording::VerifyOptions::default())
             .problems
@@ -570,6 +608,7 @@ mod tests {
 
     fn empty_map() -> PortMap {
         PortMap {
+            schema: crate::state::schema("map"),
             root: PathBuf::from("empty"),
             ports: Vec::new(),
             not_ported: Vec::new(),
