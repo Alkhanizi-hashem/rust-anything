@@ -1361,11 +1361,11 @@ pub fn driver(m: &Manifest, import_path: &str) -> String {
         }
         let ok = match results.len() {
             0 => "nil".to_string(),
-            1 => "rustAnythingEncode(r0)".to_string(),
+            1 => "driverEncode(r0)".to_string(),
             n => format!(
                 "[]any{{{}}}",
                 (0..n)
-                    .map(|i| format!("rustAnythingEncode(r{i})"))
+                    .map(|i| format!("driverEncode(r{i})"))
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
@@ -1402,13 +1402,145 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"reflect"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	pkg "IMPORT_PATH"
 )
 
 var _ = errors.New
+
+// driverEncode is rustAnythingEncode at any depth. encoding/json refuses NaN and infinities
+// wherever they sit, and rewrites a string that is not valid UTF-8 to U+FFFD: both would drop or
+// blur a recorded case. Floats become {"$num": ...} markers and such a string becomes
+// {"$bytes": [...]}. Values json.Marshal already carries are returned untouched, so their key
+// order and shape stay as before.
+func driverEncode(v any) any {
+	v = rustAnythingEncode(v)
+	text, err := json.Marshal(v)
+	if err == nil && !bytes.Contains(text, []byte(`\ufffd`)) {
+		return v
+	}
+	return deepEncode(reflect.ValueOf(v), 0)
+}
+
+type orderedField struct {
+	name  string
+	value any
+}
+
+// orderedObject is a struct as JSON, its fields in declaration order.
+type orderedObject []orderedField
+
+func (o orderedObject) MarshalJSON() ([]byte, error) {
+	var out bytes.Buffer
+	out.WriteByte('{')
+	for i, f := range o {
+		if i > 0 {
+			out.WriteByte(',')
+		}
+		name, _ := json.Marshal(f.name)
+		value, err := json.Marshal(f.value)
+		if err != nil {
+			return nil, err
+		}
+		out.Write(name)
+		out.WriteByte(':')
+		out.Write(value)
+	}
+	out.WriteByte('}')
+	return out.Bytes(), nil
+}
+
+func deepEncode(v reflect.Value, depth int) any {
+	if !v.IsValid() {
+		return nil
+	}
+	if depth > 64 {
+		return v.Interface()
+	}
+	if v.CanInterface() {
+		if _, ok := v.Interface().(json.Marshaler); ok {
+			return v.Interface()
+		}
+	}
+	switch v.Kind() {
+	case reflect.Float32, reflect.Float64:
+		return rustAnythingEncode(v.Float())
+	case reflect.String:
+		text := v.String()
+		if utf8.ValidString(text) {
+			return text
+		}
+		raw := make([]int, len(text))
+		for i := 0; i < len(text); i++ {
+			raw[i] = int(text[i])
+		}
+		return map[string]any{"$bytes": raw}
+	case reflect.Pointer, reflect.Interface:
+		if v.IsNil() {
+			return nil
+		}
+		return deepEncode(v.Elem(), depth+1)
+	case reflect.Slice, reflect.Array:
+		if v.Kind() == reflect.Slice && v.IsNil() {
+			return nil
+		}
+		if v.Type().Elem().Kind() == reflect.Uint8 {
+			return v.Interface()
+		}
+		out := make([]any, v.Len())
+		for i := range out {
+			out[i] = deepEncode(v.Index(i), depth+1)
+		}
+		return out
+	case reflect.Map:
+		if v.IsNil() {
+			return nil
+		}
+		if v.Type().Key().Kind() != reflect.String {
+			return v.Interface()
+		}
+		out := map[string]any{}
+		for it := v.MapRange(); it.Next(); {
+			out[it.Key().String()] = deepEncode(it.Value(), depth+1)
+		}
+		return out
+	case reflect.Struct:
+		return encodeStruct(v, depth, orderedObject{})
+	}
+	return v.Interface()
+}
+
+// encodeStruct adds the exported fields of a struct as encoding/json names them.
+func encodeStruct(v reflect.Value, depth int, out orderedObject) orderedObject {
+	t := v.Type()
+	for i := 0; i < t.NumField(); i++ {
+		field := t.Field(i)
+		tag := field.Tag.Get("json")
+		name, options, _ := strings.Cut(tag, ",")
+		if tag == "-" || (!field.IsExported() && !field.Anonymous) {
+			continue
+		}
+		if field.Anonymous && name == "" && field.Type.Kind() == reflect.Struct {
+			out = encodeStruct(v.Field(i), depth+1, out)
+			continue
+		}
+		if !field.IsExported() {
+			continue
+		}
+		if name == "" {
+			name = field.Name
+		}
+		if strings.Contains(options, "omitempty") && v.Field(i).IsZero() {
+			continue
+		}
+		out = append(out, orderedField{name, deepEncode(v.Field(i), depth+1)})
+	}
+	return out
+}
 
 // SENTINELS
 
@@ -2103,5 +2235,106 @@ func Echo(s string) (string, error) { return s, nil }
         assert!(!rs.contains("run(|| port::pong())"), "{rs}");
         assert!(rs.contains("match run(|| Ok(port::pure_pong()))"), "{rs}");
         assert!(rs.contains("match run(|| port::echo(ra_arg0))"), "{rs}");
+    }
+
+    /// Results `encoding/json` cannot carry used to drop the whole case from the recording: a NaN
+    /// inside a slice or a struct, and a string cut in the middle of a rune.
+    #[test]
+    fn record_keeps_nested_non_finite_floats_and_invalid_utf8() {
+        if std::process::Command::new("go")
+            .arg("version")
+            .output()
+            .is_err()
+        {
+            return;
+        }
+        let dir =
+            std::env::temp_dir().join(format!("rust-anything-go-encode-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("calc")).unwrap();
+        std::fs::create_dir_all(dir.join("drv")).unwrap();
+        let src = r#"package calc
+
+import "math"
+
+type Pair struct {
+	A float64
+	B string `json:"b"`
+}
+
+func Ratios(n int) []float64 { return []float64{1, math.NaN(), math.Inf(1)} }
+func Pairing(n int) Pair     { return Pair{A: math.NaN(), B: "x"} }
+func Fine(n int) Pair        { return Pair{A: 2, B: "y"} }
+func Cut(s string, n int) string { return s[:n] }
+"#;
+        std::fs::write(dir.join("go.mod"), "module example.com/app\n\ngo 1.22\n").unwrap();
+        std::fs::write(dir.join("calc/calc.go"), src).unwrap();
+        let manifest = Manifest {
+            schema: String::new(),
+            root: dir.clone(),
+            root_written: None,
+            unit: "calc/".into(),
+            language: crate::lang::Lang::Go,
+            kind: crate::bridge::Kind::Ffi,
+            crate_name: "calc-rs".into(),
+            exports: crate::lang::go::exports("calc/calc.go", src),
+            classes: vec![],
+            js_only: vec![],
+            batches: vec![],
+            allocator: Default::default(),
+            float_tolerance: None,
+            ignore_key_order: false,
+            end_state: None,
+        };
+        std::fs::write(
+            dir.join("drv/main.go"),
+            driver(&manifest, "example.com/app/calc"),
+        )
+        .unwrap();
+        let inputs = dir.join("inputs.json");
+        std::fs::write(
+            &inputs,
+            r#"[{"fn":"Ratios","args":[1]},{"fn":"Pairing","args":[1]},{"fn":"Fine","args":[1]},{"fn":"Cut","args":["h\u00e9llo",2]}]"#,
+        )
+        .unwrap();
+        let out = dir.join("out.jsonl");
+        let status = std::process::Command::new("go")
+            .current_dir(&dir)
+            .args(["run", "./drv", "record"])
+            .arg(&inputs)
+            .arg(&out)
+            .status()
+            .unwrap();
+        assert!(status.success(), "go driver record failed to run");
+        let lines: Vec<serde_json::Value> = std::fs::read_to_string(&out)
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(lines.len(), 4, "every case is recorded: {lines:?}");
+        let nan = serde_json::json!({"$num": "NaN"});
+        let inf = serde_json::json!({"$num": "Infinity"});
+        assert_eq!(
+            lines[0]["ok"],
+            serde_json::json!([1, nan, inf]),
+            "{lines:?}"
+        );
+        assert_eq!(
+            lines[1]["ok"],
+            serde_json::json!({"A": nan, "b": "x"}),
+            "{lines:?}"
+        );
+        // A struct json.Marshal can carry is left as it was.
+        assert_eq!(
+            lines[2]["ok"],
+            serde_json::json!({"A": 2, "b": "y"}),
+            "{lines:?}"
+        );
+        assert_eq!(
+            lines[3]["ok"],
+            serde_json::json!({"$bytes": [104, 195]}),
+            "{lines:?}"
+        );
     }
 }

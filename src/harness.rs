@@ -977,26 +977,82 @@ fn stale_build(crate_dir: &Path, manifest: &Manifest) -> Option<PathBuf> {
         Kind::Ffi if manifest.language == crate::lang::Lang::Swift => {
             crate::harness_swift::built_file(crate_dir, manifest)?
         }
+        // The libraries Go, Java, Kotlin and C load from `target/release`, the Ruby extension
+        // beside its wrapper, and the wasm module in `pkg/`.
+        Kind::CAbi => crate::harness_c::built_library(crate_dir, manifest).ok()?,
+        Kind::Ffi
+            if matches!(
+                manifest.language,
+                crate::lang::Lang::Go | crate::lang::Lang::Java | crate::lang::Lang::Kotlin
+            ) =>
+        {
+            crate::harness_c::built_library(crate_dir, manifest).ok()?
+        }
+        Kind::Ffi if manifest.language == crate::lang::Lang::Ruby => ["so", "bundle"]
+            .iter()
+            .map(|ext| crate_dir.join(format!("ruby/{}_native.{ext}", manifest.lib_name())))
+            .find(|p| p.exists())?,
+        Kind::Wasm => {
+            let pkg = crate_dir.join("pkg");
+            let wasm = pkg.join(format!("{}_bg.wasm", manifest.lib_name()));
+            if wasm.exists() {
+                wasm
+            } else {
+                pkg.join(format!("{}.js", manifest.lib_name()))
+            }
+        }
         _ => return None,
     };
     sources_newer_than(crate_dir, &built).then_some(built)
 }
 
-/// True when `Cargo.toml` or any `.rs` file under `src/` is newer than `built`.
+/// True when the crate's `Cargo.toml`, `Cargo.lock`, `build.rs` or any `.rs` file under `src/`,
+/// or the same of a crate it depends on by `path` (a split port, the crates a front door wires
+/// in), is newer than `built`.
 pub(crate) fn sources_newer_than(crate_dir: &Path, built: &Path) -> bool {
     let Ok(built_at) = std::fs::metadata(built).and_then(|m| m.modified()) else {
         return false;
     };
-    let mut sources = vec![crate_dir.join("Cargo.toml")];
-    sources.extend(
-        walkdir_rs(&crate_dir.join("src"))
-            .into_iter()
-            .filter(|p| p.extension().is_some_and(|e| e == "rs")),
+    let mut sources = Vec::new();
+    crate_sources(
+        crate_dir,
+        &mut std::collections::BTreeSet::new(),
+        &mut sources,
     );
     sources
         .iter()
         .filter_map(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
         .any(|changed| changed > built_at)
+}
+
+/// The files a crate is built from: its manifest, lockfile, build script and sources, then those
+/// of each path dependency.
+fn crate_sources(
+    dir: &Path,
+    seen: &mut std::collections::BTreeSet<PathBuf>,
+    out: &mut Vec<PathBuf>,
+) {
+    let key = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+    if !seen.insert(key) {
+        return;
+    }
+    out.extend(["Cargo.toml", "Cargo.lock", "build.rs"].map(|f| dir.join(f)));
+    out.extend(
+        walkdir_rs(&dir.join("src"))
+            .into_iter()
+            .filter(|p| p.extension().is_some_and(|e| e == "rs")),
+    );
+    let Ok(manifest) = std::fs::read_to_string(dir.join("Cargo.toml")) else {
+        return;
+    };
+    static PATH: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let path = PATH.get_or_init(|| regex::Regex::new(r#"\bpath\s*=\s*"([^"]+)""#).unwrap());
+    for found in path.captures_iter(&manifest) {
+        let dependency = dir.join(&found[1]);
+        if dependency.join("Cargo.toml").is_file() {
+            crate_sources(&dependency, seen, out);
+        }
+    }
 }
 
 fn walkdir_rs(dir: &Path) -> Vec<PathBuf> {

@@ -376,3 +376,118 @@ fn a_port_must_throw_the_recorded_error_class_and_never_panic() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// A crate directory for `language`/`kind` whose built library (`library`, relative to it) is
+/// older than `src/port.rs` (or than `touch`, a path dependency's source).
+fn stale_crate(
+    name: &str,
+    language: &str,
+    kind: &str,
+    library: &str,
+    with_dependency: bool,
+) -> PathBuf {
+    let dir =
+        std::env::temp_dir().join(format!("rust-anything-stale-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    let manifest = serde_json::json!({
+        "schema": "rust-anything/bridge@1",
+        "root": ".",
+        "unit": "test",
+        "language": language,
+        "kind": kind,
+        "crate_name": "test-rs",
+        "exports": []
+    });
+    std::fs::write(
+        dir.join(rust_anything::bridge::MANIFEST),
+        manifest.to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join(harness::CASES),
+        "{\"fn\":\"test\",\"args\":[],\"ok\":1}\n",
+    )
+    .unwrap();
+    let dependency = if with_dependency {
+        let sibling = dir.join("dep");
+        std::fs::create_dir_all(sibling.join("src")).unwrap();
+        std::fs::write(sibling.join("Cargo.toml"), "[package]\nname = \"dep\"\n").unwrap();
+        std::fs::write(sibling.join("src/lib.rs"), "").unwrap();
+        std::fs::write(
+            dir.join("Cargo.toml"),
+            "[package]\nname = \"test-rs\"\n[dependencies]\ndep = { path = \"dep\" }\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("src/port.rs"), "").unwrap();
+        Some(sibling.join("src/lib.rs"))
+    } else {
+        std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"test-rs\"\n").unwrap();
+        std::fs::write(dir.join("src/port.rs"), "").unwrap();
+        None
+    };
+    let built = dir.join(library);
+    std::fs::create_dir_all(built.parent().unwrap()).unwrap();
+    std::fs::write(&built, "").unwrap();
+    // The library was built a minute ago; the port, or the crate it depends on, changed since.
+    let now = std::time::SystemTime::now();
+    let set = |path: &Path, at: std::time::SystemTime| {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(at)
+            .unwrap();
+    };
+    let minute = std::time::Duration::from_secs(60);
+    set(&built, now - minute);
+    for old in ["Cargo.toml", "src/port.rs"] {
+        set(&dir.join(old), now - 2 * minute);
+    }
+    set(&dir.join(rust_anything::bridge::MANIFEST), now - 2 * minute);
+    match dependency {
+        Some(source) => set(&source, now),
+        None => set(&dir.join("src/port.rs"), now),
+    }
+    dir
+}
+
+/// A forgotten `build` must be noticed for every kind of crate, not only napi and PyO3: the
+/// previous port would be tested and its verdict shown as this one's.
+#[test]
+fn diff_refuses_a_library_older_than_the_port_for_every_kind() {
+    let shapes = [
+        ("wasm", "ts", "wasm", "pkg/test_rs.js", false),
+        ("go", "go", "ffi", "target/release/libtest_rs.so", false),
+        ("c", "c", "c-abi", "target/release/libtest_rs.so", false),
+        ("java", "java", "ffi", "target/release/libtest_rs.so", false),
+        (
+            "kotlin",
+            "kotlin",
+            "ffi",
+            "target/release/libtest_rs.so",
+            false,
+        ),
+        ("ruby", "ruby", "ffi", "ruby/test_rs_native.so", false),
+        // The port lives in a crate it depends on by path.
+        ("split", "go", "ffi", "target/release/libtest_rs.so", true),
+    ];
+    for (name, language, kind, library, split) in shapes {
+        let dir = stale_crate(name, language, kind, library, split);
+        let error = harness::diff(&DiffOptions {
+            crate_dir: &dir,
+            module: None,
+            ignore_key_order: false,
+            float_tolerance: None,
+            node_args: &[],
+        })
+        .unwrap_err()
+        .to_string();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            error.contains("older than the crate's sources")
+                && error.contains("rust-anything build"),
+            "{name}: {error}"
+        );
+    }
+}
