@@ -129,7 +129,8 @@ for every list type, and an `Iterable` has none. The wrapper copies it with
 parameter in `mcp.rs`, and `tests/tools.rs` (`every_tool_parameter_has_a_cli_option_and_back`) failed only in a
 full `cargo test`. After adding a CLI option, add the tool parameter, run `UPDATE_TOOLS_DOC=1 cargo test --test tools`,
 and run the whole suite, not the tests of the file you touched. The Java app tests need
-`env -u JAVA_TOOL_OPTIONS LC_ALL=C.UTF-8` in a container that sets a proxy banner and no locale.
+`env -u JAVA_TOOL_OPTIONS -u _JAVA_OPTIONS LC_ALL=C.UTF-8` in a container that sets a proxy banner (either variable prints
+"Picked up ..." on stderr, which the replay compares) and no locale; `cargo test --no-fail-fast` runs every target.
 
 **`analyze` skipped Bazel's whole main tree.** The Java walker skipped every folder named `build`, and
 Bazel's code is in `com/google/devtools/build/...`: 1,117 of 5,889 files were read (74 units instead of 277), and
