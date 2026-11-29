@@ -35,7 +35,7 @@ export function faviconPlugin() {
   }
 }
 
-const LOCALE_CODES = ['en', 'tr', 'zh', 'zh-tw', 'de', 'fr', 'ru', 'uk', 'ja', 'ko', 'az', 'uz', 'kk', 'ky', 'tk', 'tt', 'pt', 'ar', 'fa', 'vi', 'hi', 'es', 'it', 'id']
+const LOCALE_CODES = ['en', 'tr', 'zh', 'zh-tw', 'de', 'fr', 'ru', 'uk', 'ja', 'ko', 'az', 'uz', 'kk', 'ky', 'tk', 'tt', 'pt', 'ar', 'fa', 'vi', 'hi', 'es', 'it', 'id', 'ta']
 
 function searchEntries(locale = 'en') {
   const prefix = locale === 'en' ? '/docs/' : `/${locale}/docs/`

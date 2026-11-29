@@ -707,7 +707,7 @@
 }
 .cmd-row {
   display: grid;
-  grid-template-columns: minmax(0, 15rem) 6.5rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 15rem) minmax(6.5rem, max-content) minmax(0, 1fr);
   gap: 16px;
   align-items: center;
   padding: 14px 20px;
@@ -736,6 +736,7 @@
   border-radius: 999px;
   font-size: 12px;
   color: var(--fg);
+  white-space: nowrap;
 }
 .chip::before {
   content: '';

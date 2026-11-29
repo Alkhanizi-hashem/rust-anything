@@ -6,6 +6,7 @@ import CONTRIBUTORS from '../../content/contributors.json'
 import './landing.css'
 
 const STEP_CMDS = ['record', 'bridge', 'diff, gate', 'app lift']
+const CMD_TONES = ['ports', 'records', 'checks', 'blocks', 'ships'] as const
 
 const HOW_DOCS = [
   [['Record', '/docs/concepts/record'], ['Coverage', '/docs/concepts/coverage']],
@@ -159,10 +160,10 @@ export default function Home({ hero, install, locale = 'en' }: { hero: React.Rea
             ))}
           </ol>
           <div className="cmd-table">
-            {m.commands.map((c) => (
+            {m.commands.map((c, i) => (
               <div key={c.cmd} className="cmd-row">
                 <code>{c.cmd}</code>
-                <span className={`chip c-${c.tag.toLowerCase()}`}>{c.tag}</span>
+                <span className={`chip c-${CMD_TONES[i] ?? c.tag.toLowerCase()}`}>{c.tag}</span>
                 <span className="cmd-text">{c.text}</span>
               </div>
             ))}

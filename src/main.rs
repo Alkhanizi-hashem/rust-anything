@@ -537,8 +537,9 @@ enum Cmd {
 #[derive(Subcommand)]
 #[allow(clippy::large_enum_variant)]
 enum AppCmd {
-    /// Run the original CLI on cases (its own examples, `--inputs`, semantic traps), twice
-    /// each, and store them as trycmd files in `<repo>/rust/app-cases/`.
+    /// Run the original CLI or server on cases (its own examples, `--inputs`, semantic traps),
+    /// twice each, and store them in `<repo>/rust/app-cases/`: trycmd files for a CLI, HTTP
+    /// cases in `http/` for a server.
     /// `rust-anything app record . -- python3 cli.py`
     Record {
         /// Repository root.
@@ -731,9 +732,11 @@ enum AppCmd {
         #[arg(long)]
         json: bool,
     },
-    /// Scaffold `<repo>/rust/app`, the Rust binary that owns the CLI's entry point: a clap parser
-    /// for the recorded commands and flags, every command running the original until a unit is
-    /// wired. Builds it and replays the cases (100% passed, 100% fallback).
+    /// Scaffold `<repo>/rust/app`, the Rust entry point for a CLI, server or library. A CLI gets
+    /// a clap parser for the recorded commands and flags, every command running the original
+    /// until a unit is wired; a server gets an axum app that starts the original and proxies
+    /// every route no unit answers; a library gets a crate re-exporting each wired unit's port.
+    /// Builds it and replays the cases (100% passed, 100% fallback).
     FrontDoor {
         /// Repository root.
         #[arg(default_value = ".")]
@@ -810,18 +813,29 @@ enum AppCmd {
 /// `3 distinct differences in 41 cases:` and a line per difference, most cases first.
 /// `cases` is the number of distinct failing cases: one case can differ in two ways, so it
 /// cannot be summed from the groups.
-fn say_groups(groups: &[rust_anything::mismatch::Group], cases: usize) {
+fn group_lines(groups: &[rust_anything::mismatch::Group], cases: usize) -> Vec<String> {
     if groups.is_empty() {
-        return;
+        return Vec::new();
     }
-    say!(
+    let mut lines = vec![format!(
         "{} in {}:",
         counted(groups.len(), "distinct difference"),
         counted(cases, "case")
-    );
+    )];
     for g in groups {
-        say!("  {:>4}  {}  {}", g.cases, g.id, g.label());
+        lines.push(format!("  {:>4}  {}  {}", g.cases, g.id, g.label()));
     }
+    lines
+}
+
+fn say_groups(groups: &[rust_anything::mismatch::Group], cases: usize) {
+    for line in group_lines(groups, cases) {
+        say!("{line}");
+    }
+}
+
+fn diff_group_lines(d: &harness::DiffOutcome) -> Vec<String> {
+    group_lines(&d.groups, d.failed)
 }
 
 fn say_replay(replay: &app::ReplayOutcome) {
@@ -850,6 +864,29 @@ fn say_replay(replay: &app::ReplayOutcome) {
         say!("- ... and {} more", replay.failures.len() - 20);
     }
     say!("Report: {}", replay.report.display());
+}
+
+/// Summary lines printed below the `bench` table.
+fn bench_summary_lines(rows: &[harness::BenchRow], v: &harness::Verdict) -> Vec<String> {
+    let compared = rows.len().saturating_sub(v.left_out.len());
+    let mut lines = vec![String::new()];
+    if compared > 0 {
+        lines.push(format!(
+            "Timed as callers call it, crossing included. Overall {} (geometric mean); {} of {} {} at least 1.1x faster.",
+            harness::speed_phrase(v.speedup),
+            v.faster.len(),
+            compared,
+            if compared == 1 { "function" } else { "functions" }
+        ));
+    }
+    if !v.left_out.is_empty() {
+        lines.push(format!(
+            "Left out of the overall: {} (their recorded cases do not all match, so their time is the cost of failing, not of the work; run `diff`).",
+            v.left_out.join(", ")
+        ));
+    }
+    lines.push(v.advice.clone());
+    lines
 }
 
 /// `n` and `word`, with an `s` unless `n` is one.
@@ -1272,7 +1309,9 @@ fn run() -> Result<ExitCode> {
                 if !d.missing.is_empty() {
                     say!("Missing exports: {}", d.missing.join(", "));
                 }
-                say_groups(&d.groups, d.mismatches.len());
+                for line in diff_group_lines(&d) {
+                    say!("{line}");
+                }
                 for m in &d.mismatches {
                     if m.get("case").is_some() {
                         say!(
@@ -1344,13 +1383,16 @@ fn run() -> Result<ExitCode> {
                 say!("{}", serde_json::to_string_pretty(&f)?);
             } else {
                 say!("Seed {} (replay with --seed {})", f.seed, f.seed);
-                say!(
-                    "{}/{} fresh cases match ({} round{})",
-                    f.passed,
-                    f.cases,
-                    f.rounds,
-                    if f.rounds == 1 { "" } else { "s" }
-                );
+                let rounds = format!("{} round{}", f.rounds, if f.rounds == 1 { "" } else { "s" });
+                if f.cases == 0 {
+                    // "0/0 fresh cases match" reads as a pass, and nothing was tested.
+                    say!(
+                        "No fresh cases ({rounds}): every case it generated is already in the \
+                         recording. Try a larger --cases or another --seed."
+                    );
+                } else {
+                    say!("{}/{} fresh cases match ({rounds})", f.passed, f.cases);
+                }
                 if !f.missing.is_empty() {
                     say!("Missing exports: {}", f.missing.join(", "));
                 }
@@ -1426,26 +1468,9 @@ fn run() -> Result<ExitCode> {
                     .map(|m| m.language)
                     .unwrap_or_default();
                 let v = harness::verdict(&rows, lang);
-                let compared = rows.len() - v.left_out.len();
-                let noun = if compared == 1 {
-                    "function"
-                } else {
-                    "functions"
-                };
-                say!(
-                    "\nTimed as callers call it, crossing included. Overall {} (geometric mean); {} of {} {} at least 1.1x faster.",
-                    harness::speed_phrase(v.speedup),
-                    v.faster.len(),
-                    compared,
-                    noun
-                );
-                if !v.left_out.is_empty() {
-                    say!(
-                        "Left out of the overall: {} (their recorded cases do not all match, so their time is the cost of failing, not of the work; run `diff`).",
-                        v.left_out.join(", ")
-                    );
+                for line in bench_summary_lines(&rows, &v) {
+                    say!("{line}");
                 }
-                say!("{}", v.advice);
             }
         }
         Cmd::Profile {
@@ -1547,15 +1572,20 @@ fn run() -> Result<ExitCode> {
             if json {
                 say!("{}", serde_json::to_string_pretty(&on)?);
             } else {
-                say!(
-                    "On: {} {} in Rust",
-                    on.functions.join(", "),
-                    if on.functions.len() == 1 {
-                        "runs"
-                    } else {
-                        "run"
-                    }
-                );
+                if on.files.is_empty() {
+                    // As `disable` says for a unit that was not on: nothing was written.
+                    say!("{} was already on; nothing changed", on.crate_name);
+                } else {
+                    say!(
+                        "On: {} {} in Rust",
+                        on.functions.join(", "),
+                        if on.functions.len() == 1 {
+                            "runs"
+                        } else {
+                            "run"
+                        }
+                    );
+                }
                 for f in &on.files {
                     say!("  {}", f.display());
                 }
@@ -1784,10 +1814,16 @@ fn run() -> Result<ExitCode> {
                 if let Some(dir) = path.parent() {
                     std::fs::create_dir_all(dir)?;
                 }
-                std::fs::write(&path, rust_anything::port_map::markdown(&map))?;
+                std::fs::write(
+                    &path,
+                    rust_anything::port_map::markdown_with(&map, &repo, true),
+                )?;
                 say!("Wrote {}", path.display());
             } else {
-                say_raw!("{}", rust_anything::port_map::markdown(&map));
+                say_raw!(
+                    "{}",
+                    rust_anything::port_map::markdown_with(&map, &repo, false)
+                );
             }
             if check && map.changed() > 0 {
                 return Ok(ExitCode::FAILURE);
@@ -1825,10 +1861,7 @@ fn run() -> Result<ExitCode> {
                 }
                 if add.is_empty() {
                     if outcome.rules.is_empty() {
-                        say!(
-                            "No port rules yet in {}. Add one with `rust-anything rules --add \"...\"`.",
-                            outcome.file.display()
-                        );
+                        say!("{}", rules_empty_hint(&root, &outcome.file));
                     } else {
                         say!("{}:", outcome.file.display());
                         for rule in &outcome.rules {
@@ -2325,10 +2358,157 @@ fn absolute(arg: &str) -> Result<PathBuf, String> {
     std::path::absolute(arg).map_err(|e| e.to_string())
 }
 
+fn rules_empty_hint(root: &std::path::Path, file: &std::path::Path) -> String {
+    format!(
+        "No port rules yet in {}. Add one with `rust-anything rules{} --add \"...\"`.",
+        file.display(),
+        rust_anything::app::cli_root_arg(root)
+    )
+}
+
 #[cfg(test)]
 mod tests {
-    use super::recorded_summary;
+    use super::{
+        bench_summary_lines, diff_group_lines, group_lines, recorded_summary, rules_empty_hint,
+    };
+    use rust_anything::harness::{BenchRow, DiffOutcome, verdict};
+    use rust_anything::lang::Lang;
+    use rust_anything::mismatch::Group;
+    use serde_json::json;
     use std::path::Path;
+
+    fn bench_row(name: &str, speedup: f64, failing: bool) -> BenchRow {
+        BenchRow {
+            name: name.into(),
+            cases: 10,
+            original_ns: speedup * 100.0,
+            rust_ns: 100.0,
+            speedup,
+            failing,
+        }
+    }
+
+    fn sample_group(id: &str, function: &str, cases: usize) -> Group {
+        Group {
+            id: id.into(),
+            function: Some(function.into()),
+            channel: "return vs throw".into(),
+            path: None,
+            kind: "type".into(),
+            cases,
+            example: json!({}),
+        }
+    }
+
+    #[test]
+    fn bench_summary_omits_overall_when_nothing_is_compared() {
+        let all_failing = vec![
+            bench_row("rangeOf", 0.01, true),
+            bench_row("words", 0.02, true),
+            bench_row("count", 0.03, true),
+        ];
+        let v_all = verdict(&all_failing, Lang::Ts);
+        let lines_all = bench_summary_lines(&all_failing, &v_all);
+        let joined_all = lines_all.join("\n");
+        assert!(!joined_all.contains("Overall"), "{joined_all}");
+        assert!(!joined_all.contains("0 of 0"), "{joined_all}");
+        assert_eq!(
+            lines_all,
+            vec![
+                String::new(),
+                "Left out of the overall: rangeOf, words, count (their recorded cases do not all match, so their time is the cost of failing, not of the work; run `diff`).".to_string(),
+                "Nothing to compare: no function matches all its recorded cases yet. Run `diff`.".to_string(),
+            ]
+        );
+
+        let empty: Vec<BenchRow> = Vec::new();
+        let v_empty = verdict(&empty, Lang::Ts);
+        let lines_empty = bench_summary_lines(&empty, &v_empty);
+        assert_eq!(
+            lines_empty,
+            vec![
+                String::new(),
+                "Nothing to compare: record cases that do not throw first.".to_string(),
+            ]
+        );
+
+        let one = vec![bench_row("double", 2.0, false)];
+        let v_one = verdict(&one, Lang::Ts);
+        assert_eq!(
+            bench_summary_lines(&one, &v_one),
+            vec![
+                String::new(),
+                "Timed as callers call it, crossing included. Overall 2.0x faster (geometric mean); 1 of 1 function at least 1.1x faster.".to_string(),
+                "Ship it: every function is faster in Rust, call included.".to_string(),
+            ]
+        );
+
+        let mixed = vec![
+            bench_row("double", 4.0, false),
+            bench_row("triple", 0.5, false),
+            bench_row("broken", 0.01, true),
+        ];
+        let v_mixed = verdict(&mixed, Lang::Ts);
+        assert_eq!(
+            bench_summary_lines(&mixed, &v_mixed),
+            vec![
+                String::new(),
+                "Timed as callers call it, crossing included. Overall 1.4x faster (geometric mean); 1 of 2 functions at least 1.1x faster.".to_string(),
+                "Left out of the overall: broken (their recorded cases do not all match, so their time is the cost of failing, not of the work; run `diff`).".to_string(),
+                "Ship the faster functions. Keep the slower one in the original (`bridge --keep`) or move its callers to Rust too: triple.".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn diff_groups_count_total_failed_cases_not_truncated_mismatches() {
+        let truncated = DiffOutcome {
+            total: 131,
+            passed: 0,
+            failed: 131,
+            mismatches: vec![json!({}); 20],
+            groups: vec![
+                sample_group("72647cf4", "rangeOf", 63),
+                sample_group("2eaeba62", "words", 34),
+                sample_group("1f1ef7ce", "count", 34),
+            ],
+            ..Default::default()
+        };
+        let lines = diff_group_lines(&truncated);
+        assert_eq!(lines[0], "3 distinct differences in 131 cases:");
+        assert_eq!(lines.len(), 4);
+
+        let within_limit = DiffOutcome {
+            total: 5,
+            passed: 0,
+            failed: 5,
+            mismatches: vec![json!({}); 5],
+            groups: vec![
+                sample_group("72647cf4", "rangeOf", 3),
+                sample_group("2eaeba62", "words", 2),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(
+            diff_group_lines(&within_limit)[0],
+            "2 distinct differences in 5 cases:"
+        );
+
+        let singular = DiffOutcome {
+            total: 1,
+            passed: 0,
+            failed: 1,
+            mismatches: vec![json!({})],
+            groups: vec![sample_group("1f1ef7ce", "count", 1)],
+            ..Default::default()
+        };
+        assert_eq!(
+            diff_group_lines(&singular)[0],
+            "1 distinct difference in 1 case:"
+        );
+
+        assert!(group_lines(&[], 0).is_empty());
+    }
 
     #[test]
     fn the_record_summary_counts_traps_like_every_other_count() {
@@ -2350,6 +2530,25 @@ mod tests {
         assert_eq!(
             recorded_summary(1, dir, 0, 0, 1, 0, None),
             "Recorded 1 case in /tmp/app-cases (0 from examples, 0 from inputs, 1 run with no arguments, 0 traps)"
+        );
+    }
+
+    #[test]
+    fn rules_empty_hint_omits_dot_and_quotes_spaces() {
+        assert_eq!(
+            rules_empty_hint(Path::new("."), Path::new("./rust/RULES.md")),
+            "No port rules yet in ./rust/RULES.md. Add one with `rust-anything rules --add \"...\"`."
+        );
+        assert_eq!(
+            rules_empty_hint(
+                Path::new("tests/fixtures/mini"),
+                Path::new("tests/fixtures/mini/rust/RULES.md")
+            ),
+            "No port rules yet in tests/fixtures/mini/rust/RULES.md. Add one with `rust-anything rules tests/fixtures/mini --add \"...\"`."
+        );
+        assert_eq!(
+            rules_empty_hint(Path::new("my repo"), Path::new("my repo/rust/RULES.md")),
+            "No port rules yet in my repo/rust/RULES.md. Add one with `rust-anything rules 'my repo' --add \"...\"`."
         );
     }
 }

@@ -5,7 +5,6 @@
 //! cores. This step finds those: hot functions in the repository, by inclusive time, with the
 //! callers that spend it, call counts where the profiler has them, and a recommendation each.
 
-use crate::walk::Canonical;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -310,9 +309,7 @@ pub fn profile(root: &Path, command: &[String], lang: Option<Lang>) -> Result<Re
             "give the workload to run after `--`, e.g. `rust-anything profile . -- node bench.mjs`"
         );
     }
-    let root = root
-        .canonical()
-        .with_context(|| format!("resolving {}", root.display()))?;
+    let root = crate::walk::resolve_workload_root(root, "profile")?;
     let lang = lang.unwrap_or_else(|| Lang::detect(&root));
     let work = std::env::temp_dir().join(format!("rust-anything-profile-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
@@ -1674,6 +1671,7 @@ fn report(
     unowned_ms: f64,
     total_ms: f64,
 ) -> Report {
+    let total_ms = if total_ms > 0.0 { total_ms } else { 0.0 };
     let analysis = crate::analyze::analyze_lang(root, lang).ok();
     let unit_of = |file: &str| -> Option<(String, bool)> {
         let a = analysis.as_ref()?;
@@ -1857,7 +1855,7 @@ fn report(
         language: lang,
         command: command.to_vec(),
         total_ms,
-        repo_pct: if total_ms > 0.0 {
+        repo_pct: if total_ms > 0.0 && repo_self > 0.0 {
             (100.0 * repo_self / total_ms).min(100.0)
         } else {
             0.0
@@ -2219,27 +2217,37 @@ fn python_program(arg: tree_sitter::Node, source: &str) -> Option<String> {
 pub fn markdown(r: &Report) -> String {
     use std::fmt::Write as _;
     let mut out = format!(
-        "# Profile: `{}`\n\n{:.0} ms in all; {:.0}% of it in the repository's own code.\n\n\
-         | Function | File | Total | Self | Calls | Unit |\n| --- | --- | ---: | ---: | ---: | --- |\n",
+        "# Profile: `{}`\n\n{:.0} ms in all; {:.0}% of it in the repository's own code.\n\n",
         r.command.join(" "),
         r.total_ms,
         r.repo_pct
     );
-    for h in r.hot.iter().take(SHOWN) {
-        let _ = writeln!(
-            out,
-            "| `{}` | `{}:{}` | {:.0}% ({:.0} ms) | {:.0} ms | {} | {} |",
-            h.name,
-            h.file,
-            h.line,
-            h.total_pct,
-            h.total_ms,
-            h.self_ms,
-            h.calls.map_or_else(|| "-".into(), |c| c.to_string()),
-            h.unit
-                .as_deref()
-                .map_or_else(|| "-".into(), |u| format!("`{u}`"))
+    if r.hot.is_empty() {
+        out.push_str(
+            "No hot function to port: the profile found no significant time in the \
+             repository's own code.\n",
         );
+    } else {
+        out.push_str(
+            "| Function | File | Total | Self | Calls | Unit |\n\
+             | --- | --- | ---: | ---: | ---: | --- |\n",
+        );
+        for h in r.hot.iter().take(SHOWN) {
+            let _ = writeln!(
+                out,
+                "| `{}` | `{}:{}` | {:.0}% ({:.0} ms) | {:.0} ms | {} | {} |",
+                h.name,
+                h.file,
+                h.line,
+                h.total_pct,
+                h.total_ms,
+                h.self_ms,
+                h.calls.map_or_else(|| "-".into(), |c| c.to_string()),
+                h.unit
+                    .as_deref()
+                    .map_or_else(|| "-".into(), |u| format!("`{u}`"))
+            );
+        }
     }
     if let Some(summary) = r.child_summary() {
         let _ = write!(out, "\n## Child processes\n\n{summary} {CHILD_ADVICE}\n");
@@ -2270,7 +2278,7 @@ pub fn markdown(r: &Report) -> String {
             let _ = writeln!(out, "- `{}` (`{}:{}`): {}", c.name, c.file, c.line, c.by);
         }
     }
-    out.push_str("\n## What to port\n\n");
+    let mut to_port = String::new();
     let mut seen = BTreeMap::new();
     for h in r
         .hot
@@ -2282,10 +2290,14 @@ pub fn markdown(r: &Report) -> String {
             continue;
         }
         let _ = writeln!(
-            out,
+            to_port,
             "- **`{}`** ({:.0}%): {}",
             h.name, h.total_pct, h.advice
         );
+    }
+    if !to_port.is_empty() {
+        out.push_str("\n## What to port\n\n");
+        out.push_str(&to_port);
     }
     out
 }
@@ -2294,6 +2306,36 @@ pub fn markdown(r: &Report) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_file_as_the_root_is_refused_before_the_workload_runs() {
+        let dir = std::env::temp_dir().join(format!("ra-profile-file-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("package.json");
+        std::fs::write(&file, "{}").unwrap();
+        // The workload would be spawned with the file as its working directory, and fail as if
+        // `node` were missing.
+        let command = vec!["node".to_string(), "-e".to_string(), "1".to_string()];
+        let message = format!("{:#}", profile(&file, &command, None).unwrap_err());
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(
+            message,
+            format!(
+                "{} is a file; `profile` takes the folder of the repository",
+                file.display()
+            )
+        );
+    }
+
+    #[test]
+    fn a_missing_folder_is_no_folder_not_an_os_error() {
+        let missing =
+            std::env::temp_dir().join(format!("ra-profile-missing-{}", std::process::id()));
+        let command = vec!["python3".to_string(), "x.py".to_string()];
+        let message = format!("{:#}", profile(&missing, &command, None).unwrap_err());
+        assert_eq!(message, format!("no folder {}", missing.display()));
+    }
 
     #[test]
     fn compiled_code_changes_the_advice() {
@@ -3742,5 +3784,108 @@ mod tests {
                 .filter(|v| *v != "_")
                 .collect::<Vec<_>>()
         );
+    }
+
+    #[test]
+    fn repo_pct_is_never_negative_zero() {
+        let root = Path::new("/nonexistent-rust-anything-repo-pct");
+        let cmd = vec!["node".into(), "-e".into(), "1".into()];
+
+        let check_zero = |r: &Report, expected_ms: &str| {
+            assert_eq!(r.repo_pct, 0.0);
+            assert!(r.repo_pct.is_sign_positive(), "repo_pct was {}", r.repo_pct);
+            assert!(r.total_ms.is_sign_positive(), "total_ms was {}", r.total_ms);
+            let json = serde_json::to_string(r).unwrap();
+            assert!(json.contains("\"repo_pct\":0.0"), "{json}");
+            assert!(!json.contains("-0.0"), "{json}");
+            let md = markdown(r);
+            assert!(
+                md.contains(&format!(
+                    "{expected_ms} ms in all; 0% of it in the repository's own code."
+                )),
+                "{md}"
+            );
+            assert!(!md.contains("-0%"), "{md}");
+        };
+
+        // Empty repo frames: `.sum::<f64>()` starts from `-0.0`.
+        check_zero(&report(root, Lang::Ts, &cmd, HashMap::new(), 0.0, 6.0), "6");
+
+        // Non-repo runtime frames only.
+        let mut non_repo = HashMap::new();
+        non_repo.insert(
+            ("/external/runtime.js".into(), "run".into(), 100),
+            Acc {
+                self_ms: 6.0,
+                total_ms: 6.0,
+                ..Default::default()
+            },
+        );
+        check_zero(&report(root, Lang::Ts, &cmd, non_repo, 0.0, 6.0), "6");
+
+        // Negative or `-0.0` `self_ms` on a repo frame must also clamp to `+0.0`.
+        let with_self = |self_ms| {
+            [(
+                ("app.js".into(), "main".into(), 1),
+                Acc {
+                    self_ms,
+                    total_ms: 0.0,
+                    ..Default::default()
+                },
+            )]
+            .into_iter()
+            .collect()
+        };
+        check_zero(
+            &report(root, Lang::Ts, &cmd, with_self(-0.0), 0.0, 6.0),
+            "6",
+        );
+        check_zero(
+            &report(root, Lang::Ts, &cmd, with_self(-0.5), 0.0, 6.0),
+            "6",
+        );
+
+        // Zero or `-0.0` total duration.
+        check_zero(&report(root, Lang::Ts, &cmd, HashMap::new(), 0.0, 0.0), "0");
+        check_zero(
+            &report(root, Lang::Ts, &cmd, HashMap::new(), 0.0, -0.0),
+            "0",
+        );
+    }
+
+    #[test]
+    fn empty_hot_markdown_omits_empty_table_and_what_to_port() {
+        let root = Path::new("tests/fixtures/mini");
+        let cmd = vec!["node".into(), "-e".into(), "1".into()];
+
+        let empty = report(root, Lang::Ts, &cmd, HashMap::new(), 0.0, 10.0);
+        assert!(empty.hot.is_empty());
+        let empty_md = markdown(&empty);
+        assert!(
+            empty_md.contains(
+                "No hot function to port: the profile found no significant time in the repository's own code."
+            ),
+            "{empty_md}"
+        );
+        assert!(!empty_md.contains("| Function | File |"), "{empty_md}");
+        assert!(!empty_md.contains("## What to port"), "{empty_md}");
+
+        // When `hot` only has top-level frames, keep the table but omit an empty "What to port".
+        let top_only_frames: HashMap<(String, String, u32), Acc> = [(
+            ("app.ts".into(), "<module>".into(), 1),
+            Acc {
+                self_ms: 20.0,
+                total_ms: 20.0,
+                calls: Some(1),
+                ..Default::default()
+            },
+        )]
+        .into_iter()
+        .collect();
+        let top_only = report(root, Lang::Ts, &cmd, top_only_frames, 0.0, 20.0);
+        assert!(!top_only.hot.is_empty());
+        let top_only_md = markdown(&top_only);
+        assert!(top_only_md.contains("| Function | File |"), "{top_only_md}");
+        assert!(!top_only_md.contains("## What to port"), "{top_only_md}");
     }
 }

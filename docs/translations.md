@@ -27,5 +27,6 @@ The README in other languages. The [English README](../README.md) and the [docum
 - [فارسی](README_FA.md)
 - [हिन्दी](README_HI.md)
 - [ไทย](README_TH.md)
+- [தமிழ்](README_TA.md)
 
 Missing your language? [Add yours](https://github.com/erkamyaman/rust-anything/issues/425).

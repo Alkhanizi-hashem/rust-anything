@@ -21,6 +21,7 @@ import hi from './hi.json'
 import es from './es.json'
 import it from './it.json'
 import id from './id.json'
+import ta from './ta.json'
 
 export const translations: Record<string, unknown> = {
   'tr': tr,
@@ -46,4 +47,5 @@ export const translations: Record<string, unknown> = {
   'es': es,
   'it': it,
   'id': id,
+  'ta': ta,
 }

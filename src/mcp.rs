@@ -517,7 +517,7 @@ fn tool_schemas() -> Value {
                 "root": { "type": "string", "description": "Repository root." },
                 "unit": { "type": "string", "description": "Unit id from analyze." },
                 "kind": { "type": "string", "enum": ["napi", "wasm"], "description": "TS/JS units only; defaults to the plan's bridge. Other languages have their own bridge." },
-                "out": { "type": "string", "description": "Crate folder; defaults to <root>/rust/<name>." },
+                "out": { "type": "string", "description": "Crate folder; defaults to `<root>/rust/<name>`." },
                 "name": { "type": "string", "description": "Crate name; defaults to `<unit>-rs`." },
                 "force": { "type": "boolean", "description": "Bridge a unit the plan marks blocked or keep." },
                 "keep": { "type": "array", "items": { "type": "string" }, "description": "Exports to keep in the source language: `name` or `name: reason`." },
@@ -563,7 +563,7 @@ fn tool_schemas() -> Value {
                 "abi": { "type": "array", "items": { "type": "string", "enum": ["arm64-v8a", "armeabi-v7a", "x86_64", "x86"] }, "description": "Android ABIs; defaults to arm64-v8a, armeabi-v7a and x86_64." },
                 "api": { "type": "integer", "description": "Android API level (at least 26; default 26)." },
                 "ndk": { "type": "string", "description": "Android NDK root; found from ANDROID_NDK_HOME or the SDK when omitted." },
-                "jni_libs": { "type": "string", "description": "Where to install the Android libraries; defaults to <crate>/jniLibs." },
+                "jni_libs": { "type": "string", "description": "Where to install the Android libraries; defaults to `<crate>/jniLibs`." },
             }, "required": ["crate"] },
         },
         {
@@ -573,7 +573,7 @@ fn tool_schemas() -> Value {
                 "crate": crate_dir,
                 "profile": { "type": "string", "enum": ["host", "android"], "description": "Diff on this machine (default) or on a connected Android device (JVM crates)." },
                 "device": { "type": "string", "description": "Android device serial; picked automatically when only one is connected." },
-                "jni_libs": { "type": "string", "description": "Android libraries folder to diff; defaults to <crate>/jniLibs." },
+                "jni_libs": { "type": "string", "description": "Android libraries folder to diff; defaults to `<crate>/jniLibs`." },
                 "ignore_key_order": { "type": "boolean", "description": "Compare objects regardless of key order." },
                 "module": { "type": "string", "description": "Test this JS module instead of the crate's `index.cjs`." },
                 "node_args": { "type": "array", "items": { "type": "string" }, "description": "Extra arguments for node, e.g. [\"--import=tsx\"]." },
@@ -592,7 +592,7 @@ fn tool_schemas() -> Value {
         },
         {
             "name": "go",
-            "description": "The hot-path loop in one call: profile the workload, pick the top portable function (the outermost loop; batched where profile says so), bridge it into rust/<function>-rs, record generated cases plus the calls the workload makes, write TASK.md, hand the port to `agent` (claude, codex, or a command reading the prompt on stdin), then build, diff and gate, and switch the unit on with `enable` only when every case matches, gate passes and `bench` shows it is not slower as its callers call it. Without `agent` it stops at `waiting_for_port`: port src/port.rs as TASK.md says and call go again; finished steps are kept. Returns the stage (waiting_for_port, mismatch, gate_failed, slower, on, passed), the speedup, the pick, the steps and what to do next. TASK.md includes the repository's port rules (`rules`).",
+            "description": "The hot-path loop in one call: profile the workload, pick the top portable function (the outermost loop; batched where profile says so), bridge it into `rust/<function>-rs`, record generated cases plus the calls the workload makes, write TASK.md, hand the port to `agent` (claude, codex, or a command reading the prompt on stdin), then build, diff and gate, and switch the unit on with `enable` only when every case matches, gate passes and `bench` shows it is not slower as its callers call it. Without `agent` it stops at `waiting_for_port`: port src/port.rs as TASK.md says and call go again; finished steps are kept. Returns the stage (waiting_for_port, mismatch, gate_failed, slower, on, passed), the speedup, the pick, the steps and what to do next. TASK.md includes the repository's port rules (`rules`).",
             "inputSchema": { "type": "object", "properties": {
                 "root": { "type": "string", "description": "Repository root." },
                 "command": { "type": "array", "items": { "type": "string" }, "description": "The workload, run in root: [\"python3\", \"app.py\"]." },
@@ -605,7 +605,7 @@ fn tool_schemas() -> Value {
         },
         {
             "name": "enable",
-            "description": "Switch a ported TS/JS, Python or PowerShell unit on: one marked block in each original source file rebinds the unit's functions to the built Rust module, for every caller, with no import changed. RUST_ANYTHING_MODE=old or RUST_ANYTHING_UNIT_<NAME>=original runs the original for one run. Refuses while recorded cases differ unless `force`, `partial`, or `only` names functions that match.",
+            "description": "Switch a ported TS/JS, Python or PowerShell unit on: one marked block in each original source file rebinds the unit's functions to the built Rust module, for every caller, with no import changed. `RUST_ANYTHING_MODE=old` or `RUST_ANYTHING_UNIT_<NAME>=original` runs the original for one run. Refuses while recorded cases differ unless `force`, `partial`, or `only` names functions that match.",
             "inputSchema": { "type": "object", "properties": {
                 "crate": crate_dir,
                 "only": { "type": "array", "items": { "type": "string" }, "description": "Switch on only these exported functions." },
@@ -620,7 +620,7 @@ fn tool_schemas() -> Value {
         },
         {
             "name": "report",
-            "description": "Write <crate>/report/REPORT.md and card.svg for a pull request or README: the unit, recorded cases matched (diff), speedup call included (bench), fallback rate, on or off, and the machine with its core count. Builds first; every number comes from this run.",
+            "description": "Write `<crate>/report/REPORT.md` and `card.svg` for a pull request or README: the unit, recorded cases matched (diff), speedup call included (bench), fallback rate, on or off, and the machine with its core count. Builds first; every number comes from this run.",
             "inputSchema": { "type": "object", "properties": {
                 "crate": crate_dir,
                 "out": { "type": "string", "description": "Output folder; defaults to `<crate>/report`." },
@@ -687,10 +687,10 @@ fn tool_schemas() -> Value {
                 "crate": crate_dir,
                 "name": { "type": "string", "description": "Package name on npm or PyPI; defaults to the crate name." },
                 "version": { "type": "string", "description": "Package version; defaults to the original package's." },
-                "out": { "type": "string", "description": "Output folder; defaults to <crate>/package." },
+                "out": { "type": "string", "description": "Output folder; defaults to `<crate>/package`." },
                 "fallback": { "type": "string", "description": "napi: module to load where no binary fits; defaults to the original file when it is plain JS that imports nothing." },
                 "bin": { "type": "array", "items": { "type": "string" }, "description": "CLI front door: the commands the package installs; defaults to the package name without its scope." },
-                "original": { "type": "string", "description": "CLI front door: the original npm package it falls back to, as <name>@<version>; defaults to the one in the repository's node_modules." },
+                "original": { "type": "string", "description": "CLI front door: the original npm package it falls back to, as `<name>@<version>`; defaults to the one in the repository's node_modules." },
                 "dry_run": { "type": "boolean", "description": "List the files, write nothing." },
             }, "required": ["crate"] },
         },
@@ -701,7 +701,7 @@ fn tool_schemas() -> Value {
         },
         {
             "name": "app_record",
-            "description": "Record a whole CLI or server's behavior (with optional HTTP, SMTP and database effects): run the original on its own documented examples, an inputs file and semantic traps (non-ASCII and emoji, negative division, overflow, float extremes, map order), twice each. What differs between runs is reported by kind in `noise`: values (now [..] wildcards), order (lines compared in any order) and lines (a ... that matches anything): show every one to the user. Cases are trycmd files in <repo>/rust/app-cases/ for CLIs (argv, stdin, env, files in; stdout, stderr, exit code, files out) or HTTP cases in <repo>/rust/app-cases/http/, with recorded effects alongside.",
+            "description": "Record a whole CLI or server's behavior (with optional HTTP, SMTP and database effects): run the original on its own documented examples, an inputs file and semantic traps (non-ASCII and emoji, negative division, overflow, float extremes, map order), twice each. What differs between runs is reported by kind in `noise`: values (now [..] wildcards), order (lines compared in any order) and lines (a ... that matches anything): show every one to the user. Cases are trycmd files in `<repo>/rust/app-cases/` for CLIs (argv, stdin, env, files in; stdout, stderr, exit code, files out) or HTTP cases in `<repo>/rust/app-cases/http/`, with recorded effects alongside.",
             "inputSchema": { "type": "object", "properties": {
                 "repo": { "type": "string", "description": "Repository root." },
                 "run": { "type": "array", "items": { "type": "string" }, "description": "Command that runs the original, paths relative to repo: [\"python3\", \"cli.py\"]. Optional after the first record." },
@@ -729,7 +729,7 @@ fn tool_schemas() -> Value {
         },
         {
             "name": "app_replay",
-            "description": "Replay <repo>/rust/app-cases/ against a build (the original, the front door, the final Rust binary): passed/total, fallback rate when the build reports it, and a report with a diff per failing case (rust/app-cases/replay-report.md).",
+            "description": "Replay `<repo>/rust/app-cases/` against a build (the original, the front door, the final Rust binary): passed/total, fallback rate when the build reports it, and a report with a diff per failing case (rust/app-cases/replay-report.md).",
             "inputSchema": { "type": "object", "properties": {
                 "repo": { "type": "string", "description": "Repository root." },
                 "build": { "type": "string", "description": "Command line of the build to test; the original when omitted." },
@@ -741,7 +741,7 @@ fn tool_schemas() -> Value {
         },
         {
             "name": "app_front_door",
-            "description": "Scaffold <repo>/rust/app, the Rust entry point for a CLI, server or library (wiring recorded effects too): for a CLI, a clap parser for the recorded commands and flags, every command running the original with the same argv, stdin and env (each fallback counted); for a server, an axum app that starts the original on a port of its own and proxies every route no unit answers; for a library, a Rust crate re-exporting each wired unit's port. Builds it and replays the cases: 100% passed at 100% fallback. Needs app_record first; never overwrites rust/app.",
+            "description": "Scaffold `<repo>/rust/app`, the Rust entry point for a CLI, server or library (wiring recorded effects too): for a CLI, a clap parser for the recorded commands and flags, every command running the original with the same argv, stdin and env (each fallback counted); for a server, an axum app that starts the original on a port of its own and proxies every route no unit answers; for a library, a Rust crate re-exporting each wired unit's port. Builds it and replays the cases: 100% passed at 100% fallback. Needs app_record first; never overwrites rust/app.",
             "inputSchema": { "type": "object", "properties": {
                 "repo": { "type": "string", "description": "Repository root." },
                 "check": { "type": "boolean", "description": "Build and replay (default true)." },
@@ -750,7 +750,7 @@ fn tool_schemas() -> Value {
         },
         {
             "name": "app_wire",
-            "description": "After a unit passes gate, hand its commands to its port.rs: adds the unit crate to rust/app as a library, writes a glue stub (src/units/<unit>.rs, yours to write: parse args, call <crate>::port, print what the original prints), regenerates the routing with a kill switch RUST_ANYTHING_UNIT_<NAME>=original, then builds and replays. Run it again after writing the glue: 100% passed and a lower fallback rate.",
+            "description": "After a unit passes gate, hand its commands to its port.rs: adds the unit crate to rust/app as a library, writes a glue stub (`src/units/<unit>.rs`, yours to write: parse args, call `<crate>::port`, print what the original prints), regenerates the routing with a kill switch `RUST_ANYTHING_UNIT_<NAME>=original`, then builds and replays. Run it again after writing the glue: 100% passed and a lower fallback rate.",
             "inputSchema": { "type": "object", "properties": {
                 "repo": { "type": "string", "description": "Repository root." },
                 "unit": { "type": "string", "description": "Unit crate folder, its name under rust/, or the unit id it was bridged from." },
@@ -779,6 +779,17 @@ fn tool_schemas() -> Value {
     ])
 }
 
+/// `lang`: `None` when omitted or null, an error naming the argument for a value that is not a
+/// language (so it is an `invalid_arguments` failure like the other wrong-type arguments).
+fn lang_arg(args: &Value) -> Result<Option<crate::lang::Lang>> {
+    match args.get("lang") {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => serde_json::from_value(v.clone())
+            .map(Some)
+            .map_err(|e| anyhow::anyhow!("`lang` must be a language name, not {v}: {e}")),
+    }
+}
+
 /// `bridge`'s `kind`: `None` (the plan's choice) when omitted or null, an error for any other
 /// value than `"napi"` or `"wasm"`, so a mistyped argument never bridges with a different kind.
 fn kind_arg(args: &Value) -> Result<Option<bridge::Kind>> {
@@ -786,7 +797,7 @@ fn kind_arg(args: &Value) -> Result<Option<bridge::Kind>> {
         None | Some(Value::Null) => None,
         Some(Value::String(s)) if s == "napi" => Some(bridge::Kind::Napi),
         Some(Value::String(s)) if s == "wasm" => Some(bridge::Kind::Wasm),
-        Some(other) => anyhow::bail!("`kind` is \"napi\" or \"wasm\", not {other}"),
+        Some(other) => anyhow::bail!("`kind` must be \"napi\" or \"wasm\", not {other}"),
     })
 }
 
@@ -803,7 +814,7 @@ fn profile_arg(args: &Value) -> Result<Profile> {
         None | Some(Value::Null) => Profile::Host,
         Some(Value::String(s)) if s == "host" => Profile::Host,
         Some(Value::String(s)) if s == "android" => Profile::Android,
-        Some(other) => anyhow::bail!("`profile` is \"host\" or \"android\", not {other}"),
+        Some(other) => anyhow::bail!("`profile` must be \"host\" or \"android\", not {other}"),
     })
 }
 
@@ -814,7 +825,7 @@ fn keep_arg(args: &Value) -> Result<Option<crate::fuzz::Keep>> {
         None | Some(Value::Null) => None,
         Some(Value::String(s)) if s == "mismatches" => Some(crate::fuzz::Keep::Mismatches),
         Some(Value::String(s)) if s == "all" => Some(crate::fuzz::Keep::All),
-        Some(other) => anyhow::bail!("`keep` is \"mismatches\" or \"all\", not {other}"),
+        Some(other) => anyhow::bail!("`keep` must be \"mismatches\" or \"all\", not {other}"),
     })
 }
 
@@ -825,7 +836,9 @@ fn allocator_arg(args: &Value) -> Result<bridge::Allocator> {
         None | Some(Value::Null) => bridge::Allocator::default(),
         Some(Value::String(s)) if s == "mimalloc" => bridge::Allocator::Mimalloc,
         Some(Value::String(s)) if s == "rusty_alloc" => bridge::Allocator::RustyAlloc,
-        Some(other) => anyhow::bail!("`allocator` is \"mimalloc\" or \"rusty_alloc\", not {other}"),
+        Some(other) => {
+            anyhow::bail!("`allocator` must be \"mimalloc\" or \"rusty_alloc\", not {other}")
+        }
     })
 }
 
@@ -838,7 +851,9 @@ fn end_state_arg(args: &Value) -> Result<Option<bridge::EndState>> {
         Some(Value::String(s)) if s == "bindings" => Some(bridge::EndState::Bindings),
         Some(Value::String(s)) if s == "scaffold" => Some(bridge::EndState::Scaffold),
         Some(other) => {
-            anyhow::bail!("`end_state` is \"replace\", \"bindings\" or \"scaffold\", not {other}")
+            anyhow::bail!(
+                "`end_state` must be \"replace\", \"bindings\" or \"scaffold\", not {other}"
+            )
         }
     })
 }
@@ -851,11 +866,11 @@ fn opt_string_list(args: &Value, key: &str) -> Result<Option<Vec<String>>> {
             .map(|v| {
                 v.as_str()
                     .map(ToString::to_string)
-                    .ok_or_else(|| anyhow::anyhow!("{key} must be an array of strings"))
+                    .ok_or_else(|| anyhow::anyhow!("`{key}` must be an array of strings"))
             })
             .collect::<Result<Vec<_>>>()
             .map(Some),
-        Some(_) => anyhow::bail!("{key} must be an array of strings"),
+        Some(_) => anyhow::bail!("`{key}` must be an array of strings"),
     }
 }
 
@@ -933,23 +948,23 @@ fn call(name: &str, args: &Value) -> Result<Value> {
     };
     let opt_path =
         |key: &str| -> Result<Option<PathBuf>> { Ok(opt_string(args, key)?.map(PathBuf::from)) };
-    let strings = |key: &str| -> Vec<String> {
-        args[key]
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .filter_map(|v| v.as_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
+    // A list argument, empty when absent, refused when it is not an array of strings: a plain
+    // string or a number among the items used to be dropped, so the tool ran without it.
+    let strings =
+        |key: &str| -> Result<Vec<String>> { Ok(opt_string_list(args, key)?.unwrap_or_default()) };
     let opt_timeout = || -> Result<Option<u64>> {
         match args.get("timeout") {
             None | Some(Value::Null) => Ok(None),
             Some(v) => {
-                let secs = v
-                    .as_u64()
-                    .ok_or_else(|| anyhow::anyhow!("--timeout must be at least 1 second"))?;
+                // A whole number, or the refusal of one below 1 that `check_timeout` words; a
+                // string or a fraction is the wrong type, not "too small".
+                let secs = match v.as_u64() {
+                    Some(secs) => secs,
+                    None if v.as_i64().is_some() => {
+                        anyhow::bail!("--timeout must be at least 1 second")
+                    }
+                    None => anyhow::bail!("`timeout` must be a whole number of seconds, not {v}"),
+                };
                 app::check_timeout(Some(secs))?;
                 Ok(Some(secs))
             }
@@ -958,12 +973,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
     Ok(match name {
         "analyze" => {
             let root = path("root")?;
-            let lang = match args.get("lang") {
-                Some(v) if !v.is_null() => {
-                    Some(serde_json::from_value(v.clone()).context("`lang`")?)
-                }
-                _ => None,
-            };
+            let lang = lang_arg(args)?;
             let whole_app = opt_bool(args, "whole_app")?.unwrap_or(false);
             let mut report = analyze::analyze_opts(&root, lang)?;
             if whole_app {
@@ -984,10 +994,10 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 out: opt_path("out")?,
                 name: opt_string(args, "name")?,
                 force,
-                keep: strings("keep"),
+                keep: strings("keep")?,
                 lang: None,
-                batch: strings("batch"),
-                as_json: strings("as_json"),
+                batch: strings("batch")?,
+                as_json: strings("as_json")?,
                 allocator,
             })?;
             if let Some(end_state) = end_state {
@@ -1012,7 +1022,9 @@ fn call(name: &str, args: &Value) -> Result<Value> {
             // Read before the test capture below, which runs the test command and writes files.
             let module = opt_path("module")?;
             let resolve_from = opt_path("resolve_from")?;
-            let test_command = strings("test_command");
+            let node_args = strings("node_args")?;
+            let device = opt_string(args, "device")?;
+            let test_command = strings("test_command")?;
             anyhow::ensure!(
                 !sandbox || test_command.is_empty(),
                 crate::from_tests::NOT_SANDBOXED
@@ -1052,13 +1064,12 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 inputs: inputs.as_deref(),
                 module: module.as_deref(),
                 resolve_from: resolve_from.as_deref(),
-                node_args: &strings("node_args"),
+                node_args: &node_args,
                 sandbox,
             };
-            let device = args["device"].as_str();
             let mut out = serde_json::to_value(match profile {
                 Profile::Host => harness::record(&opts)?,
-                Profile::Android => harness::record_android(&opts, device)?,
+                Profile::Android => harness::record_android(&opts, device.as_deref())?,
             })?;
             if let Some(c) = captured {
                 out["from_tests"] = c;
@@ -1069,7 +1080,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
             out
         }
         "refresh" => {
-            let batch = strings("batch");
+            let batch = strings("batch")?;
             let crate_dir = path("crate")?;
             serde_json::to_value(if batch.is_empty() {
                 bridge::refresh(&crate_dir)?
@@ -1078,14 +1089,9 @@ fn call(name: &str, args: &Value) -> Result<Value> {
             })?
         }
         "profile" => {
-            let command = strings("command");
+            let command = strings("command")?;
             anyhow::ensure!(!command.is_empty(), "missing `command`");
-            let lang = match args.get("lang") {
-                Some(v) if !v.is_null() => {
-                    Some(serde_json::from_value(v.clone()).context("`lang`")?)
-                }
-                _ => None,
-            };
+            let lang = lang_arg(args)?;
             serde_json::to_value(crate::profile::profile(&path("root")?, &command, lang)?)?
         }
         "build" => {
@@ -1106,7 +1112,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                     serde_json::to_value(harness::build_android(
                         &crate_dir,
                         &crate::android::Options {
-                            abis: strings("abi"),
+                            abis: strings("abi")?,
                             api,
                             ndk: opt_path("ndk")?,
                             out: opt_path("jni_libs")?,
@@ -1132,8 +1138,12 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 crate_dir: &crate_dir,
                 module: module.as_deref(),
                 ignore_key_order: opt_bool(args, "ignore_key_order")?.unwrap_or(false),
-                node_args: &strings("node_args"),
-                float_tolerance: opt_f64(args, "float_tolerance")?,
+                node_args: &strings("node_args")?,
+                // Refused here, as `record` and the CLI do, not after the build check and the replay.
+                // Refused here, as `record` and the CLI do, not after the build check and the replay.
+                float_tolerance: opt_f64(args, "float_tolerance")?
+                    .map(crate::tolerance::check)
+                    .transpose()?,
             };
             let redact = opt_bool(args, "redact")?.unwrap_or(false);
             let mut d = match profile_arg(args)? {
@@ -1143,11 +1153,15 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                     }
                     harness::diff(&opts)?
                 }
-                Profile::Android => harness::diff_android(
-                    &opts,
-                    args["device"].as_str(),
-                    args["jni_libs"].as_str().map(Path::new),
-                )?,
+                Profile::Android => {
+                    let device = opt_string(args, "device")?;
+                    let jni_libs = opt_string(args, "jni_libs")?;
+                    harness::diff_android(
+                        &opts,
+                        device.as_deref(),
+                        jni_libs.as_deref().map(Path::new),
+                    )?
+                }
             };
             if redact {
                 crate::mismatch::redact_diff(&mut d);
@@ -1161,7 +1175,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 crate_dir: &crate_dir,
                 min_ms: opt_u64(args, "min_ms")?.unwrap_or(200),
                 resolve_from: resolve_from.as_deref(),
-                node_args: &strings("node_args"),
+                node_args: &strings("node_args")?,
             })?;
             let lang = bridge::Manifest::load(&crate_dir)
                 .map(|m| m.language)
@@ -1190,7 +1204,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 time,
                 keep,
                 resolve_from: resolve_from.as_deref(),
-                node_args: &strings("node_args"),
+                node_args: &strings("node_args")?,
             })?)?
         }
         "shadow" => {
@@ -1199,10 +1213,10 @@ fn call(name: &str, args: &Value) -> Result<Value> {
         }
         "map" => {
             let crates: Vec<std::path::PathBuf> =
-                strings("crates").into_iter().map(Into::into).collect();
+                strings("crates")?.into_iter().map(Into::into).collect();
             serde_json::to_value(crate::port_map::map(&path("repo")?, &crates)?)?
         }
-        "rules" => serde_json::to_value(crate::rules::add(&path("root")?, &strings("add"))?)?,
+        "rules" => serde_json::to_value(crate::rules::add(&path("root")?, &strings("add")?)?)?,
         "log" => serde_json::to_value(crate::audit::read(&path("repo")?)?)?,
         "package" => {
             let crate_dir = path("crate")?;
@@ -1213,35 +1227,32 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 out: opt_path("out")?,
                 dry_run: opt_bool(args, "dry_run")?.unwrap_or(false),
                 fallback: opt_string(args, "fallback")?,
-                bin: strings("bin"),
+                bin: strings("bin")?,
                 original: opt_string(args, "original")?,
             })?)?
         }
         "go" => {
-            let command = strings("command");
+            let command = strings("command")?;
             anyhow::ensure!(!command.is_empty(), "missing `command`");
-            let lang = match args.get("lang") {
-                Some(v) if !v.is_null() => {
-                    Some(serde_json::from_value(v.clone()).context("`lang`")?)
-                }
-                _ => None,
-            };
+            let lang = lang_arg(args)?;
             let root = path("root")?;
             let count = opt_usize(args, "count")?.unwrap_or(200);
             let rounds = opt_usize(args, "rounds")?;
+            let agent = opt_string(args, "agent")?;
+            let function = opt_string(args, "function")?;
             serde_json::to_value(crate::go::go(&crate::go::Options {
                 root: &root,
                 command: &command,
                 lang,
-                agent: args["agent"].as_str().filter(|a| !a.trim().is_empty()),
-                function: args["function"].as_str(),
+                agent: agent.as_deref().filter(|a| !a.trim().is_empty()),
+                function: function.as_deref(),
                 count,
                 rounds,
             })?)?
         }
         "enable" => {
             let crate_dir = std::path::absolute(path("crate")?)?;
-            let only = strings("only");
+            let only = strings("only")?;
             let partial = opt_bool(args, "partial")?.unwrap_or(false);
             let force = opt_bool(args, "force")?.unwrap_or(false);
             anyhow::ensure!(
@@ -1302,13 +1313,13 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 crate_dir: &crate_dir,
                 out: out.as_deref(),
                 min_ms: opt_u64(args, "min_ms")?.unwrap_or(200),
-                node_args: &strings("node_args"),
+                node_args: &strings("node_args")?,
                 resolve_from: opt_path("resolve_from")?.as_deref(),
             })?)?
         }
         "gate" => serde_json::to_value(gate::gate(
             Path::new(&path("crate")?),
-            &strings("node_args"),
+            &strings("node_args")?,
         )?)?,
         "app_record" => {
             let repo = path("repo")?;
@@ -1331,8 +1342,8 @@ fn call(name: &str, args: &Value) -> Result<Value> {
             let name = opt_string(args, "name")?;
             let ready = opt_string(args, "ready")?;
             let effects = crate::effects::EffectsConfig::from_args_with_responses(
-                &strings("effects"),
-                &strings("effect_env"),
+                &strings("effects")?,
+                &strings("effect_env")?,
                 &effect_response,
                 &repo,
                 db_reset.as_deref(),
@@ -1342,9 +1353,9 @@ fn call(name: &str, args: &Value) -> Result<Value> {
             let fresh = opt_string_list(args, "fresh")?;
             serde_json::to_value(app::record(&app::RecordOptions {
                 repo: &repo,
-                run: &strings("run"),
+                run: &strings("run")?,
                 inputs: inputs.as_deref(),
-                normalize: &strings("normalize"),
+                normalize: &strings("normalize")?,
                 name: name.as_deref(),
                 traps: opt_bool(args, "traps")?.unwrap_or(true),
                 timeout_secs,
@@ -1354,7 +1365,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 fresh: fresh.as_deref(),
                 pace_ms: opt_u64(args, "pace")?,
                 float_tolerance: opt_f64(args, "float_tolerance")?,
-                float_files: &strings("float_file"),
+                float_files: &strings("float_file")?,
                 ready_secs: opt_u64(args, "ready_timeout")?,
                 ready_request: ready.as_deref(),
                 effects,
@@ -1393,8 +1404,8 @@ fn call(name: &str, args: &Value) -> Result<Value> {
             serde_json::to_value(front_door::wire(&front_door::WireOptions {
                 repo: &repo,
                 unit: &req_string(args, "unit")?,
-                commands: &strings("commands"),
-                routes: &strings("routes"),
+                commands: &strings("commands")?,
+                routes: &strings("routes")?,
                 skip_gate: opt_bool(args, "skip_gate")?.unwrap_or(false),
                 check: opt_bool(args, "check")?.unwrap_or(true),
             })?)?
@@ -1518,6 +1529,88 @@ mod tests {
             assert_eq!(s["code"], "invalid_arguments", "{s}");
             assert_eq!(s["retryable"], false, "{s}");
         }
+    }
+
+    #[test]
+    fn a_bad_enum_value_lang_or_timeout_is_classified_as_invalid_arguments() {
+        let dir = std::env::temp_dir().join(format!("ra-mcp-codes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bridge = |extra: Value| {
+            let mut arguments = json!({ "root": dir, "unit": "mathx.py" });
+            arguments
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            ("bridge", arguments)
+        };
+        let cases = [
+            bridge(json!({ "kind": "napy" })),
+            bridge(json!({ "allocator": "jemalloc" })),
+            bridge(json!({ "end_state": "done" })),
+            ("record", json!({ "crate": dir, "profile": "gpu" })),
+            ("analyze", json!({ "root": dir, "lang": "rust" })),
+            (
+                "profile",
+                json!({ "root": dir, "command": ["x"], "lang": "rust" }),
+            ),
+            (
+                "go",
+                json!({ "root": dir, "command": ["x"], "lang": "rust" }),
+            ),
+            ("app_replay", json!({ "repo": dir, "timeout": "30" })),
+            ("app_replay", json!({ "repo": dir, "timeout": 2.5 })),
+        ];
+        let mut wrong = Vec::new();
+        for (tool, arguments) in cases {
+            let response = handle(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": { "name": tool, "arguments": arguments } }))
+            .unwrap();
+            let s = &response["result"]["structuredContent"];
+            // A string or a fraction is the wrong type, not "at least 1 second".
+            let message = s["message"].as_str().unwrap_or_default();
+            if s["code"] != "invalid_arguments"
+                || s["retryable"] != false
+                || message.contains("--timeout")
+            {
+                wrong.push(format!("{tool} {arguments}: {s}"));
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    #[test]
+    fn a_list_that_is_not_an_array_of_strings_is_classified_as_invalid_arguments() {
+        for keep in [json!("add"), json!(["add", 5])] {
+            let response = handle(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": { "name": "bridge",
+                            "arguments": { "root": ".", "unit": "x.py", "keep": keep } } }))
+            .unwrap();
+            let s = &response["result"]["structuredContent"];
+            assert_eq!(s["code"], "invalid_arguments", "{s}");
+            assert_eq!(s["retryable"], false, "{s}");
+            assert_eq!(s["message"], "`keep` must be an array of strings", "{s}");
+        }
+    }
+
+    #[test]
+    fn record_reads_node_args_before_it_runs_the_test_command() {
+        // A bad `node_args` is refused while the arguments are read, before the test capture,
+        // which runs the test command and writes files, and before the manifest is saved.
+        let dir = std::env::temp_dir().join(format!("ra-mcp-node-args-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let marker = dir.join("ran");
+        let args = json!({ "crate": dir, "node_args": "bad",
+                           "test_command": ["touch", marker.display().to_string()] });
+        let err = call("record", &args).unwrap_err();
+        assert!(
+            format!("{err:#}").contains("`node_args` must be an array of strings"),
+            "{err:#}"
+        );
+        assert!(!marker.exists(), "the test command ran before the refusal");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -2177,6 +2270,82 @@ mod tests {
     }
 
     #[test]
+    fn record_reads_device_before_it_runs_the_test_command() {
+        // Refused while the arguments are read, before the test capture, which runs the test
+        // command and writes files, and before the manifest is saved.
+        let dir = std::env::temp_dir().join(format!("ra-mcp-device-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let marker = dir.join("ran");
+        let args = json!({ "crate": dir, "profile": "android", "device": 5,
+                           "test_command": ["touch", marker.display().to_string()] });
+        let err = call("record", &args).unwrap_err();
+        assert!(
+            format!("{err:#}").contains("`device` must be a string"),
+            "{err:#}"
+        );
+        assert!(!marker.exists(), "the test command ran before the refusal");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_string_argument_of_the_wrong_type_is_refused_by_go_record_and_diff() {
+        let dir = std::env::temp_dir().join(format!("ra-mcp-strings-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("app.py"), "print(1)\n").unwrap();
+        // `go` used to run without an `agent` or `function` it was given as a number, and
+        // write a crate under `rust/`.
+        for (key, value) in [("agent", json!(5)), ("function", json!(7))] {
+            let args = json!({ "root": dir, "command": ["python3", "app.py"], key: value });
+            let err = call("go", &args).unwrap_err();
+            assert!(
+                format!("{err:#}").contains(&format!("`{key}` must be a string")),
+                "go with {key}={value}: {err:#}"
+            );
+        }
+        assert!(!dir.join("rust").exists());
+        // `record` and `diff` read `device` (and `diff` `jni_libs`) on the android profile.
+        for (tool, key) in [
+            ("record", "device"),
+            ("diff", "device"),
+            ("diff", "jni_libs"),
+        ] {
+            let args = json!({ "crate": dir, "profile": "android", key: 5 });
+            let err = call(tool, &args).unwrap_err();
+            assert!(
+                format!("{err:#}").contains(&format!("`{key}` must be a string")),
+                "{tool} with {key}=5: {err:#}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_list_argument_that_is_not_an_array_of_strings_is_refused_not_dropped() {
+        let dir = std::env::temp_dir().join(format!("ra-mcp-lists-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // `keep: "add"` used to bridge with nothing kept, and `["add", 5]` with `add` only.
+        for (tool, key, value) in [
+            ("bridge", "keep", json!("add")),
+            ("bridge", "keep", json!(["add", 5])),
+            ("bridge", "batch", json!("add")),
+            ("rules", "add", json!(5)),
+            ("rules", "add", json!(["a", null])),
+        ] {
+            let args = json!({ "root": dir, "unit": "x.py", key: value });
+            let err = call(tool, &args).unwrap_err();
+            assert!(
+                format!("{err:#}").contains(&format!("`{key}` must be an array of strings")),
+                "{tool} with {key}={value}: {err:#}"
+            );
+        }
+        // Nothing was written before the refusal.
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn app_record_and_app_replay_reject_zero_or_negative_timeout() {
         let dir = std::env::temp_dir().join(format!("ra-mcp-timeout-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -2243,6 +2412,19 @@ mod tests {
             format!("{bad_tol:#}").contains("--float-tolerance"),
             "{bad_tol:#}"
         );
+        // `diff` refuses it before it builds or replays anything, with the words the CLI uses; the
+        // crate folder does not exist, so a late check would fail on that instead.
+        for bad in [json!(-1), json!(1), json!(2.5)] {
+            let err = call(
+                "diff",
+                &json!({ "crate": "/nonexistent-ra-crate", "float_tolerance": bad }),
+            )
+            .unwrap_err();
+            assert!(
+                format!("{err:#}").contains("--float-tolerance must be at least 0 and below 1"),
+                "float_tolerance {bad}: {err:#}"
+            );
+        }
         assert!(call("app_replay", &json!({ "repo": ".", "port": 70_000 })).is_err());
         assert!(call("app_record", &json!({ "repo": ".", "pace": -10 })).is_err());
         assert!(call("app_record", &json!({ "repo": ".", "ready_timeout": "30" })).is_err());
