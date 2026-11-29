@@ -1297,7 +1297,9 @@ fn unwrap_decorated<'t>(node: Node<'t>, source: &str) -> (Vec<String>, Node<'t>)
 }
 
 /// Unannotated parameters the body uses as numbers (`r - g`, `x * 0.5`, `max(r, g)`, `x < 1`)
-/// become `number`: generated inputs then fit what the code expects.
+/// become `number`: generated inputs then fit what the code expects. `int(s)`, `float(s)` and
+/// `s * n` also take strings, so they say nothing: a parameter typed `number` is never recorded
+/// with a string.
 pub fn infer_numbers(params: &mut [Param], body: Node, source: &str) {
     let unknown: Vec<String> = params
         .iter()
@@ -1322,7 +1324,9 @@ pub fn infer_numbers(params: &mut [Param], body: Node, source: &str) {
                     return;
                 };
                 match op {
-                    "-" | "*" | "/" | "//" | "**" => vec![l, r],
+                    "-" | "/" | "//" | "**" => vec![l, r],
+                    // `s * n` repeats a string: only a float literal says the other side is a number.
+                    "*" if l.kind() == "float" || r.kind() == "float" => vec![l, r],
                     "+" | "%" if is_number(l) || is_number(r) => vec![l, r],
                     _ => return,
                 }
@@ -1340,7 +1344,7 @@ pub fn infer_numbers(params: &mut [Param], body: Node, source: &str) {
                     .map_or("", |f| text(f, source));
                 if !matches!(
                     f,
-                    "min" | "max" | "abs" | "round" | "float" | "int" | "divmod"
+                    "min" | "max" | "abs" | "round" | "divmod"
                 ) && !f.starts_with("math.")
                 {
                     return;
@@ -2135,6 +2139,19 @@ mod tests {
         let types: Vec<&str> = fns[0].params.iter().map(|p| p.ts_type.as_str()).collect();
         assert_eq!(types, ["number", "number", "number"]);
         assert_eq!(fns[1].params[0].ts_type, "unknown");
+    }
+
+    #[test]
+    fn a_parameter_that_may_be_a_string_is_not_typed_as_a_number() {
+        // `int(s)` parses a string, `s * n` repeats one: the recording must be free to pass strings.
+        let src = "def parse(s):\n    return int(s) + 1\n\n\
+                   def rep(s, n):\n    return s * n\n\n\
+                   def halve(x):\n    return x * 0.5\n";
+        let (fns, _) = exports("m.py", src);
+        assert_eq!(fns[0].params[0].ts_type, "unknown");
+        assert_eq!(fns[1].params[0].ts_type, "unknown");
+        assert_eq!(fns[1].params[1].ts_type, "unknown");
+        assert_eq!(fns[2].params[0].ts_type, "number");
     }
 
     #[test]

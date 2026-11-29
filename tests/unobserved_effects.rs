@@ -383,3 +383,46 @@ fn untyped_javascript_keeps_a_parameter_it_calls() {
         ],
     );
 }
+
+#[test]
+fn go_keeps_a_named_type_it_cannot_generate() {
+    assert_split(
+        Lang::Go,
+        "t.go",
+        "package t\n\ntype Color int\n\ntype Opt struct{ V *int }\n\ntype Point struct{ X int `json:\"x\"` }\n\n\
+         func Paint(c Color) string { if c == 1 { return \"red\" }; return \"other\" }\n\n\
+         func UseOpt(o Opt) int { return 1 }\n\n\
+         func Norm(p Point) int { return p.X }\n",
+        "Norm",
+        &[("Paint", "`Color`"), ("UseOpt", "`Opt`")],
+    );
+}
+
+#[test]
+fn python_keeps_a_string_parameter_a_number_would_not_cover() {
+    let (exports, _) = bridge_one(
+        Lang::Python,
+        "p.py",
+        "def parse(s):\n    return int(s) + 1\n",
+    );
+    assert_eq!(exports, ["parse"]);
+    let manifest_json = {
+        // The parameter stays untyped, so records hold strings as well as numbers.
+        let found = rust_anything::lang::python::exports("p.py", "def parse(s):\n    return int(s) + 1\n").0;
+        found[0].params[0].ts_type.clone()
+    };
+    assert_eq!(manifest_json, "unknown");
+}
+
+#[test]
+fn c_keeps_an_array_pointer_and_its_length() {
+    let (exports, kept) = bridge_one(
+        Lang::C,
+        "a.c",
+        "int sum_arr(int *xs, int n) { return xs[0] + n; }\n\
+         int count_a(const char *s, size_t len) { return (int)len; }\n\
+         int twice(int n) { return n * 2; }\n",
+    );
+    assert_eq!(exports, ["twice"]);
+    assert_eq!(kept.len(), 2, "{kept:?}");
+}

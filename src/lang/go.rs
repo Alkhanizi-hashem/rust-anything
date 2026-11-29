@@ -428,7 +428,12 @@ pub fn go_to_ts(t: &str, structs: &HashMap<String, String>) -> Result<String, St
     if !t.starts_with(char::is_uppercase) {
         return Err(format!("uses the unexported type `{t}`"));
     }
-    Ok(structs.get(t).cloned().unwrap_or_else(|| "unknown".into()))
+    // A named type that is not a struct of plain fields in this file (`type Color int`, a struct
+    // in another file of the package, one with a pointer field) would be generated as arbitrary
+    // JSON, and the recording would never reach the branches that depend on its values.
+    structs.get(t).cloned().ok_or_else(|| {
+        format!("uses the type `{t}`, which is not a struct of plain fields declared in this file")
+    })
 }
 
 /// Exported top-level functions. Methods stay with their types: Go has no classes to bridge.
