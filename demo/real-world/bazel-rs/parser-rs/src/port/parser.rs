@@ -165,6 +165,8 @@ pub struct Parser {
     recovery_mode: bool,
     most_recent_doc: Option<Docs>,
     inside_type_expr: bool,
+    /// Numbers the identifier nodes, for the resolver's table of bindings.
+    pub next_uid: usize,
 }
 
 impl Parser {
@@ -177,6 +179,7 @@ impl Parser {
             recovery_mode: false,
             most_recent_doc: None,
             inside_type_expr: false,
+            next_uid: 0,
         };
         p.check_forbidden_keywords();
         p
@@ -310,12 +313,16 @@ impl Parser {
         prev
     }
 
-    fn make_error_expression(&self, start: usize, end: usize) -> Ident {
+    fn new_ident(&mut self, name: Units, off: usize) -> Ident {
+        let uid = self.next_uid;
+        self.next_uid += 1;
+        Ident { name, off, uid }
+    }
+
+    fn make_error_expression(&mut self, start: usize, end: usize) -> Ident {
         let end = end.max(start);
-        Ident {
-            name: self.lx.slice(start, end),
-            off: start,
-        }
+        let name = self.lx.slice(start, end);
+        self.new_ident(name, start)
     }
 
     // ---- arguments and parameters ------------------------------------------------------------
@@ -880,7 +887,7 @@ impl Parser {
         }
         let name = self.str_value();
         let off = self.next_token();
-        Ident { name, off }
+        self.new_ident(name, off)
     }
 
     // This function takes care of precedence between operators (see OPERATOR_PRECEDENCE for the
@@ -1407,10 +1414,7 @@ impl Parser {
         }
         let name = self.str_value();
         let name_offset = self.lx.start + usize::from(self.is("STRING"));
-        let local = Ident {
-            name,
-            off: name_offset,
-        };
+        let local = self.new_ident(name, name_offset);
         let original = if self.is("STRING") {
             // load(..., "name")
             local.clone()
@@ -1422,10 +1426,9 @@ impl Parser {
                 self.syntax_error("expected string");
                 return;
             }
-            Ident {
-                name: self.str_value(),
-                off: self.lx.start + 1,
-            }
+            let name = self.str_value();
+            let off = self.lx.start + 1;
+            self.new_ident(name, off)
         };
         self.next_token();
         symbols.push((local, original));
@@ -1686,7 +1689,7 @@ impl Parser {
 }
 
 /// `Identifier.isValid`.
-fn is_valid(name: &[u16]) -> bool {
+pub fn is_valid(name: &[u16]) -> bool {
     !name.is_empty()
         && name.iter().enumerate().all(|(i, &c)| {
             (b'a' as u16..=b'z' as u16).contains(&c)

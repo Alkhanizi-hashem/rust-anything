@@ -1,9 +1,9 @@
 # bazel-rs
 
 A first slice of [Bazel](https://github.com/bazelbuild/bazel) (Apache-2.0) in Rust, through
-rust-anything, eight units: `net.starlark.java.spelling.SpellChecker`, the "did you mean 'x'?" suggester of
+rust-anything, nine units: `net.starlark.java.spelling.SpellChecker`, the "did you mean 'x'?" suggester of
 Starlark's error messages (56 lines, three static functions), and `lib/util/StringUtilities` (five of
-its six functions; `joinLines` is overloaded and stays in Java). This is eight units, not a port of
+its six functions; `joinLines` is overloaded and stays in Java). This is nine units, not a port of
 Bazel (546k lines of Java and tests).
 
 ## What was run
@@ -144,8 +144,8 @@ so lexer and parser errors interleave as they do there) writes the same text.
 
 | Step | Result |
 | --- | --- |
-| `record` (committed set) | 6,237 cases: 6,036 from `inputs.jsonl` (about 330 hand-written statements, expressions and type expressions covering every error message the parser reports, in four option combinations, and the five-error cap; 4,000 token-soup inputs in the three modes) and 201 generated |
-| `diff` | 6,237/6,237 match |
+| `record` (committed set) | 6,489 cases: 6,288 from `inputs.jsonl` (about 330 hand-written statements, expressions and type expressions covering every error message the parser reports, in four option combinations, and the five-error cap; 4,000 token-soup inputs in the three modes) and 201 generated |
+| `diff` | 6,489/6,489 match |
 | Bazel's Starlark corpus | 11,137/11,137 match: all 706 Starlark files of the clone in two option sets, 1,788 mutated copies (cut, changed, deleted, swapped lines, inserted tokens), and every string literal of Bazel's syntax and eval tests as a file and as an expression (the parser and resolver tests pass their sources that way). 5,097 of the 11,137 produce errors; 43 node kinds appear. 10 MB of input and 30 MB of recording: `verify.sh` regenerates it (`scripts/gen_parser_inputs.py`), the repository does not hold it |
 | `fuzz` seeds 11, 22, 33 | 171/171, 169/169, 171/171 fresh cases match |
 | `gate` | passes; the size check counts `Parser.java` and `Lexer.java` (`counts_also`): 3,476 lines of Rust (after `cargo fmt`) for 2,525 of Java |
@@ -181,6 +181,33 @@ needs it: its "cannot assign to '...'" messages quote a node's `toString`.
 | `fuzz` seeds 11, 22, 33 | 85/85 each |
 | `gate` | passes (633 lines of Rust for 503 of Java, counting `NodePrinter.java`) |
 | Break the port once | eleven one-line breaks (the 32-unit and 4-element abbreviations, `\x1f` escape bound, one-element tuple comma, `\r`, type-alias parentheses, load alias form, `*` argument, parameter separators, `->`, `cast(`): each fails 3 to 250 cases |
+
+### The resolver (`resolver-rs`, `net.starlark.java.syntax.Resolver`)
+
+2026-11-29. `ResolverDump` parses a source, runs `Resolver.resolveFile` with a fixed test module (universals, predeclared names, three
+existing globals, and an `Undefined` with and without spelling candidates) in four combinations of the file options
+(`resolveTypeSyntax`, `loadBindsGlobally`, `allowToplevelRebinding`, `requireLoadStatementsFirst`), and writes the tree again with the binding of
+every identifier (`scope.index.id.S|s.T|t.firstOffset`), one `F` line per function (the toplevel one, then every def and lambda in `NodeVisitor`
+order: id, locals, cell indices, free variables, globals at that moment, `pure`, documentation), the global doc comments, the comments and all
+errors in the order reported. The Rust port (`resolver.rs`, 1,476 lines with the dump for the 1,289 of `Resolver.java` and `NodeVisitor.java`) uses
+the lexer, parser and tree of `../parser-rs`, the printer of `../nodeprinter-rs` ("cannot assign to '...'" quotes a node's `toString`) and the
+spelling suggestions of `../spelling-rs`, all included by path.
+
+| Step | Result |
+| --- | --- |
+| `record` (committed set) | 2,375 cases: 700 of the parser's inputs, about 270 programs written for the resolver (closures and cells, comprehension scopes, load, global and local conflicts, parameter and argument order, top-level mutation, doc comments) in all four option sets, and 800 generated ones for spelling suggestions |
+| `diff` | 2,375/2,375 match (one case throws `IllegalStateException` in both: a type alias with a duplicate parameter, which only a parse error lets through) |
+| Corpus | 7,152/7,152 match: the Starlark files of the clone, mutated copies and the string literals of Bazel's tests |
+| `fuzz` seeds 11, 22, 33 | 193, 189, 185 fresh cases match |
+| `gate` | passes (counting `Resolver.java` and `NodeVisitor.java`) |
+| Break the port once | fifteen one-line breaks (the hash-table growth rule and bucket spread, cell conversion, free-variable index, keyword-only count, top-level mutation, rebinding, loop depth, augmented list assignment, first-clause visit, global/local wording, load rebinding, docstring of a one-statement file, `*args`): each fails 3 to 104 cases |
+
+What this needed beyond the straightforward port: the "did you mean" suggestion is the first minimal candidate in the iteration order of a Java `HashSet` of
+the names in scope, so ties depend on `String.hashCode`, the table size (16, doubled past three quarters full) and put order; the port reproduces that order
+and the suggestions of 33 different names match. It only matters for names of at least three characters (the speller's distance limit is `(length + 1) / 2`,
+exclusive), which is why the first tie cases, written with two-letter names, showed nothing.
+
+Not done for the resolver: it is not behind Bazel's `Resolver.resolveFile`, so Bazel's `ResolverTest` does not run on it (as for the parser); the type tagger, the type checker and `Types` are not ported.
 
 ## Not done
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Bazel's Starlark resolver ported (`demo/real-world/bazel-rs/resolver-rs`), compared with the Java `Resolver` through a dump of every binding, function and error: 2,375/2,375 recorded cases and 7,152/7,152 over Bazel's Starlark files match, spelling-suggestion ties included (the port reproduces the iteration order of Java's `HashSet`).
 - Bazel's Starlark node printer and the `toString` overrides of its expression nodes ported (`demo/real-world/bazel-rs/nodeprinter-rs`, sharing the parser port's tree by path): 4,341/4,341 recorded cases and 7,116/7,116 over Bazel's Starlark files match.
 - Bazel's Starlark parser ported (`demo/real-world/bazel-rs/parser-rs`), compared with the Java `Parser` through a dump of the tree, comments and errors: 6,237/6,237 recorded cases and 11,137/11,137 over all of Bazel's Starlark files, mutations of them and the string literals of its tests match. It is not wired behind Bazel's `StarlarkFile.parse`; its comparison found a `NullPointerException` in Bazel's `Parameter.Star.getEndOffset()` for a bare `*`.
 - The Starlark lexer port is wired into Bazel's parser (`demo/real-world/bazel-rs/lexer-rs/integration`, off unless `-Drust-anything.lexer=rust`): Bazel's own 492 `SyntaxTests` pass on the Java lexer and on the Rust one. Through a text dump it is slower (214-416 ms against 50-54 ms for 706 files); measured, not hidden.

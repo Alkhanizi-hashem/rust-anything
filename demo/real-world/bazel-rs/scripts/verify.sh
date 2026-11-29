@@ -159,3 +159,18 @@ rust-anything record "$crate" --count 50 --inputs "$work/printer-inputs/inputs-c
 rust-anything diff "$crate"
 rust-anything record "$crate" --inputs "$crate/inputs.jsonl"   # back to the committed set
 unset JDK_JAVAC_OPTIONS JDK_JAVA_OPTIONS
+
+# Resolver (net.starlark.java.syntax): bindings, functions and errors of the parser's inputs plus programs written for it
+# (scripts/resolver_extras.py). Includes the lexer, parser, tree, node printer and spelling ports by path.
+crate="$dest/rust/resolver-rs"
+export JDK_JAVAC_OPTIONS="--release 21 --enable-preview" JDK_JAVA_OPTIONS="--enable-preview"
+python3 "$here/gen_from_parser_inputs.py" resolver "$work/parser-inputs" "$work/resolver-inputs"
+rust-anything record "$crate" --inputs "$crate/inputs.jsonl"
+rust-anything build "$crate"
+rust-anything diff "$crate"
+rust-anything gate "$crate"
+for seed in 11 22 33; do rust-anything fuzz "$crate" --seed "$seed"; done
+rust-anything record "$crate" --count 50 --inputs "$work/resolver-inputs/inputs-corpus.jsonl"
+rust-anything diff "$crate"
+rust-anything record "$crate" --inputs "$crate/inputs.jsonl"   # back to the committed set
+unset JDK_JAVAC_OPTIONS JDK_JAVA_OPTIONS

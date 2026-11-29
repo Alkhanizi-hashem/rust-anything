@@ -24,6 +24,8 @@ pub fn quote(units: &[u16]) -> String {
 pub struct Dumper<'a> {
     pub lx: &'a mut Lexer,
     pub out: String,
+    /// The text of the binding of each identifier, by `Ident::uid`, when the dump has bindings.
+    pub bindings: Option<Vec<Option<String>>>,
 }
 
 impl Dumper<'_> {
@@ -57,7 +59,17 @@ impl Dumper<'_> {
 
     fn ident(&mut self, i: &Ident) {
         self.head("Identifier", i.start(), i.end());
-        let _ = write!(self.out, " {})", quote(&i.name));
+        let _ = write!(self.out, " {}", quote(&i.name));
+        if let Some(table) = &self.bindings {
+            match table.get(i.uid).and_then(|b| b.as_ref()) {
+                None => self.out.push_str(" -"),
+                Some(b) => {
+                    self.out.push(' ');
+                    self.out.push_str(b);
+                }
+            }
+        }
+        self.out.push(')');
     }
 
     fn idents(&mut self, label: &str, list: &[Ident]) {

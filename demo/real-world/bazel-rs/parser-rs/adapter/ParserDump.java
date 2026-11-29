@@ -101,11 +101,32 @@ public final class ParserDump {
     }
   }
 
-  private static void node(StringBuilder out, Node n) {
+  /** Set by {@link ResolverDump}: identifiers are then written with their bindings. */
+  static boolean withBindings = false;
+
+  static void node(StringBuilder out, Node n) {
     switch (n) {
       case Identifier x -> {
         head(out, "Identifier", x);
-        out.append(' ').append(quote(x.getName())).append(')');
+        out.append(' ').append(quote(x.getName()));
+        if (withBindings) {
+          Resolver.Binding b = x.getBinding();
+          if (b == null) {
+            out.append(" -");
+          } else {
+            out.append(' ')
+                .append(b.getScope())
+                .append('.')
+                .append(b.getIndex())
+                .append('.')
+                .append(b.getBindingId())
+                .append(b.isSyntactic() ? ".S" : ".s")
+                .append(b.isToplevelLocal() ? ".T" : ".t")
+                .append('.')
+                .append(b.getFirst().getStartOffset());
+          }
+        }
+        out.append(')');
       }
       case IntLiteral x -> {
         head(out, "Int", x);
@@ -423,7 +444,7 @@ public final class ParserDump {
     }
   }
 
-  private static String quote(String s) {
+  static String quote(String s) {
     StringBuilder sb = new StringBuilder("\"");
     for (int i = 0; i < s.length(); i++) {
       char c = s.charAt(i);

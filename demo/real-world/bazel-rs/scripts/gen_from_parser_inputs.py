@@ -31,6 +31,17 @@ def convert(name):
 
 for name, target in (("inputs-small.jsonl", "inputs-small.jsonl"), ("inputs-corpus.jsonl", "inputs-corpus.jsonl")):
     rows = convert(name)
+    if unit == "resolver" and name == "inputs-small.jsonl":
+        # the recording of every source of the parser's set is large; the resolver's own programs below
+        # carry the cases of interest
+        rows = random.Random(5).sample(rows, min(len(rows), 700))
+    if unit == "resolver" and name == "inputs-small.jsonl":
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import resolver_extras
+        variants = ((True, False, False, True), (False, False, False, True), (True, True, True, False), (True, False, False, False))
+        for src_text, all_options in resolver_extras.sources(random.Random(11)):
+            for v in (variants if all_options else variants[:1]):
+                rows.append({"fn": "resolve", "args": [src_text, True, False, *v]})
     with open(os.path.join(out, target), "w") as fh:
         for r in rows:
             fh.write(json.dumps(r, ensure_ascii=False) + "\n")

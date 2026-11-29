@@ -7,6 +7,8 @@ use super::lexer::Units;
 pub struct Ident {
     pub name: Units,
     pub off: usize,
+    /// Identifies the node: a clone is the same node (`load("a", "b")` has one for both names).
+    pub uid: usize,
 }
 
 impl Ident {

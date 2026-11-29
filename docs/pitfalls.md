@@ -184,6 +184,20 @@ not the values its author meant.
 do, so the smallest subnormal prints `4.9E-324` where Rust and V8 print `5e-324`. It showed in an error message that
 quotes a float token; port the printing a message uses, and test the subnormal end.
 
+**Spelling-suggestion ties follow Java's `HashSet` order.** The resolver's "did you mean" takes the first of the equally
+close names in the iteration order of a `HashSet` it builds, which is by hash bucket (`String.hashCode`, the table
+doubled past three quarters full, put order within a bucket). A port that takes them in insertion order is right until two
+names tie. Reproduce the order (`hash_iteration_order` in `resolver-rs`) and sweep the set size across the table sizes.
+
+**A tie test used names the speller never suggests.** `suggest` only accepts a distance below `(length + 1) / 2`, so
+two-letter names never get a suggestion and the first tie cases showed nothing, whatever the hash order. A mutation that
+passes may mean the input never reaches the code; read one expected output before adding more of the same.
+
+**Shared modules are included by path, so a change to one is a change to every crate that includes it.** `ast.rs`,
+`lexer.rs`, `parser.rs` and `dump.rs` of `parser-rs` are included by `nodeprinter-rs` and `resolver-rs` with `#[path]`;
+adding the identifier `uid` for the resolver changed all three. Rebuild, `diff` and `gate` every crate that includes a file
+you edit, and re-record the one whose adapter changed.
+
 ## Recording
 
 **Capture code tripped the project's coverage threshold.** Code `record --from-tests` appends to

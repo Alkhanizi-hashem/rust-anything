@@ -53,6 +53,7 @@ fn run(
         let mut d = dump::Dumper {
             lx: &mut p.lx,
             out: String::new(),
+            bindings: None,
         };
         for s in &statements {
             d.out.push_str("S ");
@@ -70,6 +71,7 @@ fn run(
             let mut d = dump::Dumper {
                 lx: &mut p.lx,
                 out: String::from("X "),
+                bindings: None,
             };
             d.expr(&e);
             d.out.push('\n');
