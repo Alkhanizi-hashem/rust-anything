@@ -233,25 +233,34 @@ pub fn project(
             let _ = writeln!(items, "    {tag}");
         }
     }
+    let safe_nullable = match setting("Nullable", "disable").as_str() {
+        s if s.eq_ignore_ascii_case("enable") => "enable",
+        s if s.eq_ignore_ascii_case("warnings") => "warnings",
+        s if s.eq_ignore_ascii_case("annotations") => "annotations",
+        _ => "disable",
+    };
+    let safe_implicit = match setting("ImplicitUsings", "disable").as_str() {
+        s if s.eq_ignore_ascii_case("enable") || s.eq_ignore_ascii_case("true") => "enable",
+        _ => "disable",
+    };
+    let safe_framework = xml_escape(framework);
     format!(
         "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    \
          <OutputType>Exe</OutputType>\n    \
-         <TargetFramework>{framework}</TargetFramework>\n    \
+         <TargetFramework>{safe_framework}</TargetFramework>\n    \
          <AssemblyName>RustAnythingDriver</AssemblyName>\n    \
          <RootNamespace>RustAnything.Driver</RootNamespace>\n    \
          <StartupObject>RustAnything.Driver.Program</StartupObject>\n    \
          <EnableDefaultCompileItems>false</EnableDefaultCompileItems>\n    \
-         <Nullable>{nullable}</Nullable>\n    \
-         <ImplicitUsings>{implicit}</ImplicitUsings>\n    \
+         <Nullable>{safe_nullable}</Nullable>\n    \
+         <ImplicitUsings>{safe_implicit}</ImplicitUsings>\n    \
          <LangVersion>latest</LangVersion>\n    \
          <AllowUnsafeBlocks>true</AllowUnsafeBlocks>\n    \
          <WarningLevel>0</WarningLevel>\n    \
          <TreatWarningsAsErrors>false</TreatWarningsAsErrors>\n    \
          <RollForward>Major</RollForward>\n    \
          <SatelliteResourceLanguages>en</SatelliteResourceLanguages>\n  \
-         </PropertyGroup>\n  <ItemGroup>\n{items}    <Compile Include=\"Driver.cs\" />\n  </ItemGroup>\n</Project>\n",
-        nullable = setting("Nullable", "disable"),
-        implicit = setting("ImplicitUsings", "disable"),
+         </PropertyGroup>\n  <ItemGroup>\n{items}    <Compile Include=\"Driver.cs\" />\n  </ItemGroup>\n</Project>\n"
     )
 }
 

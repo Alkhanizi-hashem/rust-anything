@@ -132,15 +132,19 @@ impl LiftOutcome {
 }
 
 fn copy_tree(from: &Path, to: &Path) -> Result<()> {
+    copy_tree_inner(from, to, true)
+}
+
+fn copy_tree_inner(from: &Path, to: &Path, is_root: bool) -> Result<()> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)?.flatten() {
         let name = entry.file_name();
-        if name == "target" || name == ".git" {
+        if is_root && (name == "target" || name == ".git") {
             continue;
         }
         let kind = entry.file_type()?;
         if kind.is_dir() {
-            copy_tree(&entry.path(), &to.join(&name))?;
+            copy_tree_inner(&entry.path(), &to.join(&name), false)?;
         } else if kind.is_file() {
             std::fs::copy(entry.path(), to.join(&name))?;
         }
@@ -394,15 +398,16 @@ fn cases_test_rs(
     }
     let skips: String = unordered
         .iter()
-        .map(|case| format!("\n        .skip(\"../app-cases/{case}.toml\")"))
+        .map(|case| format!("\n        .skip({:?})", format!("../app-cases/{case}.toml")))
         .collect();
+    let bin_env = format!("CARGO_BIN_EXE_{binary}");
     format!(
         "#[test]\n\
          fn recorded_cases() {{\n    \
              trycmd::TestCases::new()\n        \
                  .register_bin(\n            \
                      {case_bin:?},\n            \
-                     std::path::Path::new(env!(\"CARGO_BIN_EXE_{binary}\")),\n        \
+                     std::path::Path::new(env!({bin_env:?})),\n        \
                  )\n        \
                  .case(\"../app-cases/*.toml\"){skips};\n\
          }}\n"
@@ -412,6 +417,89 @@ fn cases_test_rs(
 fn same_code(a: &str, b: &str) -> bool {
     let squash = |s: &str| s.split_whitespace().collect::<String>();
     squash(a) == squash(b)
+}
+
+/// Strips Rust line comments, nested block comments, and string literals so checks for
+/// `original::` do not trigger on doc comments or messages.
+fn strip_rust_comments(code: &str) -> String {
+    let chars: Vec<char> = code.chars().collect();
+    let mut out = String::with_capacity(code.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '/' && chars.get(i + 1) == Some(&'/') {
+            i += 2;
+            while i < chars.len() && chars[i] != '\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if c == '/' && chars.get(i + 1) == Some(&'*') {
+            i += 2;
+            let mut depth = 1usize;
+            while i < chars.len() && depth > 0 {
+                if chars[i] == '/' && chars.get(i + 1) == Some(&'*') {
+                    depth += 1;
+                    i += 2;
+                } else if chars[i] == '*' && chars.get(i + 1) == Some(&'/') {
+                    depth -= 1;
+                    i += 2;
+                } else {
+                    if chars[i] == '\n' {
+                        out.push('\n');
+                    }
+                    i += 1;
+                }
+            }
+            continue;
+        }
+        if (c == 'r' || c == 'b')
+            && (chars.get(i + 1) == Some(&'"')
+                || chars.get(i + 1) == Some(&'#')
+                || (c == 'b' && chars.get(i + 1) == Some(&'r')))
+        {
+            let mut j = i + 1;
+            if c == 'b' && chars.get(j) == Some(&'r') {
+                j += 1;
+            }
+            let mut hashes = 0usize;
+            while chars.get(j) == Some(&'#') {
+                hashes += 1;
+                j += 1;
+            }
+            if chars.get(j) == Some(&'"') {
+                j += 1;
+                out.push(' ');
+                while j < chars.len() {
+                    if chars[j] == '"' && (0..hashes).all(|k| chars.get(j + 1 + k) == Some(&'#')) {
+                        j += 1 + hashes;
+                        break;
+                    }
+                    j += 1;
+                }
+                i = j;
+                continue;
+            }
+        }
+        if c == '"' {
+            i += 1;
+            out.push(' ');
+            while i < chars.len() {
+                if chars[i] == '\\' {
+                    i = (i + 2).min(chars.len());
+                } else if chars[i] == '"' {
+                    i += 1;
+                    break;
+                } else {
+                    i += 1;
+                }
+            }
+            continue;
+        }
+        out.push(c);
+        i += 1;
+    }
+    out
 }
 
 fn generated_mains(state: &State) -> Vec<String> {
@@ -735,7 +823,10 @@ fn lift_app_dir(opts: &LiftOptions) -> Result<LiftOutcome> {
     let mut skipped: Vec<&String> = unordered.clone();
     skipped.extend(renamed.iter().filter(|case| !unordered.contains(case)));
     let app_dir = repo.join(APP_DIR);
-    let rust_dir = repo.join("rust");
+    let rust_dir = repo
+        .join("rust")
+        .canonical()
+        .unwrap_or_else(|_| repo.join("rust"));
     let mut blockers = Vec::new();
     if state.units.is_empty() {
         blockers.push("no unit is wired yet: run `rust-anything app wire` first".to_string());
@@ -763,7 +854,7 @@ fn lift_app_dir(opts: &LiftOptions) -> Result<LiftOutcome> {
                 unit.name,
                 glue.display()
             ));
-        } else if !library && glue_text.contains("original::") {
+        } else if !library && strip_rust_comments(&glue_text).contains("original::") {
             blockers.push(format!(
                 "{}: the glue in {} still hands cases to the original (`original::`): answer them in Rust, then lift again",
                 unit.name,
@@ -773,7 +864,10 @@ fn lift_app_dir(opts: &LiftOptions) -> Result<LiftOutcome> {
         units.push((unit.clone(), dir));
     }
     let main = std::fs::read_to_string(app_dir.join("src/main.rs")).unwrap_or_default();
-    if !library && !is_generated_main(&main, &state) && main.contains("original::") {
+    if !library
+        && !is_generated_main(&main, &state)
+        && strip_rust_comments(&main).contains("original::")
+    {
         blockers.push(
             "src/main.rs was changed and still calls the original: remove `mod original`, `original::report_fallbacks()` and `original::run` by hand, then lift again"
                 .to_string(),
@@ -886,10 +980,12 @@ fn lift_app_dir(opts: &LiftOptions) -> Result<LiftOutcome> {
         strip_unit(&staged)?;
         staged_units.push((unit.clone(), dir.clone(), staged));
     }
-    let unit_dirs: Vec<PathBuf> = units.iter().map(|(_, dir)| dir.clone()).collect();
+    let app_canon = app_dir.canonical().unwrap_or_else(|_| app_dir.clone());
+    let mut dep_roots: Vec<PathBuf> = units.iter().map(|(_, dir)| dir.clone()).collect();
+    dep_roots.push(app_canon.clone());
     let mut staged_deps = Vec::new();
-    for dir in path_dependencies(&unit_dirs, &rust_dir) {
-        if dir == app_dir.canonical().unwrap_or_else(|_| app_dir.clone()) {
+    for dir in path_dependencies(&dep_roots, &rust_dir) {
+        if dir == app_canon {
             continue;
         }
         let rel = dir.strip_prefix(&rust_dir).unwrap_or(&dir);

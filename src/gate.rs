@@ -196,13 +196,22 @@ fn source_files(manifest: &Manifest) -> Vec<PathBuf> {
     files
 }
 
-/// The port's own Rust files under `src/`: everything but the generated bindings.
+/// The port's own Rust files under `src/`: everything but the generated bindings at their
+/// exact generated locations.
 fn port_files(crate_dir: &Path) -> Vec<PathBuf> {
-    files_under(&crate_dir.join("src"), &["rs"])
+    let src = crate_dir.join("src");
+    files_under(&src, &["rs"])
         .into_iter()
         .filter(|p| {
-            p.file_name()
-                .is_none_or(|n| !GENERATED.contains(&n.to_string_lossy().as_ref()))
+            let rel = p
+                .strip_prefix(&src)
+                .ok()
+                .map(|r| r.to_string_lossy().replace('\\', "/"));
+            match rel.as_deref() {
+                Some("port/pinned.rs") => false,
+                Some(name) if !name.contains('/') => !GENERATED.contains(&name),
+                _ => true,
+            }
         })
         .collect()
 }
@@ -297,7 +306,82 @@ fn scan_rust(text: &str, stop_at_tests: bool) -> Scan {
         let c = chars[i];
         let free = i == 0 || !ident(chars[i - 1]);
         if stop_at_tests && starts(&chars, i, "#[cfg(test)]") {
-            break;
+            i += "#[cfg(test)]".len();
+            // Skip only the single item annotated by `#[cfg(test)]` (balanced `{ ... }` block or
+            // `;`-terminated item), so code written after a test module is still scanned.
+            let mut depth = 0usize;
+            let mut saw_brace = false;
+            while i < chars.len() {
+                if chars[i] == '\n' {
+                    line += 1;
+                    i += 1;
+                    continue;
+                }
+                if starts(&chars, i, "//") {
+                    while i < chars.len() && chars[i] != '\n' {
+                        i += 1;
+                    }
+                    continue;
+                }
+                if starts(&chars, i, "/*") {
+                    i += 2;
+                    let mut cdepth = 1usize;
+                    while i < chars.len() && cdepth > 0 {
+                        if chars[i] == '\n' {
+                            line += 1;
+                        }
+                        if starts(&chars, i, "/*") {
+                            cdepth += 1;
+                            i += 2;
+                        } else if starts(&chars, i, "*/") {
+                            cdepth -= 1;
+                            i += 2;
+                        } else {
+                            i += 1;
+                        }
+                    }
+                    continue;
+                }
+                if chars[i] == '"' {
+                    i += 1;
+                    while i < chars.len() {
+                        if chars[i] == '\n' {
+                            line += 1;
+                        }
+                        if chars[i] == '\\' {
+                            i = (i + 2).min(chars.len());
+                        } else if chars[i] == '"' {
+                            i += 1;
+                            break;
+                        } else {
+                            i += 1;
+                        }
+                    }
+                    continue;
+                }
+                match chars[i] {
+                    '{' => {
+                        saw_brace = true;
+                        depth += 1;
+                        i += 1;
+                    }
+                    '}' => {
+                        i += 1;
+                        if saw_brace {
+                            depth = depth.saturating_sub(1);
+                            if depth == 0 {
+                                break;
+                            }
+                        }
+                    }
+                    ';' if !saw_brace => {
+                        i += 1;
+                        break;
+                    }
+                    _ => i += 1,
+                }
+            }
+            continue;
         }
         if starts(&chars, i, "//") {
             let end = chars[i..]

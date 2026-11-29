@@ -40,16 +40,20 @@ const SKIP_DIRS: &[&str] = &[
 pub fn discover(root: &Path) -> Result<Workspace> {
     let mut packages: Vec<Package> = Vec::new();
     let mut files = Vec::new();
-    let walker = crate::walk::filtered(root, |e| {
+    let root_buf = root.to_path_buf();
+    let walker = crate::walk::filtered(root, move |e| {
         if !e.file_type().is_some_and(|t| t.is_dir())
             || !SKIP_DIRS.contains(&e.file_name().to_string_lossy().as_ref())
         {
             return true;
         }
         // `src/main/kotlin/build/` can be a real package; other `build/` folders are output.
-        !e.path()
-            .components()
-            .any(|c| c.as_os_str() == std::ffi::OsStr::new("src"))
+        e.file_name() == "build"
+            && e.path()
+                .strip_prefix(&root_buf)
+                .unwrap_or(e.path())
+                .components()
+                .any(|c| c.as_os_str() == std::ffi::OsStr::new("src"))
     })
     .hidden(true)
     .require_git(false)
@@ -727,12 +731,11 @@ fn collect(
             .find(|n| n.start_byte() > name_node.end_byte() && is_type_node(n.kind()))
             .map_or_else(
                 || {
-                    if source
-                        .get(name_node.end_byte()..function.end_byte())
-                        .unwrap_or_default()
-                        .trim_start()
-                        .starts_with('=')
-                    {
+                    let is_expr_body = named_children(function)
+                        .iter()
+                        .find(|n| n.kind() == "function_body")
+                        .is_some_and(|body| text(*body, source).trim_start().starts_with('='));
+                    if is_expr_body {
                         blocker.get_or_insert_with(|| {
                             "expression body has no explicit return type".into()
                         });

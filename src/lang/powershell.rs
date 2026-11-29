@@ -738,7 +738,11 @@ fn function_fn(path: &str, node: Node, source: &str) -> Option<ExportedFn> {
             syntax::walk(attribute, |n| {
                 if found.is_none() && n.kind() == "type_literal" {
                     let t = text(n, source).trim();
-                    found = Some(t.trim_start_matches('[').trim_end_matches(']').to_string());
+                    let inner = t
+                        .strip_prefix('[')
+                        .and_then(|r| r.strip_suffix(']'))
+                        .unwrap_or(t);
+                    found = Some(inner.to_string());
                 }
             });
             if let Some(t) = found.and_then(|t| ps_to_ts(&t)) {

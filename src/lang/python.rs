@@ -155,7 +155,9 @@ fn read_package(root: &Path, dir: &str) -> Package {
     if let Ok(text) = std::fs::read_to_string(root.join(join("setup.py"))) {
         deps.extend(setup_py_requirements(&text));
     }
+    let root_canon = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
     requirements_from(
+        &root_canon,
         &root.join(join("requirements.txt")),
         &mut deps,
         &mut BTreeSet::new(),
@@ -297,24 +299,36 @@ fn setup_py_requirements(raw: &str) -> Vec<String> {
 /// The packages a requirements file names, following `-r` / `--requirement` includes: a file that
 /// is reached twice is read once, and a cycle stops instead of recursing. `pip` resolves an include
 /// against the directory of the file that names it, not the project root.
-fn requirements_from(file: &Path, out: &mut Vec<String>, seen: &mut BTreeSet<std::path::PathBuf>) {
-    let key = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
-    if !seen.insert(key) {
-        return;
-    }
-    let Ok(text) = std::fs::read_to_string(file) else {
+fn requirements_from(
+    root_canon: &Path,
+    file: &Path,
+    out: &mut Vec<String>,
+    seen: &mut BTreeSet<std::path::PathBuf>,
+) {
+    let Ok(key) = std::fs::canonicalize(file) else {
         return;
     };
-    let dir = file.parent().unwrap_or(Path::new(""));
+    if !key.starts_with(root_canon) || !seen.insert(key.clone()) {
+        return;
+    }
+    let Ok(text) = std::fs::read_to_string(&key) else {
+        return;
+    };
+    let dir = key.parent().unwrap_or(Path::new(""));
     for line in text.lines() {
         let line = line.trim();
         if let Some(rest) = line
             .strip_prefix("--requirement")
             .or_else(|| line.strip_prefix("-r"))
         {
-            let included = rest.trim_start_matches(['=', ' ', '\t']);
-            if !included.is_empty() {
-                requirements_from(&dir.join(included), out, seen);
+            let included = rest
+                .trim_start_matches(['=', ' ', '\t'])
+                .split('#')
+                .next()
+                .unwrap_or("")
+                .trim();
+            if !included.is_empty() && !Path::new(included).is_absolute() {
+                requirements_from(root_canon, &dir.join(included), out, seen);
             }
             continue;
         }

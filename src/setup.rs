@@ -222,7 +222,8 @@ pub fn launcher(exe: &Path) -> Launcher {
 /// The home directory: `HOME`, or `USERPROFILE` on Windows.
 pub fn home() -> Result<PathBuf> {
     std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
+        .filter(|v| !v.is_empty())
+        .or_else(|| std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()))
         .map(PathBuf::from)
         .context("no home directory (HOME is not set)")
 }
@@ -289,21 +290,44 @@ fn backup(path: &Path) -> Result<Option<PathBuf>> {
 /// A symlinked file (a dotfiles repo) is written at its target, and an existing file keeps its
 /// permissions (a settings file holding tokens stays private).
 fn write(path: &Path, text: &str) -> Result<()> {
+    static NEXT_TMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let path = &std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     }
-    let tmp = path.with_extension("rust-anything.tmp");
-    let mut file =
-        std::fs::File::create(&tmp).with_context(|| format!("writing {}", tmp.display()))?;
-    if let Ok(meta) = std::fs::metadata(path) {
-        file.set_permissions(meta.permissions())
-            .with_context(|| format!("writing {}", tmp.display()))?;
+    let seq = NEXT_TMP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let mut tmp_name = path.file_name().unwrap_or_default().to_os_string();
+    tmp_name.push(format!(".rust-anything.{}.{seq}.tmp", std::process::id()));
+    let tmp = path.with_file_name(tmp_name);
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.mode(0o600);
     }
-    std::io::Write::write_all(&mut file, text.as_bytes())
+    let mut file = opts
+        .open(&tmp)
         .with_context(|| format!("writing {}", tmp.display()))?;
+    let res = (|| -> Result<()> {
+        if let Ok(meta) = std::fs::metadata(path) {
+            file.set_permissions(meta.permissions())
+                .with_context(|| format!("writing {}", tmp.display()))?;
+        }
+        std::io::Write::write_all(&mut file, text.as_bytes())
+            .with_context(|| format!("writing {}", tmp.display()))?;
+        Ok(())
+    })();
     drop(file);
-    std::fs::rename(&tmp, path).with_context(|| format!("replacing {}", path.display()))
+    if let Err(e) = res {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e).with_context(|| format!("replacing {}", path.display()));
+    }
+    Ok(())
 }
 
 /// The `mcpServers` entry of a JSON settings file (Claude Code, Cursor, Gemini CLI).
@@ -397,7 +421,7 @@ fn opencode_servers<'a>(
     mcp: &'a mut Map<String, Value>,
     path: &Path,
 ) -> Result<&'a mut Map<String, Value>> {
-    if mcp.is_empty() || matches!(mcp.get("servers"), Some(Value::Object(_))) {
+    if mcp.is_empty() || mcp.contains_key("servers") {
         let servers = mcp.entry("servers").or_insert_with(|| json!({}));
         return servers.as_object_mut().with_context(|| {
             format!(

@@ -480,11 +480,11 @@ fn build(
             .or_insert_with(|| crate::ts::tsconfig::PathAliases::nearest(root, dir))
             .clone();
         let candidates = aliases.candidates(spec);
-        if !candidates.is_empty() {
-            return candidates
-                .iter()
-                .find_map(|base| resolve_base(base, &file_index))
-                .map_or(Target::Unresolved, Target::File);
+        if let Some(file) = candidates
+            .iter()
+            .find_map(|base| resolve_base(base, &file_index))
+        {
+            return Target::File(file);
         }
         if spec.starts_with('#')
             || spec.starts_with('~')
@@ -696,7 +696,7 @@ fn build(
             && Lang::detect_optional(root).is_none()
         {
             warnings.push(format!(
-                "no source files of a supported language (TS/JS, Python, C, Go, Ruby, Java, Kotlin, PHP, C#, PowerShell) under {}",
+                "no source files of a supported language (TS/JS, Python, C, Go, Ruby, Java, Kotlin, PHP, C#, PowerShell, Swift) under {}",
                 root.display()
             ));
         }

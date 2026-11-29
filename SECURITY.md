@@ -7,7 +7,7 @@ Security fixes go into the latest release. Upgrade with `cargo install rust-anyt
 
 | Version | Supported |
 | --- | --- |
-| Latest minor (1.x) | Yes |
+| Latest minor (5.x) | Yes |
 | Older | No |
 
 ## Reporting a vulnerability

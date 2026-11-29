@@ -262,7 +262,13 @@ fn error(message: String) -> PyErr {
                 return None;
             }
             let (module, name) = kind.rsplit_once('.').unwrap_or(("builtins", kind));
-            let class = py.import(module).ok()?.getattr(name).ok()?;
+            let target_mod = if module == "builtins" {
+                py.import("builtins").ok()?
+            } else {
+                let sys_modules = py.import("sys").ok()?.getattr("modules").ok()?;
+                sys_modules.get_item(module).ok()?
+            };
+            let class = target_mod.getattr(name).ok()?;
             let class = class.cast_into::<pyo3::types::PyType>().ok()?;
             if !class.is_subclass_of::<pyo3::exceptions::PyException>().ok()? {
                 return None;
@@ -769,13 +775,38 @@ pub fn from_py(obj: &Bound<'_, PyAny>) -> Result<Value, String> {
     if obj.is_instance_of::<PyString>() {
         return Ok(Value::String(obj.extract::<String>().map_err(|e| e.to_string())?));
     }
+    struct CycleGuard;
+    impl Drop for CycleGuard {
+        fn drop(&mut self) {
+            CONVERTING.with(|active| {
+                active.borrow_mut().pop();
+            });
+        }
+    }
+    let enter_cycle = |id: usize| -> Option<CycleGuard> {
+        let seen = CONVERTING.with(|active| active.borrow().contains(&id));
+        if seen {
+            return None;
+        }
+        CONVERTING.with(|active| active.borrow_mut().push(id));
+        Some(CycleGuard)
+    };
     if obj.is_instance_of::<PyList>() {
+        let Some(_guard) = enter_cycle(obj.as_ptr() as usize) else {
+            return Ok(json!({"$cycle": true}));
+        };
         return Ok(Value::Array(items(obj)?));
     }
     if obj.is_instance_of::<PyTuple>() {
+        let Some(_guard) = enter_cycle(obj.as_ptr() as usize) else {
+            return Ok(json!({"$cycle": true}));
+        };
         return Ok(json!({"$tuple": items(obj)?}));
     }
     if obj.is_instance_of::<PyDict>() {
+        let Some(_guard) = enter_cycle(obj.as_ptr() as usize) else {
+            return Ok(json!({"$cycle": true}));
+        };
         let dict = obj.cast::<PyDict>().map_err(|e| e.to_string())?;
         let mut map = Map::new();
         let mut pairs = Vec::new();
@@ -812,15 +843,12 @@ pub fn from_py(obj: &Bound<'_, PyAny>) -> Result<Value, String> {
     {
         // An instance reached again through its own fields is written as the recorder writes
         // it; without this the conversion would never end.
-        let id = obj.as_ptr() as usize;
-        if CONVERTING.with(|active| active.borrow().contains(&id)) {
+        let Some(_guard) = enter_cycle(obj.as_ptr() as usize) else {
             return Ok(json!({"$cycle": true}));
-        }
-        CONVERTING.with(|active| active.borrow_mut().push(id));
-        let attrs = from_py(&fields);
-        CONVERTING.with(|active| active.borrow_mut().pop());
+        };
+        let attrs = from_py(&fields)?;
         let name = obj.get_type().name().map_err(|e| e.to_string())?;
-        return Ok(json!({"$object": name.to_string(), "attrs": attrs?}));
+        return Ok(json!({"$object": name.to_string(), "attrs": attrs}));
     }
     Err(type_error(obj))
 }

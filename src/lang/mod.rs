@@ -171,7 +171,7 @@ impl Lang {
                         return true;
                     }
                     // `src/main/java/com/acme/build/` is a package, not build output.
-                    !e.path()
+                    e.path()
                         .strip_prefix(&module)
                         .unwrap_or(e.path())
                         .components()

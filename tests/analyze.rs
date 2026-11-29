@@ -384,7 +384,7 @@ fn analyze_on_an_empty_folder_warns_and_omits_language_and_order_by_package() {
     assert!(!md.contains("# Rust migration plan: empty ("), "{md}");
     assert!(
         md.contains(
-            "no source files of a supported language (TS/JS, Python, C, Go, Ruby, Java, Kotlin, PHP, C#, PowerShell)"
+            "no source files of a supported language (TS/JS, Python, C, Go, Ruby, Java, Kotlin, PHP, C#, PowerShell, Swift)"
         ),
         "{md}"
     );
