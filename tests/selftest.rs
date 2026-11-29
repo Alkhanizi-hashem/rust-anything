@@ -126,7 +126,11 @@ fn selftest_catches_what_it_claims_and_names_what_it_does_not() {
                 .to_string()
         };
         assert!(detail("differs-outside-recording").contains("`fuzz` found"));
-        assert!(detail("marked-legacy-recording").contains("gate says: legacy recording"));
+        let legacy = detail("marked-legacy-recording");
+        assert!(
+            legacy.contains("gate says: ") && legacy.contains("legacy recording: "),
+            "{legacy}"
+        );
     }
 
     // What did not run is listed with the reason, never skipped silently.
