@@ -223,6 +223,13 @@ Terser's `mangled_name` falsy, so the printer keeps the plain name; converting e
 defaults where Terser throws. Test each option with a config of every JSON type, and port the order of
 two errors, not only the errors.
 
+**A `g` regexp option was tested as a fresh object each time.** `keep_fnames: /foo/g` keeps its `lastIndex`
+between `test` calls, and one RegExp object serves the whole run (`compute_char_frequency`,
+`mangle_names`, the compressor), so Terser keeps `foo`, mangles the next match and so on. The port built a new
+`JsRegex` per step, then per call. A RegExp option is one object with state: key it by its `Rc`, keep that `Rc`
+alive in the map, and test it with `scripts/check-compress/keep_regexp_cases.jsonl` (`diffbatch.py`) and
+`terser -m keep_fnames=/foo/g`.
+
 ## Numbers and claims
 
 **Benchmarks taken while other builds ran were off by a wide margin.** Run `bench` on a quiet

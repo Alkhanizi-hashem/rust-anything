@@ -558,3 +558,23 @@ fn top_retain_given_as_a_function() {
         "function keep(){}"
     );
 }
+
+#[test]
+fn a_global_keep_name_regexp_keeps_its_last_index() {
+    // `/foo/g` tested on "foo" twice: true, then false (`lastIndex` is 3); a miss resets it
+    let keep = keep_name_fn("foo", "g");
+    assert!(
+        [
+            keep("foo"),
+            keep("foo"),
+            keep("foo"),
+            keep("bar"),
+            keep("foo")
+        ] == [true, false, true, false, true]
+    );
+    // the same object seen through an option value
+    let r = Rc::new((Rc::<str>::from("foo"), Rc::<str>::from("y")));
+    assert!(regex_object_test(&r, "foo"));
+    assert!(!regex_object_test(&r, "foo"));
+    assert!(regex_object_test(&r, "foo"));
+}

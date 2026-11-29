@@ -487,11 +487,30 @@ pub fn figure_out_scope(toplevel: &Node, mangle_options: &JsValue) -> Result<(),
         .map_err(thrown_from)
 }
 
+type KeptRegex = (Rc<(String, String)>, Rc<crate::jsregex::JsRegex>);
+
+thread_local! {
+    static KEEP_REGEXES: std::cell::RefCell<std::collections::HashMap<usize, KeptRegex>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
 fn keep_name(v: &JsValue) -> Result<KeepName, Thrown> {
     Ok(match v {
         JsValue::Bool(true) => KeepName::True,
         JsValue::Regex(r) => {
-            let re = crate::jsregex::JsRegex::new(&r.0, &r.1).map_err(Thrown::error)?;
+            // one RegExp object serves every step of the run (`compute_char_frequency`, `mangle_names`, ...),
+            // so a `g` or `y` one keeps its `lastIndex` from step to step; the map holds the `Rc`, so its
+            // address is not reused
+            let re = KEEP_REGEXES.with(|m| -> Result<Rc<crate::jsregex::JsRegex>, Thrown> {
+                let mut m = m.borrow_mut();
+                let key = Rc::as_ptr(r) as usize;
+                if let Some((_, re)) = m.get(&key) {
+                    return Ok(re.clone());
+                }
+                let re = Rc::new(crate::jsregex::JsRegex::new(&r.0, &r.1).map_err(Thrown::error)?);
+                m.insert(key, (r.clone(), re.clone()));
+                Ok(re)
+            })?;
             KeepName::Regex(Rc::new(move |s: &str| re.test(s)))
         }
         // `keep_name(1, name)` is false, but `if (options.keep_fnames)` is true: the mangler still

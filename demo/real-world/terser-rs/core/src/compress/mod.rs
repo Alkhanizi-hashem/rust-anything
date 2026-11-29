@@ -569,6 +569,7 @@ impl Compressor {
     /// `options` is the JS object (`true` is an empty [`Options`]). Fails with a `DefaultsError` for
     /// an option the table does not have, or with the parse error of a `global_defs` `"@key"` value.
     pub fn new(options: &Options, init: CompressorInit) -> Result<Compressor, CompressError> {
+        REGEX_OBJECTS.with(|m| m.borrow_mut().clear());
         let mut false_by_default = init.false_by_default;
         if let Some(d) = options.get("defaults")
             && !d.is_undef()
@@ -966,9 +967,28 @@ fn is_bitwise_binop(op: &str) -> bool {
 pub(crate) fn keep_name(setting: Option<&Val>, name: &str) -> bool {
     match setting {
         Some(Val::Bool(true)) => true,
-        Some(Val::Regex(r)) => regex_test(&r.0, &r.1, name),
+        Some(Val::Regex(r)) => regex_object_test(r, name),
         _ => false,
     }
+}
+
+thread_local! {
+    /// The RegExp objects of the options of this run, by address: a `g` or `y` one keeps its
+    /// `lastIndex` between `test` calls, as the object does in JavaScript.
+    static REGEX_OBJECTS: std::cell::RefCell<std::collections::HashMap<usize, Option<crate::jsregex::JsRegex>>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// `regexp.test(s)` on the RegExp object `r` (an option value): state of `lastIndex` included.
+pub(crate) fn regex_object_test(r: &Rc<(Rc<str>, Rc<str>)>, s: &str) -> bool {
+    let key = Rc::as_ptr(r) as usize;
+    REGEX_OBJECTS.with(|m| {
+        let mut m = m.borrow_mut();
+        let re = m
+            .entry(key)
+            .or_insert_with(|| crate::jsregex::JsRegex::new(&r.0, &r.1).ok());
+        re.as_ref().is_some_and(|re| re.test(s))
+    })
 }
 
 /// `new RegExp(source, flags).test(s)` (a pattern the engine rejects never matches).
@@ -977,13 +997,11 @@ pub fn regex_test(source: &str, flags: &str, s: &str) -> bool {
         .is_ok_and(|re| re.find(&crate::js::units(s), 0).is_some())
 }
 
-/// `(name) => regexp.test(name)`.
+/// `(name) => regexp.test(name)` on one RegExp object: a `g` or `y` regexp keeps its `lastIndex`
+/// between calls (`/foo/g` tested on `foo` twice gives true, then false).
 pub fn keep_name_fn(source: &str, flags: &str) -> impl Fn(&str) -> bool + use<> {
-    let re = crate::js_regex::Regex::new(source, flags);
-    move |name: &str| {
-        re.as_ref()
-            .is_ok_and(|re| re.find(&crate::js::units(name), 0).is_some())
-    }
+    let re = crate::jsregex::JsRegex::new(source, flags).ok();
+    move |name: &str| re.as_ref().is_some_and(|re| re.test(name))
 }
 
 impl crate::size::SizeCompressor for Compressor {

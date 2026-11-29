@@ -32,7 +32,7 @@ use super::inference::{
     is_string, is_undefined, lazy_op as lazy_op_has, may_throw, negate,
 };
 use super::inline::inline_into_symbolref;
-use super::regex_test;
+use super::regex_object_test;
 use super::tighten_body::tighten_body;
 use crate::js;
 use crate::jsnum::number_to_string;
@@ -2888,7 +2888,7 @@ fn opt_object_key_val(self_: &Node, compressor: &mut Compressor) -> Node {
     if unsafe_methods.truthy()
         && ecma_at_least(compressor, 2015.0)
         && match &unsafe_methods {
-            Val::Regex(r) => regex_test(&r.0, &r.1, &to_js_string(&self_.get(Prop::key))),
+            Val::Regex(r) => regex_object_test(r, &to_js_string(&self_.get(Prop::key))),
             _ => true,
         }
     {
