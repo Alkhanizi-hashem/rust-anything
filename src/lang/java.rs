@@ -295,6 +295,19 @@ pub fn scan(source: &str) -> FileFacts {
                 "hashCode" => add(&mut facts, Risk::IntegerSemantics, node),
                 _ => {}
             }
+            let owner = match node.child_by_field_name("object") {
+                None => Some("Self".to_string()),
+                Some(o) if matches!(o.kind(), "identifier" | "field_access") => {
+                    Some(text(o, source).split_whitespace().collect())
+                }
+                Some(_) => None,
+            };
+            if owner.is_some_and(|o| super::is_singleton_call(&format!("{o}.{name}"))) {
+                add(&mut facts, Risk::AppState, node);
+            }
+        }
+        "field_declaration" if is_static_mutable(node, source) => {
+            add(&mut facts, Risk::AppState, node)
         }
         "for_statement" | "enhanced_for_statement" | "while_statement" | "do_statement" => {
             facts.loops += 1
@@ -530,6 +543,7 @@ pub fn exports(path: &str, source: &str) -> Vec<ExportedFn> {
         let Some(body) = class.child_by_field_name("body") else {
             continue;
         };
+        let fields = static_mutable_fields(body, source);
         for method in named_children(body) {
             if method.kind() != "method_declaration" {
                 continue;
@@ -611,7 +625,8 @@ pub fn exports(path: &str, source: &str) -> Vec<ExportedFn> {
             // method that reads the clock or the default locale stays here (issue #745, after its
             // first part landed in 36c426e).
             if blocker.is_none() {
-                blocker = reads_environment(&calls);
+                blocker = reads_environment(&calls)
+                    .or_else(|| reads_static_field(method, source, &class_name, &fields));
             }
             out.push(ExportedFn {
                 name,
@@ -645,7 +660,8 @@ pub fn exports(path: &str, source: &str) -> Vec<ExportedFn> {
     out
 }
 
-/// Why a method that reads the clock or the machine's default locale stays in the original.
+/// Why a method that reads the clock, the machine's default locale or a singleton stays in the
+/// original.
 ///
 /// Both are environment a port would take from the machine it runs on instead of the one the
 /// original ran on: a timestamp is not reproducible, and a locale changes case folding, number
@@ -677,7 +693,107 @@ fn reads_environment(calls: &[String]) -> Option<String> {
     if let Some(call) = hit(&CLOCK) {
         return Some(format!("reads the clock (`{call}`)"));
     }
-    hit(&LOCALE).map(|call| format!("reads the default locale (`{call}`)"))
+    hit(&LOCALE)
+        .map(|call| format!("reads the default locale (`{call}`)"))
+        .or_else(|| super::reads_singleton(calls))
+}
+
+/// Whether a field declaration is `static` and not `final`.
+fn is_static_mutable(field: Node, source: &str) -> bool {
+    let modifiers = named_children(field)
+        .into_iter()
+        .find(|c| c.kind() == "modifiers")
+        .map_or("", |m| text(m, source));
+    let words: Vec<&str> = modifiers.split_whitespace().collect();
+    words.contains(&"static") && !words.contains(&"final")
+}
+
+/// The names of a class body's fields that are [`is_static_mutable`].
+fn static_mutable_fields(body: Node, source: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for field in named_children(body) {
+        if field.kind() != "field_declaration" || !is_static_mutable(field, source) {
+            continue;
+        }
+        for declarator in named_children(field) {
+            if declarator.kind() == "variable_declarator"
+                && let Some(name) = declarator.child_by_field_name("name")
+            {
+                out.push(text(name, source).to_string());
+            }
+        }
+    }
+    out
+}
+
+/// Why a method that reads or writes one of its class's `fields` (from
+/// [`static_mutable_fields`]) stays in the original. A parameter or local of the same name hides
+/// the field.
+fn reads_static_field(
+    method: Node,
+    source: &str,
+    class: &str,
+    fields: &[String],
+) -> Option<String> {
+    if fields.is_empty() {
+        return None;
+    }
+    let mut locals = Vec::new();
+    syntax::walk(method, |node| {
+        let name = match node.kind() {
+            "formal_parameter"
+            | "catch_formal_parameter"
+            | "variable_declarator"
+            | "enhanced_for_statement" => node.child_by_field_name("name"),
+            "spread_parameter" => named_children(node)
+                .into_iter()
+                .find(|c| c.kind() == "variable_declarator")
+                .and_then(|d| d.child_by_field_name("name")),
+            "lambda_expression" => {
+                if let Some(params) = node.child_by_field_name("parameters") {
+                    syntax::walk(params, |p| {
+                        if p.kind() == "identifier" {
+                            locals.push(text(p, source).to_string());
+                        }
+                    });
+                }
+                None
+            }
+            _ => None,
+        };
+        if let Some(name) = name {
+            locals.push(text(name, source).to_string());
+        }
+    });
+    let body = method.child_by_field_name("body")?;
+    let mut hit = None;
+    syntax::walk(body, |node| {
+        if hit.is_some() || node.kind() != "identifier" {
+            return;
+        }
+        let name = text(node, source);
+        if !fields.iter().any(|f| f == name) {
+            return;
+        }
+        let is = |parent: Node, field: &str| {
+            parent
+                .child_by_field_name(field)
+                .is_some_and(|c| c.id() == node.id())
+        };
+        let field = match node.parent() {
+            Some(p) if p.kind() == "method_invocation" && is(p, "name") => false,
+            Some(p) if p.kind() == "field_access" && is(p, "field") => p
+                .child_by_field_name("object")
+                .is_some_and(|o| text(o, source) == "this" || text(o, source) == class),
+            _ => !locals.iter().any(|l| l == name),
+        };
+        if field {
+            hit = Some(super::reads_app_state(&format!(
+                "the static field `{name}`"
+            )));
+        }
+    });
+    hit
 }
 
 /// Whether `call`, as [`calls`] names it, ends with `name`.
@@ -854,6 +970,41 @@ public class Totals {
                 .unwrap_or("")
                 .contains("values of any type")
         );
+    }
+
+    #[test]
+    fn only_a_class_accessor_or_a_changing_static_field_reads_app_state() {
+        let source = "package a;\n\
+             public class Cache {\n\
+             private static int hits;\n\
+             private static final int SIZE = 4;\n\
+             public static int size(Holder holder) { return holder.instance().size() + SIZE; }\n\
+             public static int name() { return Registry.getInstanceName().length(); }\n\
+             public static int other(Cache cache) { return cache.hits; }\n\
+             public static int lambda(int[] xs) { return java.util.Arrays.stream(xs).map(hits -> hits + 1).sum(); }\n\
+             public static int bump() { hits = hits + 1; return 0; }\n\
+             public static int own() { return getInstance().size(); }\n\
+             }\n";
+        let fns = exports("src/a/Cache.java", source);
+        let reason = |name: &str| {
+            fns.iter()
+                .find(|f| f.name == name)
+                .and_then(|f| f.blocker.clone())
+                .filter(|b| b.starts_with("reads app state"))
+        };
+        for name in ["size", "name", "other", "lambda"] {
+            assert_eq!(reason(name), None, "{name}: {fns:?}");
+        }
+        assert_eq!(
+            reason("bump").as_deref(),
+            Some("reads app state (the static field `hits`)")
+        );
+        assert_eq!(
+            reason("own").as_deref(),
+            Some("reads app state (`Cache.getInstance`)")
+        );
+        let facts = scan(source);
+        assert_eq!(facts.risks[&Risk::AppState], [3, 10]);
     }
 
     #[test]

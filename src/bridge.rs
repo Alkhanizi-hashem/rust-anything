@@ -317,7 +317,7 @@ pub fn js_only_reason(f: &ExportedFn, local_types: &[LocalType]) -> Option<Strin
 pub fn state_through_calls(fns: &[ExportedFn]) -> Vec<Option<String>> {
     let mut state: Vec<Option<String>> = fns
         .iter()
-        .map(|f| f.blocker.clone().filter(|b| crate::lang::is_uses_class(b)))
+        .map(|f| f.blocker.clone().filter(|b| crate::lang::holds_state(b)))
         .collect();
     loop {
         let before = state.clone();
@@ -2141,6 +2141,16 @@ fn readme(m: &Manifest) -> String {
     let original = match m.language {
         Lang::Ts => "TS",
         other => other.name(),
+    };
+    let kept: String = m
+        .js_only
+        .iter()
+        .map(|j| format!("- `{}` (`{}:{}`): {}\n", j.name, j.file, j.line, j.reason))
+        .collect();
+    let listing = if kept.is_empty() {
+        listing
+    } else {
+        format!("{listing}## Kept in {original}\n\n{kept}\n")
     };
     let module = match m.kind {
         Kind::Napi => "napi-rs module",

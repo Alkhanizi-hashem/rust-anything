@@ -227,6 +227,7 @@ bad it usually is and gives one example. The severities are the ones `analyze` s
 | Implicit type conversion | medium | PowerShell: casts such as `[int]"abc"`, and `/` on integers giving a double |
 | Intl and locale-aware strings | high | TS/JS `Intl.*`, `localeCompare`, `toLocaleLowerCase`, `toLocaleString` (and its `Date` and `Time` forms), `normalize("NFC")`: engine ICU data; ICU4X covers most, CJK word breaks differ |
 | Date parsing | high | TS/JS `Date.parse`, `new Date(string)`: V8's legacy formats and local time; test with a date generator |
+| Global and app state | medium | Java and Kotlin: a singleton's static accessor (`LocaleManager.instance()`, `getInstance()`), Java static fields that are not `final`: `bridge` keeps a function that reads them in the original |
 | URL and encoding APIs | medium | TS/JS `new URL`, `URLSearchParams`, `TextEncoder`/`TextDecoder`, `atob`/`btoa`: the `url` crate follows the same standard |
 
 These are the same 31 titles `analyze` can emit, with the severities it scores them at;

@@ -13,6 +13,16 @@
   TypeScript/JavaScript napi ports, the only path `fuzz` is tested on, and says `skipped` with the
   reason for the other languages. `fuzz` (and so the check) now fails when it generated inputs
   and none could be recorded, instead of reporting "0/0 match".
+- Java and Kotlin: `bridge` keeps a function that reads app state in the original, with the reason
+  in the CLI output and the crate's README: a singleton reached through a static accessor
+  (``reads app state (`LocaleManager.instance`)``, `getInstance()` too) or, in Java, a static
+  field that is not `final` (``reads app state (the static field `sCount`)``). A caller stays
+  with it, as does a caller of a method that reads the clock or the default locale
+  (``calls `now`, which reads the clock (`System.currentTimeMillis`)``). A direct call to an
+  accessor of the unit is named as such rather than as a chain. `analyze` lists the reads as
+  `Global and app state` and counts bridgeable exports by the same rule. The README of every
+  bridged crate now lists the functions kept in the original, each with its reason. Reported by
+  @ammar-alfifi (#745).
 - `bridge` keeps a Java method in Java when it reads the clock (`System.currentTimeMillis`,
   `Instant.now`, ...) or the machine's default locale, time zone or charset, since a port would read
   the machine it runs on (#745, #1036 by @XiaoBinGan).

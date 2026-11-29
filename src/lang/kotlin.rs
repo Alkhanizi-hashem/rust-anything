@@ -245,6 +245,12 @@ pub fn scan(source: &str) -> FileFacts {
                     add(&mut facts, risk, node);
                 }
             }
+            if let Some(head) = named_children(node).into_iter().next() {
+                let call: String = text(head, source).split_whitespace().collect();
+                if super::is_singleton_call(&call) {
+                    add(&mut facts, Risk::AppState, node);
+                }
+            }
             if callee.contains("Regex(") {
                 let pattern = callee.split("Regex(").nth(1).unwrap_or("");
                 if regex_needs_fancy(pattern, "") {
@@ -747,6 +753,10 @@ fn collect(
         if out.iter().any(|f: &ExportedFn| f.name == name) {
             blocker = Some(super::OVERLOADED.into());
         }
+        let calls = calls(function, source);
+        if blocker.is_none() {
+            blocker = super::reads_singleton(&calls);
+        }
         out.push(ExportedFn {
             name,
             file: path.to_string(),
@@ -760,7 +770,7 @@ fn collect(
                 signature.join(", ")
             )),
             blocker,
-            calls: calls(function, source),
+            calls,
             ..Default::default()
         });
     }
