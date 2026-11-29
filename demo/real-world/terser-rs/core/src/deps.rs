@@ -393,10 +393,33 @@ pub fn compress_with(
         .map_err(|e| compress_error(&e))
 }
 
+/// A scalar option default as the JS value `error.defs` holds.
+fn val_to_js(v: &Val) -> JsValue {
+    match v {
+        Val::Null => JsValue::Null,
+        Val::Bool(b) => JsValue::Bool(*b),
+        Val::Num(n) => JsValue::Num(*n),
+        Val::Str(s) => JsValue::str(s),
+        _ => JsValue::Undef,
+    }
+}
+
 fn compress_error(e: &crate::compress::CompressError) -> DepsError {
     match e {
         crate::compress::CompressError::Js(j) => thrown_from(j.clone()),
-        other => DepsError::Thrown(Thrown::error(other.to_string())),
+        crate::compress::CompressError::Defaults(d) => {
+            // a `DefaultsError`: `defs` is the table `new Compressor` built, in the option order
+            let defs: Vec<(&'static str, JsValue)> = compress_defs()
+                .iter()
+                .map(|(k, dflt)| {
+                    let v = d.defs.iter().find(|(n, _)| **n == **k);
+                    (*k, v.map_or_else(|| dflt.clone(), |(_, v)| val_to_js(v)))
+                })
+                .collect();
+            let mut t = Thrown::new("DefaultsError", d.message.clone());
+            t.defs = Some(Rc::new(defs));
+            DepsError::Thrown(t)
+        }
     }
 }
 

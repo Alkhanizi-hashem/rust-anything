@@ -12,6 +12,7 @@ use crate::jsnum::{integer_to_hex_string, number_to_string};
 use crate::jsregex::JsRegex;
 use crate::kinds::{Kind, Prop};
 use crate::node::Node;
+use crate::parse::is_all_reserved_word;
 use crate::unicode_out::{
     is_basic_identifier_string, is_identifier_char, is_identifier_char_broad, is_identifier_start,
     is_identifier_start_broad, is_identifier_string, is_unicode_id_continue, is_unicode_id_start,
@@ -78,6 +79,8 @@ pub struct OutputOptions {
     /// `max_line_len`: `false` (0) or a column.
     pub max_line_len: f64,
     pub preamble: Option<String>,
+    /// `preamble` was truthy but not a string: printing the first comment throws.
+    pub preamble_not_a_string: bool,
     pub preserve_annotations: bool,
     pub quote_keys: bool,
     pub quote_style: i64,
@@ -111,6 +114,7 @@ impl Default for OutputOptions {
             keep_quoted_props: false,
             max_line_len: 0.0,
             preamble: None,
+            preamble_not_a_string: false,
             preserve_annotations: false,
             quote_keys: false,
             quote_style: 0,
@@ -137,6 +141,43 @@ fn json_truthy(v: &serde_json::Value) -> bool {
         Value::String(s) => !s.is_empty(),
         _ => true,
     }
+}
+
+/// `String(v)` of a JSON value (`Array.prototype.join` for a list).
+fn json_to_js_string(v: &serde_json::Value) -> String {
+    use serde_json::Value;
+    match v {
+        Value::Null => String::new(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => number_to_string(n.as_f64().unwrap_or(f64::NAN)),
+        Value::String(s) => s.clone(),
+        Value::Array(a) => a
+            .iter()
+            .map(json_to_js_string)
+            .collect::<Vec<_>>()
+            .join(","),
+        Value::Object(_) => "[object Object]".into(),
+    }
+}
+
+/// `Number(v)`: what a comparison or `|` makes of an option that is not a number.
+fn json_to_number(v: &serde_json::Value) -> f64 {
+    use serde_json::Value;
+    match v {
+        Value::Number(n) => n.as_f64().unwrap_or(f64::NAN),
+        Value::Null | Value::Bool(false) => 0.0,
+        Value::Bool(true) => 1.0,
+        Value::Object(_) => f64::NAN,
+        other => js_string_to_number(&json_to_js_string(other)),
+    }
+}
+
+/// `v | 0`
+fn to_int32(x: f64) -> i32 {
+    if !x.is_finite() {
+        return 0;
+    }
+    (x.trunc().rem_euclid(4294967296.0) as u32) as i32
 }
 
 fn json_number(v: &serde_json::Value, name: &str) -> Result<f64, String> {
@@ -196,13 +237,8 @@ impl OutputOptions {
                     }
                 }
                 "ecma" => {
-                    let mut ecma = json_number(v, k)?;
-                    ecma = if ecma.is_finite() {
-                        ecma as i64 as i32 as f64
-                    } else {
-                        0.0
-                    };
-                    let mut ecma = ecma as i64;
+                    // `defaults()`: `args.ecma | 0`
+                    let mut ecma = to_int32(json_to_number(v)) as i64;
                     if ecma > 5 && ecma < 2015 {
                         ecma += 2009;
                     }
@@ -214,24 +250,35 @@ impl OutputOptions {
                 "inline_script" => o.inline_script = b(),
                 "keep_numbers" => o.keep_numbers = b(),
                 "keep_quoted_props" => o.keep_quoted_props = b(),
-                "max_line_len" => o.max_line_len = if b() { json_number(v, k)? } else { 0.0 },
+                "max_line_len" => o.max_line_len = if b() { json_to_number(v) } else { 0.0 },
                 "preamble" => {
+                    // a truthy preamble that is not a string: `preamble.replace` is not a function
+                    // when the first comment is printed
+                    o.preamble_not_a_string = !matches!(v, Value::String(_)) && b();
                     o.preamble = match v {
-                        Value::Null => None,
                         Value::String(s) => Some(s.clone()),
-                        _ => return Err("`preamble` must be a string".into()),
+                        _ => None,
                     }
                 }
                 "preserve_annotations" => o.preserve_annotations = b(),
                 "quote_keys" => o.quote_keys = b(),
-                "quote_style" => o.quote_style = json_number(v, k)? as i64,
+                // `switch (options.quote_style)` compares with `===`: only 0, 1, 2 and 3 are cases
+                "quote_style" => {
+                    o.quote_style = match v {
+                        Value::Number(n) => n
+                            .as_f64()
+                            .filter(|n| n.fract() == 0.0 && n.abs() < 1e9)
+                            .map_or(-1, |n| n as i64),
+                        _ => -1,
+                    }
+                }
                 "safari10" => o.safari10 = b(),
                 "semicolons" => o.semicolons = b(),
                 "shebang" => o.shebang = b(),
                 "shorthand" => o.shorthand = if v.is_null() { None } else { Some(b()) },
                 "source_map" => o.source_map = b(),
                 "webkit" => o.webkit = b(),
-                "width" => o.width = json_number(v, k)?,
+                "width" => o.width = json_to_number(v),
                 "wrap_iife" => o.wrap_iife = b(),
                 "wrap_func_args" => o.wrap_func_args = b(),
                 "_destroy_ast" => o.destroy_ast = b(),
@@ -247,9 +294,7 @@ fn is_regex_string(s: &str) -> bool {
     if !s.starts_with('/') {
         return false;
     }
-    let Some(pos) = s.rfind('/') else {
-        return false;
-    };
+    let pos = s.rfind('/').unwrap_or(0);
     // `.*` stops at a line terminator: the whole text between the slashes must have none.
     pos >= 1
         && !s[1..pos]
@@ -290,9 +335,28 @@ fn js_to_string(v: &Val) -> String {
         Val::Bool(b) => b.to_string(),
         Val::Num(n) => number_to_string(*n),
         Val::Str(s) => s.to_string(),
-        Val::Node(_) | Val::List(_) | Val::Token(_) | Val::Regex(_) | Val::Any(_) => {
-            "[object Object]".into()
-        }
+        // `Array.prototype.join`: a hole, `undefined` and `null` are empty
+        Val::List(l) => l
+            .borrow()
+            .iter()
+            .map(|v| match v {
+                Val::Undef | Val::Null => String::new(),
+                other => js_to_string(other),
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+        Val::Node(_) | Val::Token(_) | Val::Regex(_) | Val::Any(_) => "[object Object]".into(),
+    }
+}
+
+/// `+v` for the values a node property can hold (what `v < 0` and `v >= 0` make of them).
+fn val_to_number(v: &Val) -> f64 {
+    match v {
+        Val::Num(n) => *n,
+        Val::Bool(b) => f64::from(u8::from(*b)),
+        Val::Null => 0.0,
+        // text, an array (`String([1, 2])` is "1,2") and an object ("[object Object]", `NaN`)
+        other => js_string_to_number(&js_to_string(other)),
     }
 }
 
@@ -328,14 +392,9 @@ fn hex_lower(n: u32) -> String {
     format!("{n:x}")
 }
 
-/// `get_full_char_code(str, pos)`.
+/// `get_full_char_code(str, pos)` where a surrogate pair starts at `pos` (the only way it is called).
 fn full_char_code(u: &[u16], pos: usize) -> u32 {
-    let c = u[pos] as u32;
-    if (0xd800..=0xdbff).contains(&c) {
-        let next = u.get(pos + 1).copied().unwrap_or(0) as u32;
-        return 0x10000 + ((c - 0xd800) << 10) + next.wrapping_sub(0xdc00);
-    }
-    c
+    0x10000 + (((u[pos] as u32) - 0xd800) << 10) + ((u[pos + 1] as u32) - 0xdc00)
 }
 
 fn is_surrogate_head(u: u16) -> bool {
@@ -402,57 +461,6 @@ fn is_some_comments(c: &Token) -> bool {
 
 fn is_comment134(ty: &str) -> bool {
     ty.contains("comment1") || ty.contains("comment3") || ty.contains("comment4")
-}
-
-/// ALL_RESERVED_WORDS of `lib/parse.js`.
-fn is_all_reserved_word(w: &str) -> bool {
-    matches!(
-        w,
-        "implements"
-            | "interface"
-            | "package"
-            | "private"
-            | "protected"
-            | "public"
-            | "static"
-            | "enum"
-            | "import"
-            | "super"
-            | "this"
-            | "false"
-            | "null"
-            | "true"
-            | "break"
-            | "case"
-            | "catch"
-            | "class"
-            | "const"
-            | "continue"
-            | "debugger"
-            | "default"
-            | "delete"
-            | "do"
-            | "else"
-            | "export"
-            | "extends"
-            | "finally"
-            | "for"
-            | "function"
-            | "if"
-            | "in"
-            | "instanceof"
-            | "let"
-            | "new"
-            | "return"
-            | "switch"
-            | "throw"
-            | "try"
-            | "typeof"
-            | "var"
-            | "void"
-            | "while"
-            | "with"
-    )
 }
 
 /// `PRECEDENCE[op]` of `lib/parse.js`; `None` is `undefined`.
@@ -1092,8 +1100,14 @@ impl OutputStream {
         if n.is_nan() {
             return String::new();
         }
-        if n < 0.0 || n.is_infinite() {
+        // `" ".repeat(n)`: n is truncated first, so -0.5 is a count of 0, not a RangeError
+        if n.trunc() < 0.0 || n.is_infinite() {
             self.fail(&format!("Invalid count value: {}", number_to_string(n)));
+            return String::new();
+        }
+        // V8's longest string
+        if n.trunc() > 536_870_888.0 {
+            self.fail("Invalid string length");
             return String::new();
         }
         " ".repeat(n.trunc() as usize)
@@ -1387,11 +1401,8 @@ impl OutputStream {
     pub fn print_template_string_chars(&mut self, s: &str) {
         let encoded = self.encode_string(s, "`").replace("${", "\\${");
         let u = str_units(&encoded);
-        let inner = if u.len() >= 2 {
-            &u[1..u.len() - 1]
-        } else {
-            &u[..0]
-        };
+        // `encoded.substr(1, encoded.length - 2)`: the quotes off
+        let inner = u.get(1..u.len().saturating_sub(1)).unwrap_or_default();
         let s = units_to_string(inner);
         self.print(&s);
     }
@@ -1594,13 +1605,12 @@ impl OutputStream {
         self.printed_add_list(&comments);
 
         if let Some(kwv) = &keyword_with_value {
-            // tw.push(node); keyword_with_value.walk(tw): follow the leftmost spine.
-            let mut parent = node.clone();
+            // tw.push(node); keyword_with_value.walk(tw): follow the leftmost spine. The walker of
+            // parse.js prunes every child that is not one of those `comment_walk_child` returns (the
+            // left of a binary, the callee of a call, the first of a sequence, ...), so the walk
+            // is the chain of those children.
             let mut x = kwv.clone();
             loop {
-                if !comment_walk_follows(&parent, &x) {
-                    break;
-                }
                 if let Some(xs) = Self::token_of(&x, Prop::start) {
                     let text = xs.comments_before.borrow().clone();
                     if let Some(text) = text
@@ -1615,7 +1625,6 @@ impl OutputStream {
                 let Some(next) = comment_walk_child(&x) else {
                     break;
                 };
-                parent = x;
                 x = next;
             }
         }
@@ -1640,7 +1649,9 @@ impl OutputStream {
                 self.print(&text);
                 self.indent(false);
             }
-            if let Some(preamble) = self.options.preamble.clone()
+            if self.options.preamble_not_a_string {
+                self.fail("preamble.replace is not a function");
+            } else if let Some(preamble) = self.options.preamble.clone()
                 && !preamble.is_empty()
             {
                 let fixed = preamble_fix(&preamble);
@@ -1768,27 +1779,8 @@ impl OutputStream {
     }
 }
 
-/// The TreeWalker callback of `prepend_comments`: does it follow `x`, a child of `parent`?
-fn comment_walk_follows(parent: &Node, x: &Node) -> bool {
-    let k = parent.kind();
-    let is = |p: Prop| matches!(parent.get(p), Val::Node(n) if n.same(x));
-    k.is_a(Kind::Exit)
-        || k.is_a(Kind::Await)
-        || k.is_a(Kind::Yield)
-        || (k.is_a(Kind::Binary) && is(Prop::left))
-        || (k == Kind::Call && is(Prop::expression))
-        || (k.is_a(Kind::Conditional) && is(Prop::condition))
-        || (k.is_a(Kind::Dot) && is(Prop::expression))
-        || (k.is_a(Kind::Sequence)
-            && parent
-                .nodes(Prop::expressions)
-                .first()
-                .is_some_and(|e| e.same(x)))
-        || (k.is_a(Kind::Sub) && is(Prop::expression))
-        || k.is_a(Kind::UnaryPostfix)
-}
-
-/// The one child of `x` the walk above can go on to.
+/// The one child of `x` that `prepend_comments`' walk goes on to: its callback returns `true` (prunes) for
+/// every other child, and for any child of a node that is not one of these.
 fn comment_walk_child(x: &Node) -> Option<Node> {
     let k = x.kind();
     if k.is_a(Kind::Exit) {
@@ -1837,11 +1829,10 @@ fn preamble_fix(s: &str) -> String {
                     break;
                 }
                 i = j;
-            } else if i < n {
+            } else {
+                // (`i < n` here: at `i == n` the `\s*$` branch above has matched)
                 out.push(u[i]);
                 i += 1;
-            } else {
-                break;
             }
         }
     }
@@ -1963,8 +1954,14 @@ fn needs_parens(node: &Node, out: &OutputStream) -> bool {
             Kind::Number => {
                 let Some(p) = out.parent(0) else { return false };
                 if p.is(Kind::PropAccess) && val_is(&p.get(Prop::expression), node) {
-                    let value = node.get(Prop::value).as_num().unwrap_or(f64::NAN);
-                    return value < 0.0 || make_num(value).starts_with('0');
+                    // `value < 0 || /^0/.test(make_num(value))`: `value` may be text, which `<` reads as a number
+                    let v = node.get(Prop::value);
+                    return val_to_number(&v) < 0.0
+                        || match v {
+                            Val::Num(n) => make_num(n),
+                            other => make_num_from(js_to_string(&other), None),
+                        }
+                        .starts_with('0');
                 }
                 return false;
             }
@@ -1979,7 +1976,6 @@ fn needs_parens(node: &Node, out: &OutputStream) -> bool {
                 return false;
             }
             Kind::Assign | Kind::Conditional => return parens_assign_conditional(node, out),
-            Kind::Node => return false,
             _ => {}
         }
     }
@@ -2175,36 +2171,25 @@ fn parens_new(node: &Node, out: &OutputStream) -> bool {
 }
 
 fn parens_assign_conditional(node: &Node, out: &OutputStream) -> bool {
-    let Some(p) = out.parent(0) else { return false };
-    // !(a = false) → true
-    if p.is(Kind::Unary) {
-        return true;
-    }
-    // 1 + (a = 2) + 3 → 6, side effect setting a = 2
-    if p.is(Kind::Binary) && !p.is(Kind::Assign) {
-        return true;
-    }
-    // (a = func)() —or— new (a = Object)()
-    if p.is(Kind::Call) && val_is(&p.get(Prop::expression), node) {
-        return true;
-    }
-    // (a = foo) ? bar : baz
-    if p.is(Kind::Conditional) && val_is(&p.get(Prop::condition), node) {
-        return true;
-    }
-    // (a = foo)["prop"] —or— (a = foo).prop
-    if p.is(Kind::PropAccess) && val_is(&p.get(Prop::expression), node) {
-        return true;
-    }
+    // (a node printed on its own has no parent, and may still be `({a, b} = c)`)
+    let by_parent = out.parent(0).is_some_and(|p| {
+        // !(a = false) → true
+        p.is(Kind::Unary)
+            // 1 + (a = 2) + 3 → 6, side effect setting a = 2
+            || (p.is(Kind::Binary) && !p.is(Kind::Assign))
+            // (a = func)() —or— new (a = Object)()
+            || (p.is(Kind::Call) && val_is(&p.get(Prop::expression), node))
+            // (a = foo) ? bar : baz
+            || (p.is(Kind::Conditional) && val_is(&p.get(Prop::condition), node))
+            // (a = foo)["prop"] —or— (a = foo).prop
+            || (p.is(Kind::PropAccess) && val_is(&p.get(Prop::expression), node))
+    });
     // ({a, b} = {a: 1, b: 2}), a destructuring assignment
-    if node.is(Kind::Assign)
-        && let Some(left) = node.node(Prop::left)
-        && left.is(Kind::Destructuring)
-        && matches!(left.get(Prop::is_array), Val::Bool(false))
-    {
-        return true;
-    }
-    false
+    by_parent
+        || (node.is(Kind::Assign)
+            && node.node(Prop::left).is_some_and(|left| {
+                left.is(Kind::Destructuring) && matches!(left.get(Prop::is_array), Val::Bool(false))
+            }))
 }
 
 /* -----[ PRINTERS ]----- */
@@ -2687,8 +2672,8 @@ fn codegen(node: &Node, out: &mut OutputStream) {
             Kind::ObjectGetter => print_getter_setter(node, Some("get"), false, out),
             Kind::PrivateSetter => print_getter_setter(node, Some("set"), true, out),
             Kind::PrivateGetter => print_getter_setter(node, Some("get"), true, out),
-            Kind::ConciseMethod => print_getter_setter(node, method_type(node), false, out),
-            Kind::PrivateMethod => print_getter_setter(node, method_type(node), true, out),
+            Kind::ConciseMethod => print_getter_setter(node, method_type(node, out), false, out),
+            Kind::PrivateMethod => print_getter_setter(node, method_type(node, out), true, out),
             Kind::PrivateIn => {
                 print_prop(node, Prop::key, out);
                 out.space();
@@ -2721,6 +2706,13 @@ fn codegen(node: &Node, out: &mut OutputStream) {
                     let v = node.get(Prop::value);
                     match v {
                         Val::Num(n) => out.print(&make_num(n)),
+                        // `num.toString(10)` of `make_num`
+                        Val::Undef => {
+                            out.fail("Cannot read properties of undefined (reading 'toString')")
+                        }
+                        Val::Null => {
+                            out.fail("Cannot read properties of null (reading 'toString')")
+                        }
                         other => out.print(&make_num_from(js_to_string(&other), None)),
                     }
                 }
@@ -2853,8 +2845,12 @@ fn printer_exists(k: Kind) -> bool {
     )
 }
 
-fn method_type(node: &Node) -> Option<&'static str> {
+fn method_type(node: &Node, out: &mut OutputStream) -> Option<&'static str> {
     let value = node.node(Prop::value);
+    if value.is_none() {
+        // `self.value.is_generator` is the first thing the printer reads
+        out.fail("Cannot read properties of undefined (reading 'is_generator')");
+    }
     let generator = value.as_ref().is_some_and(|v| v.flag(Prop::is_generator));
     let is_async = value.as_ref().is_some_and(|v| v.flag(Prop::async_));
     if generator && is_async {
@@ -2960,10 +2956,6 @@ fn print_for(node: &Node, out: &mut OutputStream) {
 /* -----[ functions ]----- */
 
 fn lambda_do_print(node: &Node, out: &mut OutputStream, nokeyword: bool) {
-    if node.is(Kind::Arrow) {
-        arrow_do_print(node, out);
-        return;
-    }
     let name = node.node(Prop::name);
     if !nokeyword {
         if node.flag(Prop::async_) {
@@ -3365,7 +3357,7 @@ fn print_dot(node: &Node, out: &mut OutputStream) {
     } else {
         if let Some(e) = &expr
             && e.is(Kind::Number)
-            && e.get(Prop::value).as_num().is_some_and(|v| v >= 0.0)
+            && val_to_number(&e.get(Prop::value)) >= 0.0
         {
             let has = out.last().chars().any(|c| {
                 matches!(c, 'x' | 'X' | '.' | ')') || c.is_ascii_hexdigit() && !c.is_ascii_digit()
@@ -3819,5 +3811,279 @@ mod tests {
         assert!(js_string_to_number("inf").is_nan());
         assert_eq!(js_string_to_number(""), 0.0);
         assert_eq!(js_string_to_number("Infinity"), f64::INFINITY);
+    }
+
+    /// `scripts/check-coverage/gen-output-helpers.mjs`: what V8 gives for `Number(string)`, `x | 0` and
+    /// the `comments` regexp of output.js.
+    fn helper_table() -> serde_json::Value {
+        serde_json::from_str(include_str!(
+            "../../scripts/check-coverage/fixtures/output_helpers.json"
+        ))
+        .unwrap()
+    }
+
+    fn recorded_number(v: &serde_json::Value) -> f64 {
+        match v.as_str() {
+            Some("nan") => f64::NAN,
+            Some("inf") => f64::INFINITY,
+            Some("-inf") => f64::NEG_INFINITY,
+            Some("-0") => -0.0,
+            _ => v.as_f64().unwrap(),
+        }
+    }
+
+    #[test]
+    fn number_of_a_string_is_javascripts() {
+        let t = helper_table();
+        let rows = t["numbers"].as_array().unwrap();
+        assert!(rows.len() > 1000);
+        for e in rows {
+            let s = e["s"].as_str().unwrap();
+            let (got, want) = (js_string_to_number(s), recorded_number(&e["n"]));
+            assert!(
+                (got.is_nan() && want.is_nan()) || got.to_bits() == want.to_bits(),
+                "Number({s:?}): {got} instead of {want}"
+            );
+        }
+    }
+
+    #[test]
+    fn or_zero_is_javascripts() {
+        for e in helper_table()["int32"].as_array().unwrap() {
+            let x = f64::from_bits((e["hi"].as_u64().unwrap() << 32) | e["lo"].as_u64().unwrap());
+            assert_eq!(to_int32(x) as i64, e["v"].as_i64().unwrap(), "{x} | 0");
+        }
+    }
+
+    #[test]
+    fn comments_regexp_strings_are_those_of_output_js() {
+        for e in helper_table()["regex_strings"].as_array().unwrap() {
+            let s = e["s"].as_str().unwrap();
+            assert_eq!(is_regex_string(s), e["r"].as_bool().unwrap(), "{s:?}");
+        }
+    }
+
+    #[test]
+    fn json_options_convert_like_javascript_values() {
+        let n = |v| json_to_number(&v);
+        assert_eq!(n(json!([])), 0.0);
+        assert_eq!(n(json!([3])), 3.0);
+        assert_eq!(n(json!(["2"])), 2.0);
+        assert_eq!(n(json!([null])), 0.0);
+        assert_eq!(n(json!([[5]])), 5.0);
+        assert!(n(json!([1, 2])).is_nan());
+        assert!(n(json!({})).is_nan());
+        assert!(n(json!("x")).is_nan());
+        assert_eq!(n(json!(null)), 0.0);
+        assert_eq!(n(json!(true)), 1.0);
+        assert_eq!(n(json!(false)), 0.0);
+        assert_eq!(n(json!(" 7 ")), 7.0);
+        assert_eq!(json_to_js_string(&json!([null, 1, [2, 3]])), ",1,2,3");
+        assert_eq!(json_to_js_string(&json!({})), "[object Object]");
+        assert_eq!(json_to_js_string(&json!(true)), "true");
+        // `defaults()` reads `ecma` with `| 0` and adds 2009 to 6..2014
+        let ecma = |v| {
+            OutputOptions::from_json(&json!({ "ecma": v }))
+                .unwrap()
+                .ecma
+        };
+        assert_eq!(ecma(json!("2015")), 2015);
+        assert_eq!(ecma(json!([6])), 2015);
+        assert_eq!(ecma(json!(true)), 1);
+        assert_eq!(ecma(json!({})), 0);
+        assert_eq!(ecma(json!(2014.9)), 2014 + 2009);
+    }
+
+    #[test]
+    fn options_of_the_wrong_type_are_errors_or_javascripts_reading() {
+        let err = |o| OutputOptions::from_json(&o).unwrap_err();
+        assert_eq!(err(json!(5)), "options must be an object");
+        assert_eq!(err(json!("x")), "options must be an object");
+        assert_eq!(
+            err(json!({"indent_level": "2"})),
+            "`indent_level` must be a number"
+        );
+        assert_eq!(
+            err(json!({"indent_start": []})),
+            "`indent_start` must be a number"
+        );
+        assert!(OutputOptions::from_json(&json!(null)).is_ok());
+        assert!(OutputOptions::from_json(&json!(true)).is_ok());
+        let o =
+            OutputOptions::from_json(&json!({"indent_level": true, "indent_start": null})).unwrap();
+        assert_eq!((o.indent_level, o.indent_start), (1.0, 0.0));
+        let o = OutputOptions::from_json(&json!({"width": "20", "max_line_len": "30"})).unwrap();
+        assert_eq!((o.width, o.max_line_len), (20.0, 30.0));
+        let o = OutputOptions::from_json(&json!({"max_line_len": false})).unwrap();
+        assert_eq!(o.max_line_len, 0.0);
+        for (v, want) in [
+            (json!(1), 1),
+            (json!(3), 3),
+            (json!(1.5), -1),
+            (json!("1"), -1),
+            (json!(null), -1),
+            (json!(true), -1),
+            (json!(1e300), -1),
+        ] {
+            let o = OutputOptions::from_json(&json!({ "quote_style": v })).unwrap();
+            assert_eq!(o.quote_style, want);
+        }
+        let o = OutputOptions::from_json(&json!({"preamble": 1})).unwrap();
+        assert!(o.preamble_not_a_string && o.preamble.is_none());
+        let o = OutputOptions::from_json(&json!({"preamble": 0})).unwrap();
+        assert!(!o.preamble_not_a_string);
+        let o = OutputOptions::from_json(&json!({"preamble": "/* a */"})).unwrap();
+        assert!(!o.preamble_not_a_string && o.preamble.as_deref() == Some("/* a */"));
+        let o = OutputOptions::from_json(&json!({"shorthand": null})).unwrap();
+        assert_eq!(o.shorthand, None);
+        let o = OutputOptions::from_json(&json!({"comments": {"$regex": ["x", "gi"]}})).unwrap();
+        assert!(
+            matches!(o.comments, Comments::Regex { ref source, ref flags } if source == "x" && flags == "gi")
+        );
+    }
+
+    #[test]
+    fn comments_have_a_debug_form_and_a_function_filter_is_kept() {
+        let f: CommentsFn = Rc::new(|_, _| true);
+        for (c, text) in [
+            (Comments::None, "None"),
+            (Comments::All, "All"),
+            (Comments::Some, "Some"),
+            (
+                Comments::Regex {
+                    source: "a".into(),
+                    flags: "g".into(),
+                },
+                "Regex(/a/g)",
+            ),
+            (Comments::Function(f), "Function(..)"),
+        ] {
+            assert_eq!(format!("{c:?}"), text);
+        }
+        assert!(format!("{:?}", OutputOptions::default()).contains("comments: Some"));
+    }
+
+    #[test]
+    fn a_node_printed_on_its_own_is_parenthesized_by_what_it_is_not_by_its_parent() {
+        // `({a, b} = c)`: parentheses that do not depend on a parent (found by printing subtrees)
+        let top = crate::parse::parse(
+            "({a} = b); [a] = b; x = 1; ({a: [b]} = c)",
+            &crate::parse::ParseOptions::default(),
+        )
+        .unwrap();
+        let texts: Vec<String> = top
+            .nodes(Prop::body)
+            .iter()
+            .map(|st| {
+                let e = st.node(Prop::body).unwrap();
+                print_to_string(&e, &OutputOptions::default()).unwrap()
+            })
+            .collect();
+        assert_eq!(texts, ["({a:a}=b)", "[a]=b", "x=1", "({a:[b]}=c)"]);
+    }
+
+    #[test]
+    fn a_negative_indentation_that_rounds_to_zero_is_not_an_error() {
+        // `" ".repeat(-0.5)` is `""`: `indent(true)` with `indent_level: 1` asks for -0.5 spaces
+        let mut out = OutputStream::new(Some(&OutputOptions {
+            beautify: true,
+            indent_level: 1.0,
+            ..OutputOptions::default()
+        }))
+        .unwrap();
+        out.indent(true);
+        out.print("x");
+        assert_eq!((out.line(), out.col(), out.pos()), (1, 1, 1));
+        let text = out.get();
+        assert_eq!((out.error(), text.as_str()), (None, "x"));
+        // ... and a count that is negative, infinite or longer than V8's longest string is
+        let message = |indent_start: f64| {
+            let mut out = OutputStream::new(Some(&OutputOptions {
+                beautify: true,
+                indent_start,
+                ..OutputOptions::default()
+            }))
+            .unwrap();
+            out.indent(false);
+            out.error().map(str::to_string)
+        };
+        assert_eq!(message(-2.0).as_deref(), Some("Invalid count value: -2"));
+        assert_eq!(
+            message(f64::INFINITY).as_deref(),
+            Some("Invalid count value: Infinity")
+        );
+        assert_eq!(message(1e21).as_deref(), Some("Invalid string length"));
+        assert_eq!(message(f64::NAN), None);
+    }
+
+    #[test]
+    fn a_number_whose_value_is_text_is_read_as_a_number_where_javascript_compares_it() {
+        // `value < 0` and `value >= 0` convert the text: the expected texts are Terser's own
+        let dot = |v: serde_json::Value| {
+            let tree = json!({"_": "Toplevel", "body": [{"_": "SimpleStatement", "body":
+                {"_": "Assign", "operator": "=", "left": sym("x"),
+                 "right": {"_": "Dot", "expression": {"_": "Number", "value": v}, "property": "a"}}}]});
+            print(tree, json!({})).unwrap()
+        };
+        for (v, want) in [
+            (json!("-1"), "x=(-1).a;"),
+            (json!(" 5 "), "x= 5 ..a;"),
+            (json!("5"), "x=5..a;"),
+            (json!("0x10"), "x=(0x10).a;"),
+            (json!("0.5"), "x=.5.a;"),
+            (json!("abc"), "x=abc.a;"),
+            (json!("1e3"), "x=1e3.a;"),
+            (json!(-1), "x=(-1).a;"),
+            (json!(5), "x=5..a;"),
+            (json!("-0"), "x=-0..a;"),
+            (json!([]), "x=..a;"),
+            (json!([1]), "x=1..a;"),
+            (json!([1, 2]), "x=1,2.a;"),
+            (json!(["a"]), "x=a.a;"),
+            (json!([[]]), "x=..a;"),
+            (json!([null, 1]), "x=,1.a;"),
+            (json!([true, false]), "x=true,false.a;"),
+        ] {
+            assert_eq!(dot(v.clone()), want, "{v}");
+        }
+    }
+
+    #[test]
+    fn the_text_of_a_number_value_is_printed_as_terser_does() {
+        // what `make_num` makes of the text of a Number whose value is a string (recorded from Terser)
+        let rows = helper_table()["make_num_strings"]
+            .as_array()
+            .unwrap()
+            .clone();
+        assert!(rows.len() > 400);
+        for e in rows {
+            let s = e["s"].as_str().unwrap();
+            let tree = json!({"_": "Toplevel", "body": [{"_": "SimpleStatement", "body": {"_": "Number", "value": s}}]});
+            // (Terser prints every one of them: the table has no error)
+            let want = e["out"]["ok"].as_str().unwrap();
+            assert_eq!(print(tree, json!({})).unwrap(), want, "{s:?}");
+        }
+    }
+
+    #[test]
+    fn a_number_without_a_usable_value_is_a_type_error_as_in_terser() {
+        let number = |v: serde_json::Value| {
+            let tree = json!({"_": "Toplevel", "body": [{"_": "SimpleStatement", "body":
+                {"_": "Assign", "operator": "=", "left": sym("x"),
+                 "right": {"_": "Dot", "expression": {"_": "Number", "value": v}, "property": "a"}}}]});
+            print(tree, json!({}))
+        };
+        assert_eq!(number(json!(true)).unwrap(), "x=true.a;");
+        assert_eq!(number(json!(false)).unwrap(), "x=false.a;");
+        assert_eq!(
+            number(json!(null)).unwrap_err(),
+            "Cannot read properties of null (reading 'toString')"
+        );
+        let tree =
+            json!({"_": "Toplevel", "body": [{"_": "SimpleStatement", "body": {"_": "Number"}}]});
+        assert_eq!(
+            print(tree, json!({})).unwrap_err(),
+            "Cannot read properties of undefined (reading 'toString')"
+        );
     }
 }

@@ -397,7 +397,14 @@ fn real_main() {
     let w = std::env::args().nth(1).unwrap_or_default();
     let only = std::env::args().nth(2);
     let read = |p: &str| -> Value {
-        serde_json::from_str(&std::fs::read_to_string(p).unwrap_or_default()).unwrap_or(Value::Null)
+        // the dumps nest deeper than serde_json's default limit of 128
+        let text = std::fs::read_to_string(p).unwrap_or_default();
+        let mut de = serde_json::Deserializer::from_str(&text);
+        de.disable_recursion_limit();
+        de.into_iter::<Value>()
+            .next()
+            .and_then(Result::ok)
+            .unwrap_or(Value::Null)
     };
     let manifest = read(&format!("{w}/manifest.json"));
     for e in manifest.as_array().into_iter().flatten() {

@@ -184,17 +184,6 @@ impl BigInt {
     pub fn is_zero(&self) -> bool {
         self.mag.is_empty()
     }
-    pub fn is_neg(&self) -> bool {
-        self.neg
-    }
-
-    /// The number of bits of the magnitude.
-    pub fn bit_length(&self) -> usize {
-        bit_len(&self.mag)
-    }
-    pub fn from_u64(v: u64) -> BigInt {
-        BigInt::new(false, vec![v as u32, (v >> 32) as u32])
-    }
     /// `self * 2^k`.
     pub fn shl_bits(&self, k: usize) -> BigInt {
         BigInt::new(self.neg, shl_mag(&self.mag, k))
@@ -202,12 +191,6 @@ impl BigInt {
     /// `floor(self / 2^k)`.
     pub fn shr_bits(&self, k: usize) -> BigInt {
         self.shr_floor(k)
-    }
-    /// Bit `i` of the magnitude.
-    pub fn bit(&self, i: usize) -> bool {
-        self.mag
-            .get(i / 32)
-            .is_some_and(|l| (l >> (i % 32)) & 1 == 1)
     }
     /// The magnitude modulo `2^k`, as a non-negative number.
     pub fn low_bits(&self, k: usize) -> BigInt {
@@ -233,7 +216,7 @@ impl BigInt {
     /// `BigInt(string)` for a literal's text: decimal or `0x`/`0o`/`0b` prefixed. (`BigInt("")` is
     /// `0n`; surrounding whitespace is trimmed; a sign is allowed on decimal only.)
     pub fn parse(s: &str) -> Option<BigInt> {
-        let s = s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+        let s = s.trim_matches(crate::js_ops::is_js_whitespace);
         if s.is_empty() {
             return Some(BigInt::zero());
         }
@@ -350,6 +333,38 @@ impl BigInt {
         }
         let (q, r) = divrem_mag(&self.mag, &o.mag);
         Some((BigInt::new(self.neg != o.neg, q), BigInt::new(self.neg, r)))
+    }
+    /// Compares with a number exactly, as `BigInt < Number` does in the language (`None` for `NaN`).
+    pub fn compare_f64(&self, n: f64) -> Option<Ordering> {
+        if n.is_nan() {
+            return None;
+        }
+        if n.is_infinite() {
+            return Some(if n > 0.0 {
+                Ordering::Less
+            } else {
+                Ordering::Greater
+            });
+        }
+        let t = n.trunc();
+        let whole = if t == 0.0 {
+            BigInt::zero()
+        } else {
+            BigInt::parse(&format!("{t:.0}")).unwrap_or_default()
+        };
+        Some(match self.compare(&whole) {
+            Ordering::Equal => {
+                let frac = n - t;
+                if frac > 0.0 {
+                    Ordering::Less
+                } else if frac < 0.0 {
+                    Ordering::Greater
+                } else {
+                    Ordering::Equal
+                }
+            }
+            o => o,
+        })
     }
     pub fn compare(&self, o: &BigInt) -> Ordering {
         match (self.neg, o.neg) {
@@ -506,5 +521,42 @@ mod tests {
             "1180591620717411303424"
         );
         assert_eq!(b("5").shl(&b("-1")).unwrap().to_decimal(), "2");
+    }
+
+    #[test]
+    fn strings_read_as_bigints_with_javascript_whitespace() {
+        let p = |t: &str| BigInt::parse(t).map(|b| b.to_decimal());
+        assert_eq!(p(" 12 \u{2028}"), Some("12".to_string()));
+        assert_eq!(p("\u{feff}+5"), Some("5".to_string()));
+        assert_eq!(p("-0"), Some("0".to_string()));
+        assert_eq!(p("0b101"), Some("5".to_string()));
+        assert_eq!(p("0O17"), Some("15".to_string()));
+        assert_eq!(p("0XFf"), Some("255".to_string()));
+        assert_eq!(p(""), Some("0".to_string()));
+        // U+0085 is not white space in JavaScript, U+180E neither
+        assert_eq!(p("\u{85}1"), None);
+        assert_eq!(p("\u{180e}1"), None);
+        assert_eq!(p("-0x1"), None);
+        assert_eq!(p("0x"), None);
+        assert_eq!(p("1e3"), None);
+        assert_eq!(p("1n"), None);
+    }
+
+    #[test]
+    fn a_huge_bigint_is_infinity_as_a_number() {
+        let big = BigInt::parse("1").unwrap().shl_bits(2000);
+        assert_eq!(big.to_f64(), f64::INFINITY);
+        assert_eq!(big.neg().to_f64(), f64::NEG_INFINITY);
+        let max = BigInt::parse("1")
+            .unwrap()
+            .shl_bits(1024)
+            .sub(&BigInt::parse("1").unwrap());
+        assert_eq!(max.to_f64(), f64::INFINITY);
+        // half-way between the largest double and 2^1024 rounds to even: infinity
+        let one = BigInt::parse("1").unwrap();
+        let half_way = one.shl_bits(1024).sub(&one.shl_bits(970));
+        assert_eq!(half_way.to_f64(), f64::INFINITY);
+        let below = one.shl_bits(1024).sub(&one.shl_bits(971));
+        assert_eq!(below.to_f64(), f64::MAX);
     }
 }

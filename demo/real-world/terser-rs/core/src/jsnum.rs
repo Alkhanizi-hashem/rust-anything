@@ -3,8 +3,9 @@
 //!
 //! (`core/src/js.rs` has no `number_to_string` yet; when it grows one, this module can go away.)
 
-/// `String(x)` / `x.toString(10)`: `1e+21`, `5e-324`, `0` for `-0`, `NaN`, `Infinity`, and the
-/// shortest digits that read back as the same number, the closest of them on a tie (as V8 picks).
+/// JS `Number.prototype.toString()`: `1e+21`, `5e-324`, `0` for `-0`, `NaN`, `Infinity`, and the
+/// shortest digits that read back as the same number (the closest of them on a tie, as V8 picks).
+/// The digits come from serde_json's printer, as in `utils-rs/src/js.rs`.
 pub fn number_to_string(x: f64) -> String {
     if x.is_nan() {
         return "NaN".into();
@@ -18,21 +19,23 @@ pub fn number_to_string(x: f64) -> String {
     if x.fract() == 0.0 && x.abs() < 9007199254740992.0 {
         return (x as i64).to_string();
     }
-    // Rust's `{:e}` gives the shortest digits that round-trip, as d.ddde<exp>.
-    let sci = format!("{:e}", x.abs());
-    let (mantissa, exp) = match sci.split_once('e') {
-        Some((m, e)) => (m, e.parse::<i64>().unwrap_or(0)),
-        None => (sci.as_str(), 0),
+    let json = serde_json::to_string(&x).unwrap_or_default();
+    let (sign, json) = match json.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", json.as_str()),
     };
-    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
-    let digits = digits.trim_end_matches('0');
-    let digits = if digits.is_empty() { "0" } else { digits };
+    let (mantissa, exponent) = match json.find(['e', 'E']) {
+        Some(i) => (&json[..i], json[i + 1..].parse::<i64>().unwrap_or(0)),
+        None => (json, 0),
+    };
+    let (int, frac) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let all = format!("{int}{frac}");
+    let lead = all.len() - all.trim_start_matches('0').len();
+    let digits = all[lead..].trim_end_matches('0');
     let k = digits.len() as i64;
-    let n = exp + 1;
+    let n = int.len() as i64 - lead as i64 + exponent;
     let mut out = String::with_capacity(digits.len() + 8);
-    if x < 0.0 {
-        out.push('-');
-    }
+    out.push_str(sign);
     if k <= n && n <= 21 {
         out.push_str(digits);
         out.extend(std::iter::repeat_n('0', (n - k) as usize));
@@ -110,6 +113,13 @@ mod tests {
             (1.7976931348623157e308, "1.7976931348623157e+308"),
             (4.35, "4.35"),
             (9007199254740993.0, "9007199254740992"),
+            // 987515062553582.25 and its like: two shortest candidates with the exact value in the middle; V8 takes the
+            // lower one, the digit generator Rust prints with the upper one (written as bits: clippy would round the literal)
+            (f64::from_bits(0x430c111e241c5f72), "987515062553582.2"),
+            (f64::from_bits(0x43072a867fd03412), "815085202835074.2"),
+            (f64::from_bits(0x4304ff0e783ca28a), "738742143259729.2"),
+            (123456789.125, "123456789.125"),
+            (2.5e-7, "2.5e-7"),
         ] {
             assert_eq!(number_to_string(x), js, "{x:e}");
         }
@@ -121,5 +131,9 @@ mod tests {
         assert_eq!(integer_to_hex_string(1e21), "3635c9adc5dea00000");
         assert_eq!(integer_to_hex_string(9007199254740994.0), "20000000000002");
         assert_eq!(integer_to_hex_string(-16.0), "-10");
+        assert_eq!(integer_to_hex_string(f64::INFINITY), "Infinity");
+        assert_eq!(integer_to_hex_string(f64::NEG_INFINITY), "-Infinity");
+        assert_eq!(integer_to_hex_string(f64::NAN), "NaN");
+        assert_eq!(integer_to_hex_string(-0.0), "0");
     }
 }

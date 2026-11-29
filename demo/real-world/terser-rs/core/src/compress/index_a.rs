@@ -110,11 +110,8 @@ fn last_of(l: &List) -> Option<Node> {
 /// `array.splice(start, delete_count, ...items)` with JavaScript's clamping; returns the removed items.
 fn js_splice(l: &List, start: isize, delete_count: isize, items: Vec<Val>) -> Vec<Val> {
     let len = l.borrow().len() as isize;
-    let start = if start < 0 {
-        (len + start).max(0)
-    } else {
-        start.min(len)
-    } as usize;
+    // no caller passes a negative `start`
+    let start = start.clamp(0, len) as usize;
     let del = delete_count.max(0).min(len - start as isize) as usize;
     l.borrow_mut().splice(start..start + del, items).collect()
 }
@@ -147,7 +144,6 @@ fn loose_eq_empty_string(v: &Val) -> bool {
         Val::Str(s) => s.is_empty(),
         Val::Num(n) => *n == 0.0,
         Val::Bool(b) => !*b,
-        Val::List(l) => l.borrow().is_empty(),
         _ => false,
     }
 }
@@ -163,10 +159,12 @@ pub fn optimize(node: &Node, compressor: &mut Compressor) -> Node {
     if compressor.has_directive("use asm").truthy() {
         return node.clone();
     }
-    let opt = match optimize_owner(node.kind()) {
-        Some(k) if OPTIMIZE_KINDS.contains(&k) => optimize_class(k, node, compressor),
-        Some(k) => index_b::optimize_class(k, node, compressor),
-        None => node.clone(),
+    // every class has an optimizer in its chain: `AST_Node` has one
+    let owner = optimize_owner(node.kind()).unwrap_or(Kind::Node);
+    let opt = if OPTIMIZE_KINDS.contains(&owner) {
+        optimize_class(owner, node, compressor)
+    } else {
+        index_b::optimize_class(owner, node, compressor)
     };
     set_flag(&opt, OPTIMIZED);
     opt
@@ -366,7 +364,7 @@ fn opt_do(node: &Node, compressor: &mut Compressor) -> Node {
                 )],
             )
         };
-        if cond.truthy() {
+        if common::truthy(&cond) {
             let f = mk(Kind::For, node, &[(Prop::body, nv(&block(&body)))]);
             return optimize(&f, compressor);
         }
@@ -502,7 +500,7 @@ fn opt_for(node: &Node, compressor: &mut Compressor) -> Node {
     if let Some(condition) = node.node(Prop::condition) {
         let mut cond = ext::evaluate(&condition, compressor);
         if cond.as_node().is_none() {
-            if cond.truthy() {
+            if common::truthy(&cond) {
                 node.set(Prop::condition, Val::Null);
             } else if !compressor.option_bool("dead_code") {
                 let orig = condition;
@@ -519,7 +517,7 @@ fn opt_for(node: &Node, compressor: &mut Compressor) -> Node {
             {
                 cond = ext::evaluate(&c.tail_node(), compressor);
             }
-            if !cond.truthy() {
+            if !common::truthy(&cond) {
                 let mut body: Vec<Node> = Vec::new();
                 if let Some(b) = node.node(Prop::body) {
                     ext::extract_from_unreachable_code(compressor, &b, &mut body);
@@ -576,7 +574,7 @@ fn opt_if(node: &Node, compressor: &mut Compressor) -> Node {
         {
             cond = ext::evaluate(&c.tail_node(), compressor);
         }
-        if !cond.truthy() {
+        if !common::truthy(&cond) {
             let mut body: Vec<Node> = Vec::new();
             if let Some(b) = self_.node(Prop::body) {
                 ext::extract_from_unreachable_code(compressor, &b, &mut body);
@@ -1937,7 +1935,9 @@ fn opt_call_unsafe(
                             ],
                         );
                         let first = l_node(args, 0).unwrap_or_else(|| self_.clone());
-                        ext::make_sequence(self_, vec![first, call])
+                        // `make_sequence(this, ...)`: `this` is `undefined` there, so the sequence has no
+                        // `start` / `end` (printing a `return` of it throws in Terser too)
+                        common::make_sequence_from(None, vec![first, call])
                     } else {
                         mk(
                             Kind::Call,

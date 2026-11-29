@@ -8,7 +8,9 @@ use crate::val::Val;
 use crate::walk::children_backwards;
 use std::rc::Rc;
 
-/// JS `a === b` on property values (`NaN !== NaN`, nodes and arrays by identity).
+/// JS `a === b` on property values (`NaN !== NaN`, nodes and arrays by identity). The properties
+/// `shallow_cmp` compares never hold a token, a regular expression value (`AST_RegExp` is compared by
+/// source and flags) or a host object, so those compare unequal here.
 pub fn strict_eq(a: &Val, b: &Val) -> bool {
     match (a, b) {
         (Val::Undef, Val::Undef) | (Val::Null, Val::Null) => true,
@@ -17,9 +19,6 @@ pub fn strict_eq(a: &Val, b: &Val) -> bool {
         (Val::Str(x), Val::Str(y)) => x == y,
         (Val::Node(x), Val::Node(y)) => x.same(y),
         (Val::List(x), Val::List(y)) => Rc::ptr_eq(x, y),
-        (Val::Token(x), Val::Token(y)) => Rc::ptr_eq(x, y),
-        (Val::Regex(x), Val::Regex(y)) => Rc::ptr_eq(x, y),
-        (Val::Any(x), Val::Any(y)) => Rc::ptr_eq(x, y),
         _ => false,
     }
 }
@@ -95,11 +94,8 @@ pub fn node_shallow_cmp(a: &Node, b: &Node) -> Result<bool, String> {
             }
             Kind::DynamicImport => {
                 let (p1, p2) = g(Prop::phase);
-                let len = |n: &Node| match n.get(Prop::args) {
-                    Val::List(l) => Some(l.borrow().len()),
-                    _ => None,
-                };
-                or_null_eq(&p1, &p2) && len(a).is_some() && len(a) == len(b)
+                let len = |n: &Node| n.get(Prop::args).as_list().map_or(0, |l| l.borrow().len());
+                or_null_eq(&p1, &p2) && len(a) == len(b)
             }
             Kind::Export => {
                 let (d1, d2) = g(Prop::exported_definition);
@@ -137,10 +133,10 @@ pub fn node_shallow_cmp(a: &Node, b: &Node) -> Result<bool, String> {
             Kind::ClassPrivateProperty => eq(Prop::static_),
             Kind::Symbol => eq(Prop::name),
             Kind::String | Kind::Number | Kind::BigInt => eq(Prop::value),
-            Kind::RegExp => match (a.get(Prop::value), b.get(Prop::value)) {
-                (Val::Regex(x), Val::Regex(y)) => x.1 == y.1 && x.0 == y.0,
-                _ => false,
-            },
+            Kind::RegExp => matches!(
+                (a.get(Prop::value), b.get(Prop::value)),
+                (Val::Regex(x), Val::Regex(y)) if x.1 == y.1 && x.0 == y.0
+            ),
             // the `pass_through` classes
             Kind::Debugger
             | Kind::SimpleStatement
@@ -187,27 +183,22 @@ pub fn node_shallow_cmp(a: &Node, b: &Node) -> Result<bool, String> {
     ))
 }
 
-/// `shallow_cmp(node1, node2)` of equivalent-to.js: both `null`, or the same type and `shallow_cmp`.
-fn shallow_cmp(a: Option<&Node>, b: Option<&Node>) -> Result<bool, String> {
-    match (a, b) {
-        (None, None) => Ok(true),
-        (Some(a), Some(b)) => Ok(a.kind() == b.kind() && node_shallow_cmp(a, b)?),
-        _ => Ok(false),
-    }
+/// `shallow_cmp(node1, node2)` of equivalent-to.js: the same type and `shallow_cmp`. (JavaScript also
+/// accepts two `null`s; the walk below only ever pushes nodes.)
+fn shallow_cmp(a: &Node, b: &Node) -> Result<bool, String> {
+    Ok(a.kind() == b.kind() && node_shallow_cmp(a, b)?)
 }
 
 /// `equivalent_to(tree1, tree2)`.
 pub fn equivalent_to(tree1: &Node, tree2: &Node) -> Result<bool, String> {
-    if !shallow_cmp(Some(tree1), Some(tree2))? {
+    if !shallow_cmp(tree1, tree2)? {
         return Ok(false);
     }
     let mut s1 = vec![tree1.clone()];
     let mut s2 = vec![tree2.clone()];
-    while !s1.is_empty() && !s2.is_empty() {
-        let (Some(n1), Some(n2)) = (s1.pop(), s2.pop()) else {
-            break;
-        };
-        if !shallow_cmp(Some(&n1), Some(&n2))? {
+    // Both stacks have the same length at the top of the loop (a difference returns below).
+    while let (Some(n1), Some(n2)) = (s1.pop(), s2.pop()) {
+        if !shallow_cmp(&n1, &n2)? {
             return Ok(false);
         }
         s1.extend(children_backwards(&n1));

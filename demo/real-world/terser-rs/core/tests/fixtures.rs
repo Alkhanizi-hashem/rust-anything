@@ -6,6 +6,10 @@
 #![allow(dead_code, clippy::all)]
 use serde_json::Value;
 
+#[path = "../examples/helpers_check.rs"]
+mod helpers_check;
+#[path = "../examples/misc2_check.rs"]
+mod misc2_check;
 #[path = "../examples/misc_check.rs"]
 mod misc_check;
 #[path = "../examples/pm_check.rs"]
@@ -20,7 +24,28 @@ const FIXTURES: &[&str] = &[
     "extra__x-eval.s",
     "extra__x-err-redeclare.s",
     "snip__snip-trycatch.s",
+    // inputs of scripts/check-coverage/scope/inputs/extra: a class with a static block before an annotation (the
+    // loader counted `body` twice), the errors scope analysis throws, every scope feature, the property mangler's
+    // special cases, equivalent_to over pairs of nodes, the JSON loaders on every kind of value
+    "extra__s-staticblock-ann.s",
+    "extra__m-label-twice.s",
+    "extra__m-label-nostart.s",
+    "extra__m-export-in-fn.s",
+    "extra__m-redecl-nostart.s",
+    "extra__s-catch-err.s",
+    "extra__s-addchild-small.s",
+    "extra__s-fnexpr-names.s",
+    "extra__p-dp2.s",
+    "extra__p-dp-noscope.s",
+    "extra__p-dp3b.s",
+    "extra__p-collide.s",
+    "extra__eq-ops-0.s",
+    "extra__eq-trys-0.s",
 ];
+
+/// Inputs only the walkers and `equivalent_to` may see (`mq-*`: a class property whose key is a string, as old
+/// Terser versions made them): the misc2 check alone.
+const EQ_ONLY_FIXTURES: &[&str] = &["extra__mq-eq-classprop.s"];
 
 fn read(name: &str) -> Value {
     let p = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
@@ -116,4 +141,58 @@ fn property_mangling_matches_terser() {
             }
         }
     });
+}
+
+#[test]
+fn walkers_helpers_and_equivalent_to_over_pairs_match_terser() {
+    big_stack(|| {
+        for id in FIXTURES.iter().chain(EQ_ONLY_FIXTURES) {
+            let ast = read(&format!("{id}.ast.json"));
+            let expected = read(&format!("{id}.jsmisc2.json"));
+            let got = misc2_check::run(&ast, id.contains("__mq-"));
+            if let Err(e) = json_eq(&expected, &got, "") {
+                panic!("{id}: {e}");
+            }
+        }
+    });
+}
+
+/// Number printing, UTF-16 strings, `Map`, `mergeSort`, regexp source and flags, the surrogate helpers of unicode.js
+/// and truthiness, against what Node answered (`scripts/check-coverage/scope/js/helpers.mjs`).
+#[test]
+fn small_helpers_match_node() {
+    let p = format!(
+        "{}/tests/fixtures/helpers.jsonl",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{p}: {e}"));
+    let (counts, mismatches) = helpers_check::check(&text);
+    assert!(mismatches.is_empty(), "{mismatches:#?}");
+    assert!(counts.values().map(|c| c.0).sum::<usize>() > 5000);
+}
+
+/// `astjson.rs` reads what `scripts/dump-ast.mjs` writes (`dumper.val` of values of every kind, tokens with their
+/// comments, a small tree) and writes it back the same: `undefined`, `-0`, `NaN`, the infinities, strings with lone
+/// surrogates, regular expressions. A bigint comes back as its digits (the loader keeps no bigint).
+#[test]
+fn json_loaders_round_trip_the_dumpers_values() {
+    use terser_core::Val;
+    use terser_core::astjson::{val_from_json, val_to_json};
+    let entries = read("astjson-values.json");
+    let mut n = 0;
+    for e in entries.as_array().unwrap_or(&vec![]) {
+        let what = e["what"].as_str().unwrap_or("");
+        let json = &e["json"];
+        let v = val_from_json(json);
+        if what == "bigint" {
+            assert!(matches!(v, Val::Str(_)), "{json}");
+            continue;
+        }
+        let back = val_to_json(&v);
+        if let Err(m) = json_eq(json, &back, "") {
+            panic!("{what}: {m}\n{json}\n{back}");
+        }
+        n += 1;
+    }
+    assert!(n >= 50, "only {n} values");
 }

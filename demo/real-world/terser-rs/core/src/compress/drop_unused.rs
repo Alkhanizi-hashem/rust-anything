@@ -727,9 +727,7 @@ impl Dropper<'_> {
                 tail.push(def);
                 continue;
             }
-            let pure_getters_true =
-                matches!(self.compressor.option("pure_getters"), Val::Bool(true))
-                    || matches!(self.compressor.option("pure_getters"), Val::Num(n) if n == 1.0);
+            let pure_getters_true = super::loose_eq_one(&self.compressor.option("pure_getters"));
             if !(self.st.drop_vars || drop_block)
                 || is_destructure
                     && (!name.nodes(Prop::names).is_empty()

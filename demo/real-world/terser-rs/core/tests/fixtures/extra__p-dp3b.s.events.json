@@ -1,0 +1,1 @@
+{"text":"var o={};a.b.defineProperty(o,\"n1\",{});(0,Object).defineProperty(o,\"n2\",{});Object.defineProperty.call(o,\"n3\",{});Object[x].defineProperty(o,\"n4\",{});f(Object.defineProperty)(o,\"n5\",{});","hooks":[3,4,2,1,12,11,10,7,8,9,6,5,20,21,19,18,15,16,17,14,13,29,28,27,24,25,26,23,22,37,38,36,35,32,33,34,31,30,47,46,45,44,41,42,43,40,39,0]}

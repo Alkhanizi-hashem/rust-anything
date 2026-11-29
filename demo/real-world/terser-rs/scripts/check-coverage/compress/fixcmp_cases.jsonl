@@ -1,0 +1,10 @@
+{"input": "function f(){ return 1 } f();", "options": {"foo": true}}
+{"input": "function f(){ return 1 } f();", "options": {"foo": true, "defaults": false}}
+{"input": "function f(){ return 1 } f();", "options": {"passes": 2, "unused": true, "toplevel": true}}
+{"input": "var a = 1; console.log(a);", "options": {"global_defs": {"@a": "1+"}}}
+{"input": "var a = 1; console.log(a);", "options": {"global_defs": {"@a": 1}}}
+{"input": "console.log(DEBUG);", "options": {"global_defs": {"DEBUG": false}}}
+{"input": "console.log(1 +", "options": {}}
+{"input": "x = f(1);", "options": {"pure_funcs": true}}
+{"input": "var a = 1; x = a;", "options": {"top_retain": true, "toplevel": true, "unused": true}}
+{"input": "var a = 1; x = a;", "options": {"top_retain": 1, "toplevel": true, "unused": true, "reduce_vars": true}}

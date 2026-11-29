@@ -99,9 +99,6 @@ pub fn token_from_json(v: &Value) -> Rc<Token> {
             )));
         }
     }
-    if let Some(Value::Bool(b)) = o.get("end") {
-        t.end_of_line.set(*b);
-    }
     Rc::new(t)
 }
 
@@ -183,9 +180,6 @@ pub fn token_to_json(t: &Token) -> Value {
             None => Value::Null,
         };
         o.insert(key.into(), v);
-    }
-    if t.end_of_line.get() {
-        o.insert("end".into(), json!(true));
     }
     o.insert("template_end".into(), json!(t.template_end.get()));
     Value::Object(o)

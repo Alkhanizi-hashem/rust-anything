@@ -114,6 +114,10 @@ thread_local! {
     /// `compressor.evaluated_regexps`: one `RegExp` object per regexp literal value (identity), so
     /// `lastIndex` persists between evaluations as in the JavaScript. The key is kept alive.
     static EVALUATED_REGEXPS: RefCell<HashMap<usize, EvaluatedRegexp>> = RefCell::new(HashMap::new());
+    /// The `hasOwnProperty.call` nodes whose first argument (`compressor.parent().args[0]`) is being
+    /// evaluated: when that argument is the node itself, Terser recurses until the stack is exhausted
+    /// and throws a `RangeError`; here the node is left alone.
+    static HOP_CALL_ARG: RefCell<Vec<Node>> = const { RefCell::new(Vec::new()) };
 }
 
 fn this_node(n: &Node) -> Ev {
@@ -297,10 +301,6 @@ fn eval_object(node: &Node, compressor: &Compressor, depth: f64) -> Ev {
         if js_builtins::is_object_prototype_function(&key) {
             return this_node(node);
         }
-        // assigning `__proto__` would change the prototype: not modelled
-        if &*key == "__proto__" {
-            return this_node(node);
-        }
         let Some(value) = prop.node(Prop::value) else {
             return this_node(node);
         };
@@ -310,6 +310,18 @@ fn eval_object(node: &Node, compressor: &Compressor, depth: f64) -> Ev {
         let v = _eval(&value, compressor, depth, false);
         if v.is_same_node(&value) {
             return this_node(node);
+        }
+        // `val.__proto__ = v` runs the setter: an object or `null` becomes the prototype, any other
+        // value is ignored and no property is made
+        if &*key == "__proto__" {
+            match &v {
+                Ev::Object(o) => val.exotic_proto |= o.borrow().exotic_proto,
+                Ev::Null | Ev::Array(_) | Ev::Regex(_) | Ev::Func(_) | Ev::Global(_) => {
+                    val.exotic_proto = true
+                }
+                _ => {}
+            }
+            continue;
         }
         val.set(key, v);
     }
@@ -586,8 +598,14 @@ fn eval_prop_access(node: &Node, compressor: &Compressor, depth: f64, ast_chain:
                         None => Some(None),
                         Some(parent) => {
                             if parent.has(Prop::args) {
+                                if HOP_CALL_ARG.with(|g| g.borrow().iter().any(|n| n.same(node))) {
+                                    return this_node(node);
+                                }
                                 let args = parent.nodes(Prop::args);
-                                Some(args.first().map(|a| evaluate_ev(a, compressor)))
+                                HOP_CALL_ARG.with(|g| g.borrow_mut().push(node.clone()));
+                                let first = args.first().map(|a| evaluate_ev(a, compressor));
+                                HOP_CALL_ARG.with(|g| g.borrow_mut().pop());
+                                Some(first)
                             } else {
                                 Some(None)
                             }
@@ -620,10 +638,11 @@ fn eval_prop_access(node: &Node, compressor: &Compressor, depth: f64, ast_chain:
             if loose_equals(&key, &Ev::str("source")) {
                 return Ev::string(regexp_source_fix(&regexp_source_for_display(&r.source)));
             } else if loose_equals(&key, &Ev::str("flags"))
-                || matches!(
-                    &*key_str,
-                    "dotAll" | "global" | "ignoreCase" | "multiline" | "sticky" | "unicode"
-                )
+                || (matches!(key, Ev::Str(_))
+                    && matches!(
+                        &*key_str,
+                        "dotAll" | "global" | "ignoreCase" | "multiline" | "sticky" | "unicode"
+                    ))
             {
                 return match &*key_str {
                     "flags" => Ev::Str(r.flags.clone()),

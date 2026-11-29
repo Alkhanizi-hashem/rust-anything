@@ -28,6 +28,14 @@ pub fn val_bigint(v: &Val) -> Option<Rc<BigInt>> {
     }
 }
 
+/// JS truthiness of what `evaluate` returned (`0n` is falsy, which `Val::truthy` cannot know).
+pub fn truthy(v: &Val) -> bool {
+    match val_bigint(v) {
+        Some(b) => !b.is_zero(),
+        None => v.truthy(),
+    }
+}
+
 pub use crate::walk::has_annotation;
 
 /// `merge_sequence(array, node)`: push the expressions of a sequence, or the node itself.
@@ -42,6 +50,13 @@ pub fn merge_sequence(array: &mut Vec<Node>, node: &Node) {
 /// `make_sequence(orig, expressions)`. The JavaScript throws for an empty list ("trying to create a
 /// sequence with length zero!"); no caller passes one, here it makes an empty sequence.
 pub fn make_sequence(orig: &Node, expressions: Vec<Node>) -> Node {
+    make_sequence_from(Some(orig), expressions)
+}
+
+/// `make_sequence(orig, expressions)` where `orig` may be `undefined`: the sequence then has no
+/// `start` and `end` (`AST_Call`'s `.call(...)` rewrite passes `this`, which is `undefined` in the
+/// module's strict mode, and printing a `return` of the result fails in Terser itself).
+pub fn make_sequence_from(orig: Option<&Node>, expressions: Vec<Node>) -> Node {
     if expressions.len() == 1 {
         return expressions[0].clone();
     }
@@ -51,7 +66,7 @@ pub fn make_sequence(orig: &Node, expressions: Vec<Node>) -> Node {
     }
     make_node(
         Kind::Sequence,
-        Some(orig),
+        orig,
         &[(Prop::expressions, Val::nodes(merged))],
     )
 }

@@ -129,15 +129,6 @@ impl Node {
     pub fn set_x(&self, name: &'static str, v: Val) {
         self.0.extra.borrow_mut().insert(name, v);
     }
-    /// A copy of this node with the same property values (`node.clone()`, shallow).
-    pub fn shallow_clone(&self) -> Node {
-        Node(Rc::new(NodeData {
-            kind: self.0.kind,
-            vals: RefCell::new(self.0.vals.borrow().clone()),
-            flags: Cell::new(self.0.flags.get()),
-            extra: RefCell::new(self.0.extra.borrow().clone()),
-        }))
-    }
 }
 
 impl PartialEq for Node {
@@ -154,5 +145,21 @@ impl std::hash::Hash for Node {
 impl std::fmt::Debug for Node {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.0.kind.name())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `String(new AST_This().constructor.name)` is `AST_This`: nodes print as their class.
+    #[test]
+    fn a_node_prints_as_its_class() {
+        let n = Node::new(Kind::This, &[]);
+        assert_eq!(format!("{n:?}"), "AST_This");
+        assert_eq!(
+            format!("{:?}", Node::new(Kind::SymbolRef, &[])),
+            "AST_SymbolRef"
+        );
     }
 }

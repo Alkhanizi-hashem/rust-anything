@@ -75,15 +75,7 @@ fn is_static(node: &Node) -> bool {
 
 /// `is_strict(compressor)`: `/strict/.test(compressor.option("pure_getters"))`.
 fn is_strict(compressor: &Compressor) -> bool {
-    let s = match compressor.option("pure_getters") {
-        Val::Str(s) => s.to_string(),
-        Val::Bool(b) => b.to_string(),
-        Val::Num(n) => number_to_string(n),
-        Val::Undef => "undefined".to_string(),
-        Val::Null => "null".to_string(),
-        _ => String::new(),
-    };
-    s.contains("strict")
+    super::to_js_string(&compressor.option("pure_getters")).contains("strict")
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -113,7 +105,6 @@ pub fn is_boolean(node: &Node) -> bool {
             }
             Kind::Sequence => return is_boolean(&node.tail_node()),
             Kind::True | Kind::False => return true,
-            Kind::Node => return false,
             _ => {}
         }
     }
@@ -156,7 +147,6 @@ pub fn is_number(node: &Node, compressor: &Compressor) -> bool {
                 return child(node, Prop::consequent).is_some_and(|c| is_number(&c, compressor))
                     && child(node, Prop::alternative).is_some_and(|c| is_number(&c, compressor));
             }
-            Kind::Node => return false,
             _ => {}
         }
     }
@@ -210,7 +200,6 @@ pub fn is_bigint(node: &Node, compressor: &Compressor) -> bool {
                 return child(node, Prop::consequent).is_some_and(|c| is_bigint(&c, compressor))
                     && child(node, Prop::alternative).is_some_and(|c| is_bigint(&c, compressor));
             }
-            Kind::Node => return false,
             _ => {}
         }
     }
@@ -249,7 +238,6 @@ pub fn is_number_or_bigint(node: &Node, compressor: &Compressor) -> bool {
                     && child(node, Prop::alternative)
                         .is_some_and(|c| is_number_or_bigint(&c, compressor));
             }
-            Kind::Node => return false,
             _ => {}
         }
     }
@@ -283,7 +271,6 @@ pub fn is_32_bit_integer(node: &Node, compressor: &Compressor) -> bool {
                     && (child(node, Prop::left).is_some_and(|l| is_number(&l, compressor))
                         || child(node, Prop::right).is_some_and(|r| is_number(&r, compressor)));
             }
-            Kind::Node => return false,
             _ => {}
         }
     }
@@ -312,7 +299,6 @@ pub fn is_string(node: &Node, compressor: &Compressor) -> bool {
                 return child(node, Prop::consequent).is_some_and(|c| is_string(&c, compressor))
                     && child(node, Prop::alternative).is_some_and(|c| is_string(&c, compressor));
             }
-            Kind::Node => return false,
             _ => {}
         }
     }
@@ -475,7 +461,6 @@ pub fn has_side_effects(node: &Node, compressor: &Compressor) -> bool {
             Kind::VarDef => return !node.get(Prop::value).is_nullish(),
             Kind::TemplateSegment => return false,
             Kind::TemplateString => return any_side_effects(&node.nodes(Prop::segments), c),
-            Kind::Node => return true,
             _ => {}
         }
     }
@@ -618,7 +603,6 @@ pub fn may_throw(node: &Node, compressor: &Compressor) -> bool {
                 }
                 return mt(&e(Prop::value));
             }
-            Kind::Node => return true,
             _ => {}
         }
     }
@@ -765,7 +749,6 @@ pub fn is_constant_expression_ce(node: &Node, scope: Option<&Node>) -> ConstExpr
                     && child(node, Prop::value)
                         .is_some_and(|v| is_constant_expression_ce(&v, None).truthy()));
             }
-            Kind::Node => return ConstExpr::False,
             _ => {}
         }
     }
@@ -865,7 +848,6 @@ pub fn dot_throw(node: &Node, compressor: &Compressor) -> bool {
                 let fixed = symbol_ref::fixed_value(node);
                 return fixed.is_none_or(|f| dot_throw(&f, c));
             }
-            Kind::Node => return is_strict(c),
             _ => {}
         }
     }
@@ -925,7 +907,6 @@ pub fn negate(node: &Node, compressor: &Compressor, first_in_statement: Option<b
     let first = first_in_statement.unwrap_or(false);
     for k in node.kind().chain() {
         match k {
-            Kind::Statement => return basic_negation(node),
             Kind::Function | Kind::Class | Kind::Arrow => return basic_negation(node),
             Kind::UnaryPrefix => {
                 if op_of(node) == "!" {
@@ -1000,7 +981,6 @@ pub fn negate(node: &Node, compressor: &Compressor, first_in_statement: Option<b
                 }
                 return basic_negation(node);
             }
-            Kind::Node => return basic_negation(node),
             _ => {}
         }
     }
@@ -1050,7 +1030,6 @@ pub fn bitwise_negate(
                 }
                 return basic_bitwise_negation(node);
             }
-            Kind::Node => return basic_bitwise_negation(node),
             _ => {}
         }
     }
@@ -1231,7 +1210,6 @@ pub fn node_aborts(node: &Node) -> Option<Node> {
                 return Some(node.clone());
             }
             Kind::Jump => return Some(node.clone()),
-            Kind::Statement => return None,
             _ => {}
         }
     }

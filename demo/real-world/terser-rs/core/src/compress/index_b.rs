@@ -15,13 +15,13 @@ use super::compressor_flags::{FALSY, TRUTHY, UNDEFINED, UNUSED};
 use super::compressor_flags::{clear_flag, has_flag, set_flag};
 use super::index_a::{lift_sequences, opt_ast_lambda};
 use super::inference::is_undeclared_ref;
-use super::{Compressor, find_variable, optimize};
+use super::{Compressor, find_variable, optimize, strict_eq, to_js_string};
 
 use super::common::equivalent_to;
 use super::common::make_empty_function;
 use super::common::{
     best_of, best_of_expression, get_value, is_identifier_atom, is_reachable,
-    maintain_this_binding, make_node_from_constant, make_sequence, size,
+    maintain_this_binding, make_node_from_constant, make_sequence, size, truthy,
 };
 use super::drop_side_effect_free::drop_side_effect_free;
 use super::evaluate::{evaluate, is_constant};
@@ -32,7 +32,7 @@ use super::inference::{
     is_string, is_undefined, lazy_op as lazy_op_has, may_throw, negate,
 };
 use super::inline::inline_into_symbolref;
-use super::regexp_test;
+use super::regex_test;
 use super::tighten_body::tighten_body;
 use crate::js;
 use crate::jsnum::number_to_string;
@@ -230,17 +230,6 @@ fn prec_ge(a: &str, b: &str) -> bool {
     matches!((precedence(a), precedence(b)), (Some(x), Some(y)) if x >= y)
 }
 
-/// `a === b` for the primitive values a node property holds.
-fn val_strict_eq(a: &Val, b: &Val) -> bool {
-    match (a, b) {
-        (Val::Undef, Val::Undef) | (Val::Null, Val::Null) => true,
-        (Val::Bool(x), Val::Bool(y)) => x == y,
-        (Val::Num(x), Val::Num(y)) => x == y,
-        (Val::Str(x), Val::Str(y)) => x == y,
-        _ => false,
-    }
-}
-
 fn list_of(n: &Node, p: Prop) -> List {
     n.get(p)
         .as_list()
@@ -342,31 +331,6 @@ pub fn to_int32(n: f64) -> i32 {
     }
     let m = n.trunc().rem_euclid(4294967296.0);
     (m as u64 as u32) as i32
-}
-
-/// `String(v)` / `"" + v` for the values `evaluate` can produce (and `undefined`).
-pub fn to_js_string(v: &Val) -> String {
-    match v {
-        Val::Undef => "undefined".into(),
-        Val::Null => "null".into(),
-        Val::Bool(b) => b.to_string(),
-        Val::Num(n) => number_to_string(*n),
-        Val::Str(s) => s.to_string(),
-        Val::List(l) => l
-            .borrow()
-            .iter()
-            .map(|x| {
-                if x.is_nullish() {
-                    String::new()
-                } else {
-                    to_js_string(x)
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(","),
-        Val::Regex(r) => format!("/{}/{}", r.0, r.1),
-        _ => "[object Object]".into(),
-    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -801,14 +765,14 @@ fn opt_binary(self_: &Node, compressor: &mut Compressor) -> Node {
     if is_op(&me, "+") && compressor.in_boolean_context() {
         let ll = evaluate(&nd(&me, Prop::left), compressor);
         let rr = evaluate(&nd(&me, Prop::right), compressor);
-        if ll.truthy() && matches!(ll, Val::Str(_)) {
+        if truthy(&ll) && matches!(ll, Val::Str(_)) {
             let t = mk(Kind::True, &me, &[]);
             return optimize(
                 &make_sequence(&me, vec![nd(&me, Prop::right), t]),
                 compressor,
             );
         }
-        if rr.truthy() && matches!(rr, Val::Str(_)) {
+        if truthy(&rr) && matches!(rr, Val::Str(_)) {
             let t = mk(Kind::True, &me, &[]);
             return optimize(
                 &make_sequence(&me, vec![nd(&me, Prop::left), t]),
@@ -864,7 +828,7 @@ fn opt_binary(self_: &Node, compressor: &mut Compressor) -> Node {
                 } else {
                     evaluate(&left, compressor)
                 };
-                if !ll.truthy() {
+                if !truthy(&ll) {
                     let n = maintain_this_binding(
                         compressor.parent(0).as_ref(),
                         &compressor.self_node().unwrap_or_else(|| left.clone()),
@@ -878,7 +842,7 @@ fn opt_binary(self_: &Node, compressor: &mut Compressor) -> Node {
                     );
                 }
                 let rr = evaluate(&nd(&me, Prop::right), compressor);
-                if !rr.truthy() {
+                if !truthy(&rr) {
                     if compressor.in_boolean_context() {
                         let f = mk(Kind::False, &me, &[]);
                         return optimize(&make_sequence(&me, vec![left, f]), compressor);
@@ -899,7 +863,7 @@ fn opt_binary(self_: &Node, compressor: &mut Compressor) -> Node {
                 let left = nd(&me, Prop::left);
                 if is_op(&left, "||") {
                     let lr = evaluate(&nd(&left, Prop::right), compressor);
-                    if !lr.truthy() {
+                    if !truthy(&lr) {
                         let n = mk(
                             Kind::Conditional,
                             &me,
@@ -922,7 +886,7 @@ fn opt_binary(self_: &Node, compressor: &mut Compressor) -> Node {
                 } else {
                     evaluate(&left, compressor)
                 };
-                if !ll.truthy() {
+                if !truthy(&ll) {
                     return optimize(
                         &make_sequence(&me, vec![left, nd(&me, Prop::right)]),
                         compressor,
@@ -936,7 +900,7 @@ fn opt_binary(self_: &Node, compressor: &mut Compressor) -> Node {
                     return optimize(&n, compressor);
                 }
                 let rr = evaluate(&nd(&me, Prop::right), compressor);
-                if !rr.truthy() {
+                if !truthy(&rr) {
                     let parent = compressor.parent(0);
                     let cs = compressor.self_node();
                     if parent.as_ref().is_some_and(|p| {
@@ -956,7 +920,7 @@ fn opt_binary(self_: &Node, compressor: &mut Compressor) -> Node {
                 let left = nd(&me, Prop::left);
                 if is_op(&left, "&&") {
                     let lr = evaluate(&nd(&left, Prop::right), compressor);
-                    if lr.truthy() && !matches!(lr, Val::Node(_)) {
+                    if truthy(&lr) && !matches!(lr, Val::Node(_)) {
                         let n = mk(
                             Kind::Conditional,
                             &me,
@@ -988,7 +952,7 @@ fn opt_binary(self_: &Node, compressor: &mut Compressor) -> Node {
 
                 if compressor.in_boolean_context() {
                     let rr = evaluate(&nd(&me, Prop::right), compressor);
-                    if !matches!(rr, Val::Node(_)) && !rr.truthy() {
+                    if !matches!(rr, Val::Node(_)) && !truthy(&rr) {
                         return nd(&me, Prop::left);
                     }
                 }
@@ -1833,7 +1797,7 @@ fn opt_conditional(self_: &Node, compressor: &mut Compressor) -> Node {
     }
     let cond = evaluate(&condition, compressor);
     if !val_is(&cond, &condition) {
-        let n = if cond.truthy() {
+        let n = if truthy(&cond) {
             nd(&me, Prop::consequent)
         } else {
             nd(&me, Prop::alternative)
@@ -1874,7 +1838,7 @@ fn opt_conditional(self_: &Node, compressor: &mut Compressor) -> Node {
     if consequent.is(Kind::Assign)
         && alternative.is(Kind::Assign)
         && op(&consequent) == op(&alternative)
-        && val_strict_eq(
+        && strict_eq(
             &consequent.get(Prop::logical),
             &alternative.get(Prop::logical),
         )
@@ -2923,8 +2887,10 @@ fn opt_object_key_val(self_: &Node, compressor: &mut Compressor) -> Node {
     let unsafe_methods = compressor.option("unsafe_methods");
     if unsafe_methods.truthy()
         && ecma_at_least(compressor, 2015.0)
-        && (!matches!(unsafe_methods, Val::Regex(_))
-            || regexp_test(&unsafe_methods, &to_js_string(&self_.get(Prop::key))))
+        && match &unsafe_methods {
+            Val::Regex(r) => regex_test(&r.0, &r.1, &to_js_string(&self_.get(Prop::key))),
+            _ => true,
+        }
     {
         let key = self_.get(Prop::key);
         let value = nd(self_, Prop::value);
@@ -2995,10 +2961,8 @@ fn should_retain(compressor: &Compressor, def: &Def) -> bool {
 
 fn opt_destructuring(self_: &Node, compressor: &mut Compressor) -> Node {
     let names = self_.nodes(Prop::names);
-    if matches!(
-        compressor.option("pure_getters"),
-        Val::Bool(true) | Val::Num(1.0)
-    ) && compressor.option_bool("unused")
+    if super::loose_eq_one(&compressor.option("pure_getters"))
+        && compressor.option_bool("unused")
         && !self_.get(Prop::is_array).truthy()
         && matches!(self_.get(Prop::names), Val::List(_))
         && !is_destructuring_export_decl(compressor)

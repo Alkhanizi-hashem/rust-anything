@@ -1,0 +1,3 @@
+var o = { foo: 1, bar: 2, baz: 3, qux: 4, _private: 5, _other: 6, other_: 7, toString: 8, length: 9, push: 10, innerHTML: 11, createElement: 12, undefined: 13, null: 14, true: 15, NaN: 16 };
+o.foo; o.bar; o.baz; o.qux; o._private; o._other; o.other_; o.push(o.length); document.createElement(o.innerHTML); o.undefined; o.NaN;
+Object.keys; Math.abs; JSON.parse; Promise.resolve; new Map().get; Symbol.iterator; Reflect.ownKeys; new Set().has; WeakMap; Proxy.revocable; Array.isArray; ArrayBuffer.isView; Uint8Array.from; Date.now; RegExp.prototype.exec; Error.captureStackTrace; String.fromCharCode; Number.isInteger; Function.prototype.call; DataView.prototype.getInt8; encodeURI; eval;

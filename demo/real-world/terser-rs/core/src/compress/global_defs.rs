@@ -110,7 +110,6 @@ fn find_defs(node: &Node, compressor: &Compressor, suffix: &str) -> Option<Node>
                 let v = defines.borrow().get(&name).cloned()?;
                 return Some(to_node(&v, node));
             }
-            Kind::Node => return None,
             _ => {}
         }
     }

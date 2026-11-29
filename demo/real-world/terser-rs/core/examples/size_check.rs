@@ -71,11 +71,23 @@ fn want(v: &Value) -> String {
 }
 
 fn main() {
+    std::thread::Builder::new()
+        .stack_size(1 << 30)
+        .spawn(real_main)
+        .map(|h| h.join())
+        .ok();
+}
+
+fn real_main() {
     let (mut files, mut compared, mut bad) = (0, BTreeMap::<String, usize>::new(), 0);
     let mut kinds_seen: BTreeMap<&'static str, usize> = BTreeMap::new();
     let mut errs = 0;
     for f in std::env::args().skip(1) {
-        let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        // the dumps nest deeper than serde_json's default limit of 128
+        let text = std::fs::read_to_string(&f).unwrap();
+        let mut de = serde_json::Deserializer::from_str(&text);
+        de.disable_recursion_limit();
+        let v: Value = de.into_iter::<Value>().next().unwrap().unwrap();
         let root = node_from_json(&v["ast"]);
         let mut all = Vec::new();
         collect(&root, "$".into(), &[], &mut all);

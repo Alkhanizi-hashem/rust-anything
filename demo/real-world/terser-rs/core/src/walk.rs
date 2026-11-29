@@ -105,15 +105,10 @@ impl WalkState {
 
     /// `tw.directives[name] = value` (an own property of the innermost frame).
     pub fn set_directive(&mut self, name: &str, value: Val) {
-        if self.frames.is_empty() {
-            self.frames.push(Vec::new());
-        }
+        // `frames` is never empty: `new` makes one and `pop` keeps the first.
         if let Some(f) = self.frames.last_mut() {
-            if let Some(slot) = f.iter_mut().find(|(k, _)| &**k == name) {
-                slot.1 = value;
-            } else {
-                f.push((Rc::from(name), value));
-            }
+            f.retain(|(k, _)| &**k != name);
+            f.push((Rc::from(name), value));
         }
     }
 

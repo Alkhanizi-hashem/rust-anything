@@ -18,7 +18,7 @@ function start() {
   worker.on("error", () => { for (const [id, r] of pending) if (id >= 0) r(JSON.stringify({ error: { internal: true, hang: true, message: "worker crashed" } })); worker = null; });
 }
 let chain = Promise.resolve();
-export function jsParse(text, opts, timeoutMs = 4000) {
+export function jsParse(text, opts, timeoutMs = +process.env.JS_TIMEOUT_MS || 4000) {
   // one at a time, so that the time limit starts when the worker does
   const r = chain.then(() => jsParseNow(text, opts, timeoutMs));
   chain = r.catch(() => {});

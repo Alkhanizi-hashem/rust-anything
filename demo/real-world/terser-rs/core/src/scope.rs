@@ -89,6 +89,18 @@ impl std::fmt::Display for JsError {
 
 impl std::error::Error for JsError {}
 
+/// The `TypeError` JavaScript throws for `node.start.<field>` when the node has no start token.
+fn no_start(node: &Node, field: &str) -> JsError {
+    let what = if matches!(node.get(Prop::start), Val::Null) {
+        "null"
+    } else {
+        "undefined"
+    };
+    JsError::TypeError(format!(
+        "Cannot read properties of {what} (reading '{field}')"
+    ))
+}
+
 /// `js_error(message, node.start.file, ...)`.
 fn js_error_at(message: String, node: &Node) -> JsError {
     match node.get(Prop::start) {
@@ -99,13 +111,7 @@ fn js_error_at(message: String, node: &Node) -> JsError {
             col: t.col,
             pos: t.pos,
         },
-        _ => JsError::Parse {
-            message,
-            file: None,
-            line: 0,
-            col: 0,
-            pos: 0,
-        },
+        _ => no_start(node, "file"),
     }
 }
 
@@ -1057,13 +1063,12 @@ fn fos_pass1(tw: &mut TreeWalker<'_, Fos>, node: &Node, descend: Descend<'_>) ->
             .unwrap_or_else(|| Rc::from("undefined"));
         match tw.user.labels.get(&name) {
             None => {
-                let (line, col) = match node.get(Prop::start) {
-                    Val::Token(t) => (t.line, t.col),
-                    _ => (0, 0),
-                };
-                tw.user.err = Some(JsError::Error(format!(
-                    "Undefined label {name} [{line},{col}]"
-                )));
+                tw.user.err = Some(match node.get(Prop::start) {
+                    Val::Token(t) => {
+                        JsError::Error(format!("Undefined label {name} [{},{}]", t.line, t.col))
+                    }
+                    _ => no_start(node, "line"),
+                });
                 return Ret::Skip;
             }
             Some(sym) => node.set(Prop::thedef, Val::Node(sym.clone())),
@@ -1502,10 +1507,6 @@ impl Base54 {
         b.sort();
         b
     }
-    /// The 64 characters in their current order (54 leading, then the digits).
-    pub fn chars(&self) -> String {
-        self.chars.borrow().iter().collect()
-    }
 }
 
 impl Default for Base54 {
@@ -1571,7 +1572,7 @@ impl NthIdentifier for Base54 {
 }
 
 thread_local! {
-    static BASE54: Rc<Base54> = Rc::new(Base54::new());
+    static BASE54: Rc<Base54> = Rc::new(Base54::default());
 }
 
 /// The `base54` singleton (module state in Terser: `reset`/`sort` change it for every user).

@@ -10,6 +10,7 @@ use crate::js_math;
 use crate::js_ops::*;
 use crate::js_regex::Regex;
 use std::cell::RefCell;
+use std::cmp::Ordering;
 use std::rc::Rc;
 
 type R = Result<Ev, Thrown>;
@@ -159,14 +160,13 @@ fn valid_transformed_extension(subs: &[&str]) -> bool {
     count > 0
 }
 
-/// What `String.prototype.toLocaleLowerCase/UpperCase(locales)` does with its argument, as far as it
-/// decides whether the call throws: `CanonicalizeLocaleList` (a `RangeError` for a malformed tag, a
-/// `TypeError` for an element that is neither a string nor an object) and the languages whose case
-/// mapping differs from the root mapping (`tr`, `az`, `lt`, `el`) for the characters that differ, which
-/// the Rust case mapping does not know: those calls are left to the engine (`Err`).
-fn locale_case_check(this: &str, locales: &Ev) -> Result<bool, Thrown> {
+/// The language tags of a `locales` argument as `CanonicalizeLocaleList` reads them: a `RangeError` for
+/// a malformed tag and a `TypeError` for `null` or an element that is neither a string nor an object are
+/// `Err` (Terser catches them and leaves the call alone). V8 stops after the first element when only
+/// one locale is needed (`toLocaleLowerCase`/`UpperCase`: `only_first`), so a later bad tag is not seen.
+fn canonical_locale_list(locales: &Ev, only_first: bool) -> Result<Vec<String>, Thrown> {
     let tags: Vec<String> = match locales {
-        Ev::Undef => return Ok(false),
+        Ev::Undef => return Ok(Vec::new()),
         Ev::Str(s) => vec![s.to_string()],
         Ev::Null => return Err(Thrown),
         Ev::Array(a) => {
@@ -177,7 +177,12 @@ fn locale_case_check(this: &str, locales: &Ev) -> Result<bool, Thrown> {
                     Ev::Array(_) | Ev::Object(_) | Ev::Regex(_) | Ev::Func(_) => {
                         out.push(to_js_string(e))
                     }
+                    // a hole is not visited
+                    Ev::Hole => continue,
                     _ => return Err(Thrown),
+                }
+                if only_first {
+                    break;
                 }
             }
             out
@@ -189,14 +194,41 @@ fn locale_case_check(this: &str, locales: &Ev) -> Result<bool, Thrown> {
             return Err(Thrown);
         }
     }
+    Ok(tags)
+}
+
+/// What `String.prototype.toLocaleLowerCase/UpperCase(locales)` does with its argument, as far as it
+/// decides whether the call throws: `CanonicalizeLocaleList` and the languages whose case mapping
+/// differs from the root mapping (`tr`, `az`, `lt`, `el`) for the characters that differ, which the Rust
+/// case mapping does not know: those calls are left to the engine (`Err`). `upper` tells the direction.
+fn locale_case_check(this: &str, locales: &Ev, upper: bool) -> Result<bool, Thrown> {
+    let tags = canonical_locale_list(locales, true)?;
     if let Some(first) = tags.first() {
         let lang = first.split('-').next().unwrap_or("").to_ascii_lowercase();
         let unknown = match lang.as_str() {
-            // dots over `i`, `j` and `\u{12f}` are kept or removed next to accents
-            "tr" | "az" => this.contains('\u{3a3}'),
-            "lt" => !this.is_ascii() || this.chars().any(|c| matches!(c, 'i' | 'I' | 'j' | 'J')),
+            // a dot above after `I` is removed, an `I` before one stays `i`: only a neighbouring pair is
+            // modelled, so any dot above is left to the engine
+            "tr" | "az" => !upper && !turkic_dot_context_is_simple(this),
+            // `i`, `j` and `\u{12f}` gain a dot above before an accent when lowercased; the dot above is
+            // removed after a soft-dotted letter when uppercased; ASCII text has neither
+            "lt" => {
+                if upper {
+                    this.chars().skip(1).any(|c| c == '\u{307}')
+                } else {
+                    this.chars()
+                        .any(|c| matches!(c, '\u{cc}' | '\u{cd}' | '\u{128}'))
+                        || (!this.is_ascii()
+                            && this.chars().any(|c| matches!(c, 'I' | 'J' | '\u{12e}')))
+                }
+            }
             // accents are dropped by `toLocaleUpperCase`
-            "el" => !this.is_ascii(),
+            "el" => {
+                upper
+                    && this.chars().any(|c| {
+                        ('\u{370}'..='\u{3ff}').contains(&c)
+                            || ('\u{1f00}'..='\u{1fff}').contains(&c)
+                    })
+            }
             _ => false,
         };
         if unknown {
@@ -207,24 +239,100 @@ fn locale_case_check(this: &str, locales: &Ev) -> Result<bool, Thrown> {
     Ok(false)
 }
 
-/// `toLocaleLowerCase("tr")`: `I` is dotless (unless a dot above follows it), `\u{130}` is `i`.
+/// Whether every `I` and `U+0307` of `s` is either an adjacent `I` + dot above pair or has no partner
+/// further away: `Before_Dot`/`After_I` of SpecialCasing.txt also look past other accents (class neither
+/// 0 nor 230), which `turkic_lowercase` does not.
+fn turkic_dot_context_is_simple(s: &str) -> bool {
+    let chars: Vec<char> = s.chars().collect();
+    for (i, &c) in chars.iter().enumerate() {
+        if c == '\u{307}' && !(i > 0 && chars[i - 1] == 'I') && chars[..i].contains(&'I') {
+            return false;
+        }
+        if c == 'I' && chars.get(i + 1) != Some(&'\u{307}') && chars[i + 1..].contains(&'\u{307}') {
+            return false;
+        }
+    }
+    true
+}
+
+/// `toLocaleLowerCase("tr")`: `I` is dotless (unless a dot above follows it), `\u{130}` is `i`; the
+/// other letters (and the final sigma rule) are those of the root mapping.
 fn turkic_lowercase(s: &str) -> String {
     let chars: Vec<char> = s.chars().collect();
-    let mut out = String::new();
+    let mut prepared = String::with_capacity(s.len());
     let mut i = 0;
     while i < chars.len() {
         match chars[i] {
             'I' if chars.get(i + 1) == Some(&'\u{307}') => {
-                out.push('i');
+                prepared.push('i');
                 i += 1;
             }
-            'I' => out.push('\u{131}'),
-            '\u{130}' => out.push('i'),
-            c => out.extend(c.to_lowercase()),
+            'I' => prepared.push('\u{131}'),
+            '\u{130}' => prepared.push('i'),
+            c => prepared.push(c),
         }
         i += 1;
     }
-    out
+    prepared.to_lowercase()
+}
+
+/// The languages (and `sr` in Latin script) whose collation tailoring changes the order of ASCII
+/// letters or letter pairs (probed from Node's `Intl.Collator`, see `scripts/check-coverage/covbi`).
+const ASCII_TAILORED_LANGUAGES: &[&str] = &[
+    "az", "br", "bs", "cs", "cy", "da", "ee", "et", "fo", "fy", "ha", "hr", "hu", "ig", "lt", "lv",
+    "mt", "nb", "nn", "no", "om", "sk", "sq", "th", "to", "tr", "uz", "yo", "fil", "blo", "ceb",
+    "dsb", "haw", "hsb",
+];
+
+/// Whether `localeCompare`'s `locales` argument selects a collation that orders ASCII text as the
+/// root collation does: `undefined` (the default locale of the reference Node is `en-US`) or a plain
+/// `language[-Script][-REGION]` tag of a language without ASCII tailoring (an unsupported language falls
+/// back to the default). Extensions (`-u-co-phonebk`) and variants (`-posix`) are not known. `Err` is
+/// the `RangeError`/`TypeError` of a malformed list.
+fn collator_is_root_for_ascii(locales: &Ev) -> Result<bool, Thrown> {
+    let tags = canonical_locale_list(locales, false)?;
+    Ok(tags.first().is_none_or(|t| {
+        let parts: Vec<&str> = t.split('-').collect();
+        let mut i = 1;
+        let script = parts.get(i).filter(|p| p.len() == 4).copied();
+        if script.is_some() {
+            i += 1;
+        }
+        if i < parts.len() && (parts[i].len() == 2 || parts[i].len() == 3) {
+            i += 1;
+        }
+        let lang = parts[0].to_ascii_lowercase();
+        let latin_serbian = lang == "sr" && script.is_some_and(|s| s.eq_ignore_ascii_case("Latn"));
+        i == parts.len() && !latin_serbian && !ASCII_TAILORED_LANGUAGES.contains(&lang.as_str())
+    }))
+}
+
+/// The primary order of the ASCII characters in the root collation of ICU (probed from Node's
+/// `Intl.Collator`, see `scripts/check-coverage/covbi/README.txt`); the other control characters are
+/// completely ignorable. Letters sort case-insensitively first, and a lower case letter before its
+/// upper case form where nothing else differs.
+const ASCII_COLLATION_ORDER: &str =
+    "\t\n\u{b}\u{c}\r _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789abcdefghijklmnopqrstuvwxyz";
+
+/// `a.localeCompare(b)` for two ASCII strings under the root collation; `None` for other text.
+fn ascii_collation_compare(a: &str, b: &str) -> Option<Ordering> {
+    if !a.is_ascii() || !b.is_ascii() {
+        return None;
+    }
+    let key = |s: &str| -> (Vec<usize>, Vec<bool>) {
+        let mut primary = Vec::new();
+        let mut upper = Vec::new();
+        for c in s.chars() {
+            if let Some(p) = ASCII_COLLATION_ORDER.find(c.to_ascii_lowercase()) {
+                primary.push(p);
+                upper.push(c.is_ascii_uppercase());
+            }
+        }
+        (primary, upper)
+    };
+    let (pa, ta) = key(a);
+    let (pb, tb) = key(b);
+    Some(pa.cmp(&pb).then(ta.cmp(&tb)))
 }
 
 fn arg(args: &[Ev], i: usize) -> Ev {
@@ -308,7 +416,10 @@ pub fn own_property(obj: &Ev, key: &str) -> Option<Ev> {
                 return Some(Ev::Num(a.borrow().len() as f64));
             }
             let i = array_index(key)?;
-            a.borrow().get(i).cloned()
+            a.borrow()
+                .get(i)
+                .filter(|e| !matches!(e, Ev::Hole))
+                .cloned()
         }
         Ev::Object(o) => o.borrow().get(key),
         Ev::Regex(r) if key == "lastIndex" => Some(Ev::Num(r.last_index.get())),
@@ -663,12 +774,19 @@ fn string_method(this: &str, key: &str, args: &[Ev]) -> R {
             Ok(Ev::Num(-1.0))
         }
         "localeCompare" => {
-            // ICU collation is not available; identical strings compare equal, anything else is left alone
             let that = to_js_string(&arg(args, 0));
-            if that == this {
-                Ok(Ev::Num(0.0))
-            } else {
-                Err(Thrown)
+            // only the root collation of ASCII text is known (no ICU here); the `options` argument
+            // (`numeric`, `sensitivity`...) changes the result, so such calls are left alone
+            if !arg(args, 2).is_undef() || !collator_is_root_for_ascii(&arg(args, 1))? {
+                return Err(Thrown);
+            }
+            match ascii_collation_compare(this, &that) {
+                Some(o) => Ok(Ev::Num(match o {
+                    Ordering::Less => -1.0,
+                    Ordering::Equal => 0.0,
+                    Ordering::Greater => 1.0,
+                })),
+                None => Err(Thrown),
             }
         }
         "match" => {
@@ -965,7 +1083,7 @@ fn string_method(this: &str, key: &str, args: &[Ev]) -> R {
         "toLowerCase" => Ok(Ev::string(this.to_lowercase())),
         "toUpperCase" => Ok(Ev::string(this.to_uppercase())),
         "toLocaleLowerCase" => {
-            let turkic = locale_case_check(this, &arg(args, 0))?;
+            let turkic = locale_case_check(this, &arg(args, 0), false)?;
             Ok(Ev::string(if turkic {
                 turkic_lowercase(this)
             } else {
@@ -973,7 +1091,7 @@ fn string_method(this: &str, key: &str, args: &[Ev]) -> R {
             }))
         }
         "toLocaleUpperCase" => {
-            let turkic = locale_case_check(this, &arg(args, 0))?;
+            let turkic = locale_case_check(this, &arg(args, 0), true)?;
             Ok(Ev::string(if turkic {
                 this.replace('i', "\u{130}").to_uppercase()
             } else {
@@ -998,6 +1116,8 @@ fn flatten(items: &[Ev], depth: f64, out: &mut Vec<Ev>) {
     for it in items {
         match it {
             Ev::Array(a) if depth >= 1.0 => flatten(&a.borrow(), depth - 1.0, out),
+            // `flat` skips the holes
+            Ev::Hole => {}
             other => out.push(other.clone()),
         }
     }
@@ -1013,7 +1133,7 @@ fn array_method(arr: &ArrayRef, key: &str, args: &[Ev]) -> R {
             if k < 0.0 || k >= len as f64 {
                 Ok(Ev::Undef)
             } else {
-                Ok(items[k as usize].clone())
+                Ok(element_value(&items[k as usize]))
             }
         }
         "flat" => {
@@ -1042,7 +1162,7 @@ fn array_method(arr: &ArrayRef, key: &str, args: &[Ev]) -> R {
                 items
                     .iter()
                     .skip(start)
-                    .any(|x| same_value_zero(x, &target)),
+                    .any(|x| same_value_zero(&element_value(x), &target)),
             ))
         }
         "indexOf" => {
@@ -1062,7 +1182,7 @@ fn array_method(arr: &ArrayRef, key: &str, args: &[Ev]) -> R {
                     .iter()
                     .enumerate()
                     .skip(start)
-                    .find(|(_, x)| strict_equals(x, &target))
+                    .find(|(_, x)| !matches!(x, Ev::Hole) && strict_equals(x, &target))
                     .map_or(-1.0, |(i, _)| i as f64),
             ))
         }
@@ -1085,7 +1205,7 @@ fn array_method(arr: &ArrayRef, key: &str, args: &[Ev]) -> R {
             }
             let target = arg(args, 0);
             for i in (0..=(k as usize)).rev() {
-                if strict_equals(&items[i], &target) {
+                if !matches!(items[i], Ev::Hole) && strict_equals(&items[i], &target) {
                     return Ok(Ev::Num(i as f64));
                 }
             }
@@ -1127,7 +1247,7 @@ fn array_ctor(args: &[Ev]) -> R {
             if *n > BAIL_LEN {
                 return Err(Thrown);
             }
-            return Ok(Ev::array(vec![Ev::Undef; *n as usize]));
+            return Ok(Ev::array(vec![Ev::Hole; *n as usize]));
         }
         return Err(Thrown);
     }
@@ -1316,11 +1436,9 @@ fn number_method(x: f64, key: &str, args: &[Ev]) -> R {
             let neg = x < 0.0;
             if fd.is_undef() {
                 // as many digits as necessary: the shortest round-trip digits
-                let sci = format!("{:e}", x.abs());
-                let (m, e) = sci.split_once('e').unwrap_or((&sci, "0"));
-                let d: Vec<u8> = m.bytes().filter(|b| *b != b'.').map(|b| b - b'0').collect();
-                let e: i32 = e.parse().unwrap_or(0);
-                return Ok(Ev::string(exp_string(neg, &d, e + 1)));
+                let (digits, e) = shortest_digits(x.abs());
+                let d: Vec<u8> = digits.bytes().map(|b| b - b'0').collect();
+                return Ok(Ev::string(exp_string(neg, &d, e as i32 + 1)));
             }
             let (digits, e10) = exact_digits(x.abs());
             let (d, e) = round_digits(&digits, e10, f as usize + 1);
@@ -1406,9 +1524,18 @@ pub fn call_method(recv: &Ev, key: &str, args: &[Ev]) -> R {
             "valueOf" => Ok(recv.clone()),
             _ => Err(Thrown),
         },
+        // Terser throws on a method call of an object with another prototype: not folded
+        Ev::Object(o) if o.borrow().exotic_proto => Err(Thrown),
         Ev::Object(_) => match key {
             "toString" => Ok(Ev::str("[object Object]")),
             "valueOf" => Ok(recv.clone()),
+            // `Object(value)`: an object is returned as it is, `undefined` and `null` give `{}`; a
+            // primitive would be wrapped (not modelled)
+            "constructor" => match arg(args, 0) {
+                Ev::Undef | Ev::Null => Ok(Ev::Object(Rc::new(RefCell::new(JsObject::default())))),
+                v if v.is_object() => Ok(v),
+                _ => Err(Thrown),
+            },
             _ => Err(Thrown),
         },
         Ev::Regex(r) => match key {
@@ -1419,10 +1546,33 @@ pub fn call_method(recv: &Ev, key: &str, args: &[Ev]) -> R {
             }
             "toString" => Ok(Ev::string(to_js_string(recv))),
             "valueOf" => Ok(recv.clone()),
+            "constructor" => regexp_constructor(args),
             _ => Err(Thrown),
         },
         _ => Err(Thrown),
     }
+}
+
+/// `RegExp(pattern, flags)` called as a function (`RegExp.apply(re, args)`): a regular expression
+/// without new flags is returned as it is, anything else is compiled again.
+fn regexp_constructor(args: &[Ev]) -> R {
+    let pattern = arg(args, 0);
+    let flags = arg(args, 1);
+    if matches!(pattern, Ev::Regex(_)) && flags.is_undef() {
+        return Ok(pattern);
+    }
+    let (source, default_flags) = match &pattern {
+        Ev::Regex(r) => (regexp_source_for_display(&r.source), r.flags.to_string()),
+        Ev::Undef => (String::new(), String::new()),
+        other => (to_js_string(other), String::new()),
+    };
+    let flags = if flags.is_undef() {
+        default_flags
+    } else {
+        to_js_string(&flags)
+    };
+    Regex::new(&source, &flags).map_err(|_| Thrown)?;
+    Ok(Ev::Regex(Rc::new(JsRegExp::new(&source, &flags))))
 }
 
 fn math_unary(key: &str, x: f64) -> Result<f64, Thrown> {
@@ -1437,7 +1587,7 @@ fn math_unary(key: &str, x: f64) -> Result<f64, Thrown> {
         "cbrt" => js_math::cbrt(x),
         "ceil" => x.ceil(),
         "clz32" => js_math::clz32(x),
-        "cos" => js_math::cos(x).ok_or(Thrown)?,
+        "cos" => js_math::cos(x),
         "cosh" => js_math::cosh(x),
         "exp" => js_math::exp(x),
         "expm1" => js_math::expm1(x),
@@ -1451,10 +1601,10 @@ fn math_unary(key: &str, x: f64) -> Result<f64, Thrown> {
         "log2" => js_math::log2(x),
         "round" => js_math::round(x),
         "sign" => js_math::sign(x),
-        "sin" => js_math::sin(x).ok_or(Thrown)?,
+        "sin" => js_math::sin(x),
         "sinh" => js_math::sinh(x),
         "sqrt" => x.sqrt(),
-        "tan" => js_math::tan(x).ok_or(Thrown)?,
+        "tan" => js_math::tan(x),
         "tanh" => js_math::tanh(x),
         "trunc" => x.trunc(),
         _ => return Err(Thrown),
@@ -1467,8 +1617,12 @@ fn object_keys(v: &Ev) -> Result<Vec<Rc<str>>, Thrown> {
         Ev::Str(s) => (0..js::length(s))
             .map(|i| Rc::from(i.to_string()))
             .collect(),
-        Ev::Array(a) => (0..a.borrow().len())
-            .map(|i| Rc::from(i.to_string()))
+        Ev::Array(a) => a
+            .borrow()
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| !matches!(e, Ev::Hole))
+            .map(|(i, _)| Rc::from(i.to_string()))
             .collect(),
         Ev::Object(o) => {
             let o = o.borrow();
@@ -1594,7 +1748,10 @@ pub fn call_static(global: &str, key: &str, args: &[Ev]) -> R {
                 if matches!(v, Ev::Str(_) | Ev::Array(_)) {
                     keys.push(Rc::from("length"));
                 }
-                if matches!(v, Ev::Func(_) | Ev::Regex(_)) {
+                if matches!(v, Ev::Regex(_)) {
+                    keys.push(Rc::from("lastIndex"));
+                }
+                if matches!(v, Ev::Func(_)) {
                     return Err(Thrown);
                 }
                 Ok(Ev::array(keys.into_iter().map(Ev::Str).collect()))
@@ -1613,27 +1770,34 @@ pub fn call_static(global: &str, key: &str, args: &[Ev]) -> R {
                 let k = to_property_key(&arg(args, 1));
                 Ok(Ev::Bool(own_property(&v, &k).is_some()))
             }
-            "create" => match arg(args, 0) {
-                Ev::Null | Ev::Array(_) | Ev::Object(_) | Ev::Regex(_) | Ev::Func(_) => {
-                    Ok(Ev::Object(Rc::new(RefCell::new(JsObject::default()))))
-                }
-                _ => Err(Thrown),
-            },
-            "getPrototypeOf" => {
-                if matches!(arg(args, 0), Ev::Undef | Ev::Null) {
-                    return Err(Thrown);
-                }
-                Ok(Ev::Object(Rc::new(RefCell::new(JsObject::default()))))
+            // the new object's prototype is the argument: only a plain object keeps the object
+            // behaviour (a method call on any other is left alone, see `exotic_proto`)
+            "create" => {
+                let exotic = match arg(args, 0) {
+                    Ev::Object(o) => o.borrow().exotic_proto,
+                    Ev::Null | Ev::Array(_) | Ev::Regex(_) | Ev::Func(_) => true,
+                    _ => return Err(Thrown),
+                };
+                let obj = JsObject {
+                    exotic_proto: exotic,
+                    ..JsObject::default()
+                };
+                Ok(Ev::Object(Rc::new(RefCell::new(obj))))
             }
+            // `Object.getPrototypeOf(x)` is a shared object (`Object.prototype`...): this evaluator has
+            // no such objects, and a new one each time would compare unequal where Terser's are the same
             "getOwnPropertyDescriptors" => {
                 let v = arg(args, 0);
-                if matches!(v, Ev::Undef | Ev::Null | Ev::Func(_) | Ev::Regex(_)) {
+                if matches!(v, Ev::Undef | Ev::Null | Ev::Func(_)) {
                     return Err(Thrown);
                 }
                 let mut all = JsObject::default();
                 let mut keys = object_keys(&v)?;
                 if matches!(v, Ev::Str(_) | Ev::Array(_)) {
                     keys.push(Rc::from("length"));
+                }
+                if matches!(v, Ev::Regex(_)) {
+                    keys.push(Rc::from("lastIndex"));
                 }
                 for k in keys {
                     let d = call_static(
@@ -1647,20 +1811,23 @@ pub fn call_static(global: &str, key: &str, args: &[Ev]) -> R {
             }
             "getOwnPropertyDescriptor" => {
                 let v = arg(args, 0);
-                if matches!(v, Ev::Undef | Ev::Null | Ev::Func(_) | Ev::Regex(_)) {
+                if matches!(v, Ev::Undef | Ev::Null | Ev::Func(_)) {
                     return Err(Thrown);
                 }
                 let k = to_property_key(&arg(args, 1));
                 Ok(match own_property(&v, &k) {
                     None => Ev::Undef,
                     Some(value) => {
-                        let is_length = &*k == "length" && matches!(v, Ev::Str(_) | Ev::Array(_));
+                        // `length` of a string or array and `lastIndex` of a regular expression are
+                        // not enumerable; the characters of a string are read-only
+                        let is_hidden = (&*k == "length" && matches!(v, Ev::Str(_) | Ev::Array(_)))
+                            || matches!(v, Ev::Regex(_));
                         let is_str = matches!(v, Ev::Str(_));
                         let mut d = JsObject::default();
                         d.set(Rc::from("value"), value);
                         d.set(Rc::from("writable"), Ev::Bool(!is_str));
-                        d.set(Rc::from("enumerable"), Ev::Bool(!is_length));
-                        d.set(Rc::from("configurable"), Ev::Bool(!is_str && !is_length));
+                        d.set(Rc::from("enumerable"), Ev::Bool(!is_hidden));
+                        d.set(Rc::from("configurable"), Ev::Bool(!is_str && !is_hidden));
                         Ev::Object(Rc::new(RefCell::new(d)))
                     }
                 })
@@ -1715,13 +1882,341 @@ mod tests {
     #[test]
     fn locale_case_mapping_leaves_what_it_cannot_know() {
         let s = |v: &str| Ev::str(v);
-        assert!(locale_case_check("abc", &s("0x1f")).is_err());
-        assert!(locale_case_check("abc", &Ev::Null).is_err());
-        assert!(locale_case_check("abc", &Ev::array(vec![Ev::Num(1.0)])).is_err());
-        assert_eq!(locale_case_check("abc", &s("en")), Ok(false));
-        assert_eq!(locale_case_check("abc", &s("tr")), Ok(true));
-        assert!(locale_case_check("\u{3b1}", &s("el")).is_err());
-        assert!(locale_case_check("ij", &s("lt")).is_err());
+        assert!(locale_case_check("abc", &s("0x1f"), false).is_err());
+        assert!(locale_case_check("abc", &Ev::Null, false).is_err());
+        assert!(locale_case_check("abc", &Ev::array(vec![Ev::Num(1.0)]), true).is_err());
+        assert_eq!(locale_case_check("abc", &s("en"), false), Ok(false));
+        assert_eq!(locale_case_check("abc", &s("tr"), false), Ok(true));
+        assert!(locale_case_check("\u{3b1}", &s("el"), true).is_err());
+        assert_eq!(locale_case_check("\u{3b1}", &s("el"), false), Ok(false));
+        assert_eq!(locale_case_check("ij", &s("lt"), true), Ok(false));
+        assert!(locale_case_check("\u{cc}", &s("lt"), false).is_err());
+        assert!(locale_case_check("I\u{300}", &s("lt"), false).is_err());
+        assert!(locale_case_check("i\u{307}", &s("lt"), true).is_err());
+        assert_eq!(locale_case_check("\u{307}", &s("lt"), true), Ok(false));
         assert_eq!(turkic_lowercase("I\u{130}\u{131}i"), "\u{131}i\u{131}i");
+    }
+
+    fn call(recv: Ev, key: &str, args: &[Ev]) -> R {
+        call_method(&recv, key, args)
+    }
+    fn text(v: R) -> String {
+        match v {
+            Ok(v) => to_js_string(&v),
+            Err(_) => "<left alone>".into(),
+        }
+    }
+
+    #[test]
+    fn locale_compare_knows_the_ascii_collation_of_icu() {
+        let cmp = |a: &str, b: &str| text(call(Ev::str(a), "localeCompare", &[Ev::str(b)]));
+        assert_eq!(cmp("a", "B"), "-1");
+        assert_eq!(cmp("B", "a"), "1");
+        assert_eq!(cmp("a", "A"), "-1");
+        assert_eq!(cmp("A", "a"), "1");
+        assert_eq!(cmp("-", "_"), "1");
+        assert_eq!(cmp("a b", "ab"), "-1");
+        assert_eq!(cmp("10", "9"), "-1");
+        assert_eq!(cmp("a", "a\u{1}"), "0");
+        assert_eq!(cmp("Z", "a"), "1");
+        assert_eq!(cmp("", "a"), "-1");
+        assert_eq!(cmp("a1", "a"), "1");
+        // text beyond ASCII needs the collation tables of ICU
+        assert_eq!(cmp("\u{e9}", "e"), "<left alone>");
+        let with = |loc: Ev, opts: Option<Ev>| {
+            let mut args = vec![Ev::str("a"), loc];
+            args.extend(opts);
+            text(call(Ev::str("b"), "localeCompare", &args))
+        };
+        assert_eq!(with(Ev::str("en-GB"), None), "1");
+        assert_eq!(with(Ev::str("sv"), None), "1");
+        assert_eq!(with(Ev::str("xx"), None), "1");
+        assert_eq!(with(Ev::str("tr"), None), "<left alone>");
+        assert_eq!(with(Ev::str("sr-Latn"), None), "<left alone>");
+        assert_eq!(with(Ev::str("en-u-co-phonebk"), None), "<left alone>");
+        assert_eq!(with(Ev::str("en_US"), None), "<left alone>");
+        assert_eq!(
+            with(Ev::Undef, Some(Ev::Object(Default::default()))),
+            "<left alone>"
+        );
+        assert_eq!(
+            with(Ev::array(vec![Ev::str("de"), Ev::str("tr")]), None),
+            "1"
+        );
+    }
+
+    #[test]
+    fn regexp_and_object_called_as_functions() {
+        let re = |src: &str, flags: &str| Ev::Regex(Rc::new(JsRegExp::new(src, flags)));
+        // the same object comes back when there are no new flags
+        let r = re("a", "g");
+        let same = call(r.clone(), "constructor", std::slice::from_ref(&r)).unwrap();
+        assert!(r.same_object(&same));
+        assert_eq!(text(call(re("a", ""), "constructor", &[])), "/(?:)/");
+        assert_eq!(
+            text(call(re("a", ""), "constructor", &[Ev::Num(10.0)])),
+            "/10/"
+        );
+        assert_eq!(
+            text(call(
+                re("a", ""),
+                "constructor",
+                &[re("b\\/c", "i"), Ev::str("g")]
+            )),
+            "/b\\/c/g"
+        );
+        assert_eq!(
+            text(call(re("a", ""), "constructor", &[re("b", "iu")])),
+            "/b/iu"
+        );
+        assert_eq!(
+            text(call(
+                re("a", ""),
+                "constructor",
+                &[Ev::str("a"), Ev::str("gg")]
+            )),
+            "<left alone>"
+        );
+        assert_eq!(
+            text(call(re("a", ""), "constructor", &[Ev::str("("), Ev::Undef])),
+            "<left alone>"
+        );
+        let o = Ev::Object(Default::default());
+        let same = call(o.clone(), "constructor", std::slice::from_ref(&o)).unwrap();
+        assert!(o.same_object(&same));
+        assert!(matches!(
+            call(o.clone(), "constructor", &[]),
+            Ok(Ev::Object(_))
+        ));
+        assert!(matches!(
+            call(o.clone(), "constructor", &[Ev::Null]),
+            Ok(Ev::Object(_))
+        ));
+        assert!(call(o, "constructor", &[Ev::Num(1.0)]).is_err());
+    }
+
+    #[test]
+    fn turkic_lowercase_keeps_the_final_sigma_and_the_dots() {
+        let lower =
+            |s: &str, loc: &str| text(call(Ev::str(s), "toLocaleLowerCase", &[Ev::str(loc)]));
+        assert_eq!(lower("A\u{3a3}", "tr"), "a\u{3c2}");
+        assert_eq!(lower("\u{3a3}A", "az"), "\u{3c3}a");
+        assert_eq!(lower("I\u{130}", "tr"), "\u{131}i");
+        assert_eq!(lower("I\u{307}", "tr"), "i");
+        assert_eq!(lower("i\u{307}", "az"), "i\u{307}");
+        // a dot above that may belong to an `I` further left is not modelled
+        assert_eq!(lower("I\u{323}\u{307}", "tr"), "<left alone>");
+        assert_eq!(lower("I\u{307}\u{307}I", "tr"), "<left alone>");
+        assert_eq!(lower("\u{307}I", "tr"), "\u{307}\u{131}");
+        assert_eq!(
+            text(call(Ev::str("i"), "toLocaleUpperCase", &[Ev::str("tr")])),
+            "\u{130}"
+        );
+        // only the first locale of a list is read
+        assert_eq!(
+            text(call(
+                Ev::str("I"),
+                "toLocaleLowerCase",
+                &[Ev::array(vec![Ev::str("tr"), Ev::str("x")])]
+            )),
+            "\u{131}"
+        );
+        assert_eq!(
+            text(call(
+                Ev::str("I"),
+                "toLocaleLowerCase",
+                &[Ev::array(vec![Ev::str("x"), Ev::str("tr")])]
+            )),
+            "<left alone>"
+        );
+    }
+
+    #[test]
+    fn a_regexp_has_the_own_property_last_index() {
+        let r = Ev::Regex(Rc::new(JsRegExp::new("a", "g")));
+        assert_eq!(
+            text(call_static(
+                "Object",
+                "getOwnPropertyNames",
+                std::slice::from_ref(&r)
+            )),
+            "lastIndex"
+        );
+        assert_eq!(
+            text(call_static("Object", "keys", std::slice::from_ref(&r))),
+            ""
+        );
+        let d = call_static(
+            "Object",
+            "getOwnPropertyDescriptor",
+            &[r.clone(), Ev::str("lastIndex")],
+        )
+        .unwrap();
+        assert_eq!(
+            text(call_static("Object", "keys", std::slice::from_ref(&d))),
+            "value,writable,enumerable,configurable"
+        );
+        assert_eq!(
+            text(call_static(
+                "Object",
+                "hasOwn",
+                &[r.clone(), Ev::str("lastIndex")]
+            )),
+            "true"
+        );
+        assert!(matches!(
+            call_static(
+                "Object",
+                "getOwnPropertyDescriptor",
+                &[r.clone(), Ev::str("source")]
+            ),
+            Ok(Ev::Undef)
+        ));
+        assert!(call_static("Object", "getOwnPropertyDescriptors", &[r]).is_ok());
+    }
+
+    #[test]
+    fn an_object_with_another_prototype_is_left_alone() {
+        let plain = call_static("Object", "create", &[Ev::Object(Default::default())]).unwrap();
+        assert_eq!(
+            text(call(plain.clone(), "toString", &[])),
+            "[object Object]"
+        );
+        for proto in [
+            Ev::Null,
+            Ev::array(vec![]),
+            Ev::Regex(Rc::new(JsRegExp::new("a", ""))),
+        ] {
+            let o = call_static("Object", "create", &[proto]).unwrap();
+            assert_eq!(text(call(o.clone(), "toString", &[])), "<left alone>");
+            // and so is an object that inherits from it
+            let child = call_static("Object", "create", &[o]).unwrap();
+            assert_eq!(text(call(child, "valueOf", &[])), "<left alone>");
+        }
+        assert!(call_static("Object", "create", &[Ev::Num(1.0)]).is_err());
+        assert!(call_static("Object", "getPrototypeOf", &[plain]).is_err());
+    }
+
+    #[test]
+    fn a_hole_in_the_locale_list_is_not_visited() {
+        // `"a".toLocaleUpperCase(Array(1))`: CanonicalizeLocaleList skips the hole
+        let holey = Ev::array(vec![Ev::Hole]);
+        assert_eq!(text(call(Ev::str("a"), "toLocaleUpperCase", &[holey])), "A");
+    }
+
+    #[test]
+    fn big_strings_are_not_built() {
+        // Terser would build them and drop them for being longer than the expression
+        assert!(call(Ev::str("ab"), "repeat", &[Ev::Num(10_000_000.0)]).is_err());
+        assert!(call(Ev::str("ab"), "repeat", &[Ev::Num(1e9)]).is_err());
+        assert!(call(Ev::str("ab"), "repeat", &[Ev::Num(-1.0)]).is_err());
+        assert!(call(Ev::str("ab"), "padEnd", &[Ev::Num(20_000_000.0)]).is_err());
+        assert!(call(Ev::str(""), "repeat", &[Ev::Num(1e9)]).is_ok());
+        assert!(call(Ev::array(vec![]), "constructor", &[Ev::Num(20_000_000.0)]).is_err());
+        assert!(call(Ev::array(vec![]), "constructor", &[Ev::Num(1.5)]).is_err());
+        assert!(call(Ev::array(vec![]), "constructor", &[Ev::Num(-1.0)]).is_err());
+    }
+
+    #[test]
+    fn array_holes_are_skipped_where_the_language_skips_them() {
+        let holes = || call(Ev::array(vec![]), "constructor", &[Ev::Num(3.0)]).unwrap();
+        assert_eq!(text(call(holes(), "indexOf", &[Ev::Undef])), "-1");
+        assert_eq!(text(call(holes(), "lastIndexOf", &[Ev::Undef])), "-1");
+        assert_eq!(text(call(holes(), "includes", &[Ev::Undef])), "true");
+        assert_eq!(text(call(holes(), "join", &[Ev::str("-")])), "--");
+        assert_eq!(text(call(holes(), "flat", &[])), "");
+        assert_eq!(text(call(holes(), "at", &[Ev::Num(1.0)])), "undefined");
+        assert_eq!(text(call_static("Object", "keys", &[holes()])), "");
+        assert_eq!(
+            text(call_static("Object", "hasOwn", &[holes(), Ev::Num(0.0)])),
+            "false"
+        );
+        assert_eq!(
+            text(call_static("Object", "getOwnPropertyNames", &[holes()])),
+            "length"
+        );
+        let sliced = call(holes(), "slice", &[Ev::Num(1.0)]).unwrap();
+        assert_eq!(text(call(sliced, "indexOf", &[Ev::Undef])), "-1");
+    }
+
+    #[test]
+    fn functions_are_replacement_values_that_return_undefined() {
+        let f = Ev::Func(Rc::new(JsFunc {
+            node: crate::node::Node::new(crate::kinds::Kind::Function, &[]),
+        }));
+        assert_eq!(
+            text(call(Ev::str("abc"), "replace", &[Ev::str("b"), f.clone()])),
+            "aundefinedc"
+        );
+        let re = Ev::Regex(Rc::new(JsRegExp::new("b", "g")));
+        assert_eq!(
+            text(call(Ev::str("abcb"), "replace", &[re, f])),
+            "aundefinedcundefined"
+        );
+    }
+
+    #[test]
+    fn a_runaway_regexp_is_left_alone() {
+        // catastrophic backtracking: V8 would run for minutes, the port gives up at its step limit
+        let slow = || Ev::Regex(Rc::new(JsRegExp::new("^(a+)+$", "")));
+        let subject = Ev::string(format!("{}b", "a".repeat(40)));
+        assert!(call(slow(), "test", std::slice::from_ref(&subject)).is_err());
+        assert!(call(subject.clone(), "search", &[slow()]).is_err());
+        assert!(call(subject.clone(), "split", &[slow()]).is_err());
+        assert!(call(subject.clone(), "match", &[slow()]).is_err());
+        assert!(
+            call(
+                Ev::str(""),
+                "split",
+                &[Ev::Regex(Rc::new(JsRegExp::new("^(a*)*$", "")))]
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn strings_and_primitives_have_own_properties_too() {
+        let own = |v: Ev, k: &str| text(call_static("Object", "hasOwn", &[v, Ev::str(k)]));
+        assert_eq!(own(Ev::Num(1.0), "a"), "false");
+        assert_eq!(own(Ev::Bool(true), "a"), "false");
+        assert_eq!(own(Ev::str("ab"), "1"), "true");
+        assert_eq!(own(Ev::str("ab"), "length"), "true");
+        assert_eq!(own(Ev::str("ab"), "2"), "false");
+        assert_eq!(text(call(Ev::str(""), "split", &[Ev::str(",")])), "");
+        assert_eq!(
+            text(
+                call(Ev::str(""), "split", &[Ev::str(",")]).map(|a| Ev::Num(match a {
+                    Ev::Array(a) => a.borrow().len() as f64,
+                    _ => -1.0,
+                }))
+            ),
+            "1"
+        );
+        assert!(matches!(
+            call_static(
+                "Object",
+                "getOwnPropertyDescriptor",
+                &[Ev::Num(1.0), Ev::str("a")]
+            ),
+            Ok(Ev::Undef)
+        ));
+        assert!(static_property("Math", "NOPE").is_none());
+        assert!(matches!(
+            static_property("Number", "MAX_SAFE_VALUE"),
+            Some(Ev::Undef)
+        ));
+    }
+
+    #[test]
+    fn a_function_has_the_own_keys_terser_gives_it() {
+        let f = Ev::Func(Rc::new(JsFunc {
+            node: crate::node::Node::new(crate::kinds::Kind::Function, &[]),
+        }));
+        assert_eq!(
+            text(call_static("Object", "keys", std::slice::from_ref(&f))),
+            "node,toString"
+        );
+        assert!(call_static("Object", "getOwnPropertyNames", std::slice::from_ref(&f)).is_err());
+        assert!(call_static("Object", "keys", &[Ev::Hole]).is_err());
     }
 }

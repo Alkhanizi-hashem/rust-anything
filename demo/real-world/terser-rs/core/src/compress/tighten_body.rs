@@ -30,7 +30,7 @@ use super::common::equivalent_to;
 use super::common::make_void_0;
 use super::common::{
     as_statement_array, can_be_evicted_from_block, has_annotation, is_func_expr,
-    is_identifier_atom, is_ref_of, maintain_this_binding, make_sequence, merge_sequence,
+    is_identifier_atom, is_ref_of, maintain_this_binding, make_sequence, merge_sequence, truthy,
 };
 use super::compressor_flags::{WRITE_ONLY, clear_flag};
 use super::drop_side_effect_free::drop_side_effect_free;
@@ -612,7 +612,7 @@ fn handle_if_return(statements: &List, compressor: &mut Compressor, tb: &mut Tb)
 
         if in_lambda && next.is_none() && stat.is(Kind::Return) {
             let value = stat.get(Prop::value);
-            if !value.truthy() {
+            if !truthy(&value) {
                 tb.changed = true;
                 splice(statements, i, 1, Vec::new());
                 continue;
@@ -718,7 +718,7 @@ fn handle_if_return(statements: &List, compressor: &mut Compressor, tb: &mut Tb)
             //---
             // pretty silly case, but:
             // if (foo()) return; return; ==> foo(); return;
-            if !value.truthy()
+            if !truthy(&value)
                 && !has_alt
                 && ((in_lambda && next.is_none())
                     || next
@@ -738,7 +738,7 @@ fn handle_if_return(statements: &List, compressor: &mut Compressor, tb: &mut Tb)
             }
             //---
             // if (foo()) return x; return y; ==> return foo() ? x : y;
-            if value.truthy()
+            if truthy(&value)
                 && !has_alt
                 && let Some(next) = &next
                 && next.is(Kind::Return)
@@ -754,7 +754,7 @@ fn handle_if_return(statements: &List, compressor: &mut Compressor, tb: &mut Tb)
             }
             //---
             // if (foo()) return x; [ return ; ] ==> return foo() ? x : undefined;
-            if value.truthy()
+            if truthy(&value)
                 && !has_alt
                 && ((next.is_none() && in_lambda && multiple_if_returns)
                     || next.as_ref().is_some_and(|n| n.is(Kind::Return)))
@@ -1133,7 +1133,7 @@ fn join_object_assignments(
         if matches!(prop, Val::Node(_)) {
             break;
         }
-        let prop = js_to_string(&prop);
+        let prop: Rc<str> = Rc::from(super::to_js_string(&prop));
         let strict_old = compressor.option_num("ecma") < 2015.0
             && compressor.has_directive("use strict").truthy();
         let properties = value.get(Prop::properties).as_list().unwrap_or_default();
@@ -1192,46 +1192,6 @@ fn join_object_assignments(
         }
     }
     if trimmed { Some(exprs) } else { None }
-}
-
-/// `"" + v` for the values `evaluate` returns.
-fn js_to_string(v: &Val) -> Rc<str> {
-    match v {
-        Val::Str(s) => s.clone(),
-        Val::Num(n) => Rc::from(number_to_string(*n)),
-        Val::Bool(true) => Rc::from("true"),
-        Val::Bool(false) => Rc::from("false"),
-        Val::Null => Rc::from("null"),
-        Val::Regex(r) => Rc::from(format!("/{}/{}", r.0, r.1)),
-        _ => Rc::from("undefined"),
-    }
-}
-
-/// `Number.prototype.toString()` for the integers and plain decimals a property key evaluates to.
-fn number_to_string(x: f64) -> String {
-    if x.is_nan() {
-        return "NaN".into();
-    }
-    if x == 0.0 {
-        return "0".into();
-    }
-    if x.is_infinite() {
-        return if x > 0.0 { "Infinity" } else { "-Infinity" }.into();
-    }
-    let abs = x.abs();
-    if (1e-6..1e21).contains(&abs) {
-        // Rust's shortest round-trip `Display` has no exponent and the digits JS picks.
-        return format!("{x}");
-    }
-    // Exponent forms: `1e21`, `1.5e-7`: build them from the shortest `{:e}` digits.
-    let s = format!("{x:e}");
-    match s.split_once('e') {
-        Some((m, e)) => {
-            let e: i32 = e.parse().unwrap_or(0);
-            format!("{m}e{}{}", if e < 0 { "-" } else { "+" }, e.abs())
-        }
-        None => s,
-    }
 }
 
 /// `key != prop` (loose) where `key` is a string, a node or `undefined`: an object only equals the
@@ -3000,23 +2960,6 @@ mod tests {
             &[(Prop::expression, re.into()), (Prop::property, "x".into())],
         );
         assert!(!is_lhs_read_only(&dot));
-    }
-
-    #[test]
-    fn numbers_print_like_javascript() {
-        assert_eq!(number_to_string(0.0), "0");
-        assert_eq!(number_to_string(-0.0), "0");
-        assert_eq!(number_to_string(1.0), "1");
-        assert_eq!(number_to_string(1.5), "1.5");
-        assert_eq!(number_to_string(0.1 + 0.2), "0.30000000000000004");
-        assert_eq!(number_to_string(1e21), "1e+21");
-        assert_eq!(number_to_string(1e-7), "1e-7");
-        assert_eq!(
-            number_to_string(123456789012345680000.0),
-            "123456789012345680000"
-        );
-        assert_eq!(number_to_string(f64::NAN), "NaN");
-        assert_eq!(number_to_string(f64::NEG_INFINITY), "-Infinity");
     }
 
     #[test]

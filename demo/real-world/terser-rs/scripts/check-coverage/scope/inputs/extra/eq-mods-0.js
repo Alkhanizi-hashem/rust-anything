@@ -1,0 +1,15 @@
+import a from 'x';
+import a from 'x';
+import b from 'x';
+import a from 'y';
+import * as a from 'x';
+import { a } from 'x';
+import { a as b } from 'x';
+import 'x';
+import a, { b } from 'x';
+import a from 'x' with { type: 'json' };
+import defer * as a from 'x';
+import source a from 'x';
+import('x');
+import('x', {});
+import.defer('x');

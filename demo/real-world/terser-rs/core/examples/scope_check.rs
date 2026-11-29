@@ -223,6 +223,14 @@ impl NthIdentifier for Rec {
     }
 }
 
+/// `{ get: (n) => "q" + n }`: an `nth_identifier` that does not learn from the text.
+struct Custom;
+impl NthIdentifier for Custom {
+    fn get(&self, n: i64) -> String {
+        format!("q{n}")
+    }
+}
+
 fn keep(v: &Value) -> KeepName {
     match v {
         Value::Bool(true) => KeepName::True,
@@ -250,21 +258,27 @@ fn mangle_options(m: &Value) -> (MangleOptions, Option<PropCache>) {
     if let Some(Value::Array(r)) = m.get("reserved") {
         o.reserved = r.iter().filter_map(|x| x.as_str()).map(Rc::from).collect();
     }
+    if m.get("nth").and_then(Value::as_str) == Some("custom") {
+        o.nth_identifier = Rc::new(Custom);
+    }
     let mut cache = None;
     if let Some(c) = m.get("cache") {
-        let props: PropCache = Rc::new(RefCell::new(OMap::new()));
         if let Some(Value::Array(p)) = c.get("props") {
+            let props: PropCache = Rc::new(RefCell::new(OMap::new()));
             for kv in p {
                 props.borrow_mut().set(
                     kv[0].as_str().unwrap_or(""),
                     Rc::from(kv[1].as_str().unwrap_or("")),
                 );
             }
+            o.cache = Some(Cache {
+                props: Some(props.clone()),
+            });
+            cache = Some(props);
+        } else {
+            // `cache: {}`: a cache without `props`
+            o.cache = Some(Cache { props: None });
         }
-        o.cache = Some(Cache {
-            props: Some(props.clone()),
-        });
-        cache = Some(props);
     }
     (o, cache)
 }
@@ -288,6 +302,19 @@ pub fn run_combo(ast: &Value, events: &Value, combo: &Value) -> Value {
                 None,
                 None,
             )?;
+        }
+        if let Some(sub) = combo.get("sub").and_then(Value::as_str) {
+            if combo.get("scope").is_none() {
+                top.figure_out_scope(&ScopeOptions::default(), None, None)?;
+            }
+            if let Some(lam) = walk_nodes(&top).into_iter().find(|n| n.is(Kind::Lambda)) {
+                let parent = lam.node(Prop::parent_scope);
+                if sub == "ok" {
+                    lam.figure_out_scope(&ScopeOptions::default(), parent.as_ref(), Some(&top))?;
+                } else {
+                    lam.figure_out_scope(&ScopeOptions::default(), None, None)?;
+                }
+            }
         }
         if let Some(m) = combo.get("mangle") {
             let (mut o, cache) = mangle_options(m);
@@ -320,7 +347,11 @@ pub fn run_combo(ast: &Value, events: &Value, combo: &Value) -> Value {
                         inner: b54.clone(),
                         log: RefCell::new(Vec::new()),
                     });
-                    o.nth_identifier = rec.clone();
+                    // a custom `nth_identifier` (only `get`) is not replaced: compute_char_frequency leaves it alone
+                    let custom = m.get("nth").and_then(Value::as_str) == Some("custom");
+                    if !custom {
+                        o.nth_identifier = rec.clone();
+                    }
                     let nodes = walk_nodes(&top);
                     let text = events["text"].as_str().unwrap_or("").to_string();
                     let hooks: Vec<i64> = events["hooks"]
@@ -362,16 +393,34 @@ pub fn run_combo(ast: &Value, events: &Value, combo: &Value) -> Value {
             JsError::TypeError(m) => ("TypeError", m.clone()),
             JsError::Parse { message, .. } => ("SyntaxError", message.clone()),
         };
-        out.insert("error".into(), json!({"kind": kind, "message": message}));
+        out.insert(
+            "error".into(),
+            json!({"kind": kind, "message": message, "str": e.to_string()}),
+        );
     }
     Value::Object(out)
 }
 
 fn main() {
+    std::thread::Builder::new()
+        .stack_size(1 << 30)
+        .spawn(real_main)
+        .map(|h| h.join())
+        .ok();
+}
+
+fn real_main() {
     let w = std::env::args().nth(1).unwrap_or_default();
     let only = std::env::args().nth(2);
     let read = |p: &str| -> Value {
-        serde_json::from_str(&std::fs::read_to_string(p).unwrap_or_default()).unwrap_or(Value::Null)
+        // the dumps nest deeper than serde_json's default limit of 128
+        let text = std::fs::read_to_string(p).unwrap_or_default();
+        let mut de = serde_json::Deserializer::from_str(&text);
+        de.disable_recursion_limit();
+        de.into_iter::<Value>()
+            .next()
+            .and_then(Result::ok)
+            .unwrap_or(Value::Null)
     };
     let manifest = read(&format!("{w}/manifest.json"));
     let combos = read(&format!("{w}/combos.json"));

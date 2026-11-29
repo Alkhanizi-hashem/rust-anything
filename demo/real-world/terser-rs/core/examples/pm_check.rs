@@ -104,6 +104,15 @@ pub fn run(ast: &Value, c: &Value) -> Value {
                     }
                 }
                 opts.cache = Some(cache.clone());
+                if c["printer"].as_bool().unwrap_or(false) {
+                    // the printer reads `def.mangled_name` through this hook
+                    terser_core::deps::install_definition_hook();
+                    opts.print_to_string =
+                        Some(Rc::new(terser_core::compress::utils::print_to_string));
+                }
+                if o.get("nth").and_then(Value::as_str) == Some("custom") {
+                    opts.nth_identifier = Rc::new(Custom);
+                }
                 mangle_properties(&tree, &opts, None)?;
                 out.insert(
                     "cache".into(),
@@ -146,10 +155,34 @@ pub fn run(ast: &Value, c: &Value) -> Value {
             JsError::TypeError(m) => ("TypeError", m),
             JsError::Parse { message, .. } => ("SyntaxError", message),
         };
-        out.clear();
+        out.remove("sig");
+        out.remove("cache");
         out.insert("error".into(), json!({"kind": kind, "message": message}));
     }
     Value::Object(out)
+}
+
+/// `{ get: (n) => "q" + n }`.
+struct Custom;
+impl terser_core::scope::NthIdentifier for Custom {
+    fn get(&self, n: i64) -> String {
+        format!("q{n}")
+    }
+}
+
+/// The JSON text of a value, a lone surrogate (the crate stores one as U+10D800..U+10DFFF) written as the
+/// `\udXXX` escape JavaScript's `JSON.stringify` writes, so that Node reads the same string back.
+fn json_text(v: &Value) -> String {
+    let mut out = String::new();
+    for c in v.to_string().chars() {
+        let cp = c as u32;
+        if (0x10D800..0x10E000).contains(&cp) {
+            out.push_str(&format!("\\u{:04x}", cp - 0x10D800 + 0xD800));
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 fn main() {
@@ -164,7 +197,14 @@ fn real_main() {
     let w = std::env::args().nth(1).unwrap_or_default();
     let only = std::env::args().nth(2);
     let read = |p: &str| -> Value {
-        serde_json::from_str(&std::fs::read_to_string(p).unwrap_or_default()).unwrap_or(Value::Null)
+        // the dumps nest deeper than serde_json's default limit of 128
+        let text = std::fs::read_to_string(p).unwrap_or_default();
+        let mut de = serde_json::Deserializer::from_str(&text);
+        de.disable_recursion_limit();
+        de.into_iter::<Value>()
+            .next()
+            .and_then(Result::ok)
+            .unwrap_or(Value::Null)
     };
     let manifest = read(&format!("{w}/manifest.json"));
     let combos = read(&format!("{w}/pm-combos.json"));
@@ -182,7 +222,7 @@ fn real_main() {
             }
             std::fs::write(
                 format!("{w}/{id}.{fl}.rspm.json"),
-                Value::Object(results).to_string(),
+                json_text(&Value::Object(results)),
             )
             .ok();
         }

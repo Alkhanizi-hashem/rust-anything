@@ -40,7 +40,6 @@ use crate::val::Val;
 use crate::walk::{Ret, Visitor, WalkState, walk};
 use std::any::Any;
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 pub use crate::compressor_flags;
@@ -104,17 +103,8 @@ pub fn to_number(v: &Val) -> f64 {
         Val::Bool(b) => f64::from(u8::from(*b)),
         Val::Num(n) => *n,
         Val::Str(s) => string_to_number(s),
-        Val::List(l) => {
-            let l = l.borrow();
-            match l.len() {
-                0 => 0.0,
-                1 => match &l[0] {
-                    Val::Undef | Val::Null => 0.0,
-                    other => to_number(other),
-                },
-                _ => f64::NAN,
-            }
-        }
+        // ToPrimitive of an array is its `join(",")`: `[true]` is "true", which is NaN
+        Val::List(_) => string_to_number(&to_js_string(v)),
         _ => f64::NAN,
     }
 }
@@ -216,12 +206,11 @@ pub fn to_int32(v: &Val) -> i32 {
 }
 
 /// `value == 1` (loose equality with the number 1) for the values an option can hold.
-fn loose_eq_one(v: &Val) -> bool {
+pub(crate) fn loose_eq_one(v: &Val) -> bool {
     match v {
         Val::Bool(b) => *b,
         Val::Num(n) => *n == 1.0,
-        Val::Str(_) => to_number(v) == 1.0,
-        Val::List(_) => to_number(v) == 1.0,
+        Val::Str(_) | Val::List(_) => to_number(v) == 1.0,
         _ => false,
     }
 }
@@ -293,20 +282,18 @@ pub fn to_js_string(v: &Val) -> String {
     }
 }
 
-/// `a === b` for the values `evaluate` can return (a node is compared by identity).
+/// `a === b` for the values `evaluate` can return that are not nodes (a regexp is compared by identity).
 pub fn strict_eq(a: &Val, b: &Val) -> bool {
     match (a, b) {
         (Val::Undef, Val::Undef) | (Val::Null, Val::Null) => true,
         (Val::Bool(x), Val::Bool(y)) => x == y,
         (Val::Num(x), Val::Num(y)) => x == y,
         (Val::Str(x), Val::Str(y)) => x == y,
-        (Val::Node(x), Val::Node(y)) => x.same(y),
-        (Val::List(x), Val::List(y)) => Rc::ptr_eq(x, y),
         (Val::Regex(x), Val::Regex(y)) => Rc::ptr_eq(x, y),
-        (Val::Any(_), Val::Any(_)) => match (common::val_bigint(a), common::val_bigint(b)) {
-            (Some(x), Some(y)) => x.compare(&y) == std::cmp::Ordering::Equal,
-            _ => false,
-        },
+        (Val::Any(_), Val::Any(_)) => matches!(
+            (common::val_bigint(a), common::val_bigint(b)),
+            (Some(x), Some(y)) if x.compare(&y) == std::cmp::Ordering::Equal
+        ),
         _ => false,
     }
 }
@@ -322,22 +309,8 @@ pub struct DefaultsError {
     pub defs: Vec<(Rc<str>, Val)>,
 }
 
-impl std::fmt::Display for DefaultsError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.message)
-    }
-}
-
-impl std::fmt::Debug for DefaultsError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "DefaultsError({})", self.message)
-    }
-}
-
-impl std::error::Error for DefaultsError {}
-
 /// What the compressor can fail with.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub enum CompressError {
     Defaults(DefaultsError),
     Js(JsError),
@@ -346,13 +319,18 @@ pub enum CompressError {
 impl std::fmt::Display for CompressError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            CompressError::Defaults(e) => write!(f, "{e}"),
+            CompressError::Defaults(e) => write!(f, "{}", e.message),
             CompressError::Js(e) => write!(f, "{e}"),
         }
     }
 }
 
-impl std::error::Error for CompressError {}
+/// `unwrap()` in the unit tests needs it.
+impl std::fmt::Debug for CompressError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "CompressError({self})")
+    }
+}
 
 impl From<JsError> for CompressError {
     fn from(e: JsError) -> CompressError {
@@ -433,32 +411,20 @@ pub enum PureFuncs {
     Str(Rc<str>),
     /// A JS function.
     Func(Rc<dyn Fn(&Node) -> bool>),
-    /// Any other truthy value: the JS call would throw a `TypeError`; here it answers `true`.
-    Invalid,
+    /// Any other truthy value (`true`, a number, a plain object): the JS call throws a
+    /// `TypeError`; here it is left in the compressor's `deferred_error` and the call answers `true`.
+    Invalid(Rc<RefCell<Option<JsError>>>),
 }
 
 /// `this.top_retain`: `(def) => boolean`.
 pub type TopRetain = Rc<dyn Fn(&Def) -> bool>;
 
-/// `this.evaluated_regexps`: a `Map` keyed by the regexp value (identity).
-#[derive(Default)]
-pub struct EvaluatedRegexps(HashMap<usize, (RegexpValue, Val)>);
-
-/// The value of a `Val::Regex`: source and flags.
-pub type RegexpValue = Rc<(Rc<str>, Rc<str>)>;
-
-impl EvaluatedRegexps {
-    /// `map.get(regexp)`.
-    pub fn get(&self, key: &RegexpValue) -> Option<Val> {
-        self.0
-            .get(&(Rc::as_ptr(key) as usize))
-            .map(|(_, v)| v.clone())
-    }
-    /// `map.set(regexp, value)`.
-    pub fn set(&mut self, key: &RegexpValue, value: Val) {
-        self.0
-            .insert(Rc::as_ptr(key) as usize, (key.clone(), value));
-    }
+/// `top_retain` given as names (a list, or a string split at commas): `names.includes(def.name)`.
+fn names_top_retain(names: Vec<Val>) -> TopRetain {
+    Rc::new(move |def: &Def| {
+        let name = def.borrow().name.clone();
+        names.iter().any(|n| n.as_str() == Some(&*name))
+    })
 }
 
 /// `compressor.mangle_options()`.
@@ -512,7 +478,7 @@ impl NativeLookups {
 ///
 /// The `TreeWalker` part (`stack`, `parent(n)`, `self_node()`, `find_parent(kind)`, `find_scope()`,
 /// `has_directive(..)`, `loopcontrol_target(..)`, `is_within_loop()`, `push`/`pop`) comes from the
-/// [`Visitor`] impl and from `Deref<Target = WalkState>`, so `compressor.stack` is a field access.
+/// [`Visitor`] impl.
 pub struct Compressor {
     ws: WalkState,
     /// `this.options`.
@@ -524,8 +490,6 @@ pub struct Compressor {
     pub toplevel: ToplevelOpts,
     /// `this.sequences_limit`.
     pub sequences_limit: i64,
-    /// `this.evaluated_regexps`.
-    pub evaluated_regexps: EvaluatedRegexps,
     /// `this._toplevel`.
     toplevel_node: Option<Node>,
     /// `this._mangle_options` (already through `format_mangler_options`; `None` is `false`).
@@ -533,19 +497,10 @@ pub struct Compressor {
     /// `mangle_options_raw` as the scope module reads it (for `def.unmangleable(options)`).
     mangle_typed: Option<crate::scope::MangleOptions>,
     natives: NativeLookups,
-}
-
-impl std::ops::Deref for Compressor {
-    type Target = WalkState;
-    fn deref(&self) -> &WalkState {
-        &self.ws
-    }
-}
-
-impl std::ops::DerefMut for Compressor {
-    fn deref_mut(&mut self) -> &mut WalkState {
-        &mut self.ws
-    }
+    /// The `TypeError` a JS call of `pure_funcs` / `top_retain` would throw (`true.includes is not
+    /// a function`): their callbacks answer `bool`, so the error waits here until `compress`
+    /// returns it after the pass that hit it.
+    deferred_error: Rc<RefCell<Option<JsError>>>,
 }
 
 impl Visitor for Compressor {
@@ -662,8 +617,9 @@ impl Compressor {
                 if let Some(rest) = key.strip_prefix('@') {
                     let code = gd.borrow().get(&key).cloned().unwrap_or_default();
                     let Val::Str(code) = code else {
-                        return Err(CompressError::Js(JsError::Error(
-                            "$TEXT.replace is not a function".to_string(),
+                        // `parse(value)` of a value that is not a string calls it as the input
+                        return Err(CompressError::Js(JsError::TypeError(
+                            "S.input is not a function".to_string(),
                         )));
                     };
                     let parsed = utils::parse_expression(&code)?;
@@ -675,18 +631,17 @@ impl Compressor {
             opts.set("inline", Val::Num(3.0));
         }
 
-        let pure_funcs = match opts.get("pure_funcs").cloned().unwrap_or_default() {
-            v if val_any::<PureFuncsFn>(&v).is_some() => {
-                let f = val_any::<PureFuncsFn>(&v).map(|f| f.0.clone());
-                match f {
-                    Some(f) => PureFuncs::Func(f),
-                    None => PureFuncs::Invalid,
-                }
+        let deferred_error: Rc<RefCell<Option<JsError>>> = Rc::default();
+        let pure_funcs_val = opts.get("pure_funcs").cloned().unwrap_or_default();
+        let pure_funcs = if let Some(f) = val_any::<PureFuncsFn>(&pure_funcs_val) {
+            PureFuncs::Func(f.0.clone())
+        } else {
+            match pure_funcs_val {
+                v if !v.truthy() => PureFuncs::All,
+                Val::List(l) => PureFuncs::List(l.borrow().clone()),
+                Val::Str(s) => PureFuncs::Str(s),
+                _ => PureFuncs::Invalid(deferred_error.clone()),
             }
-            v if !v.truthy() => PureFuncs::All,
-            Val::List(l) => PureFuncs::List(l.borrow().clone()),
-            Val::Str(s) => PureFuncs::Str(s),
-            _ => PureFuncs::Invalid,
         };
 
         let top_retain_val = opts.get("top_retain").cloned().unwrap_or_default();
@@ -699,15 +654,19 @@ impl Compressor {
             v if val_any::<TopRetainFn>(v).is_some() => {
                 val_any::<TopRetainFn>(v).map(|f| f.0.clone())
             }
+            Val::Str(s) if !s.is_empty() => {
+                let names: Vec<Val> = s.split(',').map(Val::str).collect();
+                Some(names_top_retain(names))
+            }
+            Val::List(l) => Some(names_top_retain(l.borrow().clone())),
             v if v.truthy() => {
-                let names: Vec<Val> = match v {
-                    Val::Str(s) => s.split(',').map(Val::str).collect(),
-                    Val::List(l) => l.borrow().clone(),
-                    _ => Vec::new(),
-                };
-                Some(Rc::new(move |def: &Def| {
-                    let name = def.borrow().name.clone();
-                    names.iter().any(|n| n.as_str() == Some(&*name))
+                // `top_retain.includes` is not a function: thrown by the first call
+                let error = deferred_error.clone();
+                Some(Rc::new(move |_: &Def| {
+                    error.borrow_mut().get_or_insert_with(|| {
+                        JsError::TypeError("top_retain.includes is not a function".to_string())
+                    });
+                    false
                 }))
             }
             _ => None,
@@ -751,11 +710,11 @@ impl Compressor {
             top_retain,
             toplevel,
             sequences_limit,
-            evaluated_regexps: EvaluatedRegexps::default(),
             toplevel_node: None,
             mangle_typed: mangle_options_raw.as_ref().map(utils::mangle_options_of),
             mangle_options_raw,
             natives,
+            deferred_error,
         })
     }
 
@@ -795,7 +754,13 @@ impl Compressor {
     /// `compressor.pure_funcs(node)`: `true` when the call is NOT listed as pure.
     pub fn pure_funcs(&self, node: &Node) -> bool {
         match &self.pure_funcs {
-            PureFuncs::All | PureFuncs::Invalid => true,
+            PureFuncs::All => true,
+            PureFuncs::Invalid(error) => {
+                error.borrow_mut().get_or_insert_with(|| {
+                    JsError::TypeError("pure_funcs.includes is not a function".to_string())
+                });
+                true
+            }
             PureFuncs::Func(f) => f(node),
             PureFuncs::List(l) => {
                 let printed = node
@@ -951,13 +916,19 @@ impl Compressor {
             .does_have(global, property)
     }
 
+    /// The `TypeError` a `pure_funcs` / `top_retain` callback met, if any.
+    fn take_deferred_error(&self) -> Result<(), CompressError> {
+        match self.deferred_error.borrow_mut().take() {
+            Some(e) => Err(CompressError::Js(e)),
+            None => Ok(()),
+        }
+    }
+
     /// `compressor.compress(toplevel)`: the multi-pass driver.
     pub fn compress(&mut self, toplevel: &Node) -> Result<Node, CompressError> {
-        let toplevel = global_defs::resolve_defines(toplevel, self)?;
-        self.toplevel_node = Some(toplevel);
-        if self.option_bool("expression")
-            && let Some(t) = self.toplevel_node.clone()
-        {
+        let mut t = global_defs::resolve_defines(toplevel, self)?;
+        self.toplevel_node = Some(t.clone());
+        if self.option_bool("expression") {
             index_a::process_expression(&t, true, None);
         }
         let passes = {
@@ -974,11 +945,7 @@ impl Compressor {
         };
         let mut pass = 0.0f64;
         while pass < passes {
-            let Some(t) = self.toplevel_node.clone() else {
-                break;
-            };
             t.figure_out_scope(&scope_options, None, None)?;
-            let mut t = t;
             if pass == 0.0 && self.option_bool("drop_console") {
                 // must be run before reduce_vars and compress pass
                 t = index_a::drop_console(&t, &self.option("drop_console"));
@@ -986,9 +953,11 @@ impl Compressor {
             }
             if pass > 0.0 || self.option_bool("reduce_vars") {
                 index_a::reset_opt_flags(&t, self);
+                self.take_deferred_error()?;
             }
             let out = t.transform(self);
-            let t = out.node().unwrap_or(t);
+            self.take_deferred_error()?;
+            t = out.node().unwrap_or(t);
             self.toplevel_node = Some(t.clone());
             if passes > 1.0 {
                 let mut count = 0.0f64;
@@ -1007,13 +976,11 @@ impl Compressor {
             }
             pass += 1.0;
         }
-        if self.option_bool("expression")
-            && let Some(t) = self.toplevel_node.clone()
-        {
+        if self.option_bool("expression") {
             index_a::process_expression(&t, false, None);
         }
-        let toplevel = self.toplevel_node.take();
-        Ok(toplevel.unwrap_or_else(|| Node::new(Kind::Toplevel, &[])))
+        self.toplevel_node = None;
+        Ok(t)
     }
 }
 
@@ -1061,30 +1028,6 @@ impl crate::size::SizeCompressor for Compressor {
             (Some(def), Some(opts)) => def.unmangleable(opts),
             _ => false,
         }
-    }
-}
-
-impl native_objects::NativeOptions for Compressor {
-    fn option_unsafe(&self) -> bool {
-        self.option_bool("unsafe")
-    }
-    fn option_builtins_ecma(&self) -> f64 {
-        self.option_num("builtins_ecma")
-    }
-}
-
-impl native_objects::BuiltinCompressor for Compressor {
-    fn is_pure_native_fn(&self, name: &str) -> bool {
-        Compressor::is_pure_native_fn(self, name)
-    }
-    fn is_pure_native_static_fn(&self, global: &str, name: &str) -> bool {
-        Compressor::is_pure_native_static_fn(self, global, name)
-    }
-    fn is_undeclared_ref(&self, node: &Node) -> bool {
-        inference::is_undeclared_ref(node)
-    }
-    fn fixed_value(&self, symbol_ref: &Node) -> Option<Node> {
-        index_a::fixed_value(symbol_ref)
     }
 }
 
@@ -1166,13 +1109,5 @@ impl crate::utils::ParentStack for WalkState {
         } else {
             WalkState::parent(self, n as usize)
         }
-    }
-}
-
-/// `regexp.test(s)` for a RegExp value (`unsafe_methods`); anything else never matches.
-pub fn regexp_test(regexp: &Val, s: &str) -> bool {
-    match regexp {
-        Val::Regex(r) => regex_test(&r.0, &r.1, s),
-        _ => false,
     }
 }

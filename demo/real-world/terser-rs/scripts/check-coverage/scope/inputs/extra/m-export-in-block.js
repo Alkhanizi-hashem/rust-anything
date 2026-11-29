@@ -1,0 +1,3 @@
+//@mutate let ex; nodes.forEach(x => {if(x instanceof A.AST_Export)ex=x;}); tree.body=tree.body.filter(s=>s!==ex); nodes.forEach(x => {if(x instanceof A.AST_BlockStatement){x.body.push(ex);}});
+export var q = 1;
+{ }

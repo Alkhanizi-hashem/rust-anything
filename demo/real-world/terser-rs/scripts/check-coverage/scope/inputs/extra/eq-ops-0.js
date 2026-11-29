@@ -1,0 +1,15 @@
+a + b;
+a + b;
+a - b;
+a + c;
+a * (b + c);
+typeof a;
+typeof a;
+void a;
+!a;
+a++;
+a--;
+++a;
+a = b;
+a += b;
+a ??= b;

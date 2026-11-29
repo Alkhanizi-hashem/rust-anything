@@ -3,9 +3,9 @@
 //! (or absorb it).
 //!
 //! Functions here, with the file they come from:
-//! - `lib/utils/index.js`: [`make_node`], [`make_void_0`], [`regexp_source_fix`], [`sort_regexp_flags`],
-//!   [`has_annotation`], [`set_annotation`], [`clear_annotation`], [`return_false`] / [`return_true`] are
-//!   plain closures in Rust and are not here.
+//! - `lib/utils/index.js`: [`make_node`], [`make_void_0`], [`regexp_source_fix`], [`sort_regexp_flags`];
+//!   `has_annotation`, `set_annotation` and `clear_annotation` are in `walk.rs`, [`return_false`] /
+//!   [`return_true`] are plain closures in Rust and are not here.
 //! - `lib/utils/first_in_statement.js`: [`first_in_statement`], [`left_is_object`] (over [`ParentStack`],
 //!   which `OutputStream` and a future `TreeWalker` implement).
 //! - `lib/ast.js`: [`walk`], [`children_backwards`] (`_children_backwards`), [`WalkAction`].
@@ -41,38 +41,6 @@ pub fn make_void_0(orig: Option<&Node>) -> Node {
             ),
         ],
     )
-}
-
-/// `node._annotations & annotation` (the bit flags of `_PURE`, `_INLINE`...).
-pub fn has_annotation(node: &Node, annotation: u32) -> bool {
-    (annotations(node) & annotation) != 0
-}
-
-fn annotations(node: &Node) -> u32 {
-    match node.get(Prop::u_annotations) {
-        Val::Num(n) => n as i64 as u32,
-        _ => 0,
-    }
-}
-
-/// `node._annotations |= annotation`.
-pub fn set_annotation(node: &Node, annotation: u32) {
-    if node.has(Prop::u_annotations) {
-        node.set(
-            Prop::u_annotations,
-            Val::Num((annotations(node) | annotation) as f64),
-        );
-    }
-}
-
-/// `node._annotations &= ~annotation`.
-pub fn clear_annotation(node: &Node, annotation: u32) {
-    if node.has(Prop::u_annotations) {
-        node.set(
-            Prop::u_annotations,
-            Val::Num((annotations(node) & !annotation) as f64),
-        );
-    }
 }
 
 fn is_line_terminator_escape(u: u16) -> Option<&'static str> {

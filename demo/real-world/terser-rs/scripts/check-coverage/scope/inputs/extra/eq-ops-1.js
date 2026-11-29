@@ -1,0 +1,12 @@
+a && b;
+a ?? b;
+a in b;
+a, b;
+a, b, c;
+a ? b : c;
+a ? b : d;
+(a, b);
+-a;
++a;
+~a;
+delete a.b;

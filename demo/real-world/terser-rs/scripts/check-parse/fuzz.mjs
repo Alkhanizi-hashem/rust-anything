@@ -55,9 +55,10 @@ async function worker() {
 }
 await Promise.all(Array.from({ length: 8 }, worker));
 console.log(`fuzz: ${jobs.length} inputs: ${ok} identical, ${bad.length} different`, JSON.stringify(kinds));
-fs.mkdirSync("/tmp/agents/parse/fuzz-failures", { recursive: true });
+const FAILDIR = process.env.FUZZ_FAILURES || "/tmp/agents/parse/fuzz-failures";
+fs.mkdirSync(FAILDIR, { recursive: true });
 bad.slice(0, 40).forEach((b, i) => {
-  fs.writeFileSync(`/tmp/agents/parse/fuzz-failures/${i}.js`, b.src);
+  fs.writeFileSync(`${FAILDIR}/${i}.js`, b.src);
   console.log("MISMATCH", i, b.src.length, "bytes", JSON.stringify(b.o), b.kind, b.detail, "\n   js:", b.js, "\n   rs:", b.rs);
 });
 await closeJs();

@@ -1,0 +1,13 @@
+a: x;
+a: x;
+b: x;
+a: b: x;
+for (;;);
+for (;;);
+for (a;;);
+for (;b;);
+for (;;c);
+for (a;b;c);
+for (var i = 0;;);
+for (let i = 0;;);
+for (a in b);

@@ -150,8 +150,16 @@ fn constructor_matches_terser() {
                 Err(CompressError::Defaults(e)) => {
                     assert_eq!(e.message, err["message"].as_str().unwrap(), "{label}");
                     assert!(!e.defs.is_empty());
+                    assert_eq!(
+                        CompressError::Defaults(e).to_string(),
+                        err["message"].as_str().unwrap(),
+                        "{label}"
+                    );
                 }
-                other => panic!("{label}: expected a DefaultsError, got {:?}", other.err()),
+                other => panic!(
+                    "{label}: expected a DefaultsError, got {:?}",
+                    other.err().map(|e| e.to_string())
+                ),
             }
             checked += 1;
             continue;
@@ -301,7 +309,21 @@ fn an_at_key_in_global_defs_is_parsed_as_an_expression() {
         &dec_options(&json!({"$obj": [["global_defs", {"$obj": [["@KEY", "1+"]]}]]})),
         CompressorInit::default(),
     );
-    assert!(matches!(bad, Err(CompressError::Js(_))));
+    // Terser: `SyntaxError: Unexpected token: eof (undefined)` at line 1, col 2 (`toString` adds the position)
+    let bad = bad.err().map(|e| e.to_string());
+    assert_eq!(
+        bad.as_deref(),
+        Some("Unexpected token: eof (undefined) (line: 1, col: 2)")
+    );
+    // Terser: `TypeError: S.input is not a function` (the value is handed to `parse` as its input)
+    let not_a_string = Compressor::new(
+        &dec_options(&json!({"$obj": [["global_defs", {"$obj": [["@KEY", 5]]}]]})),
+        CompressorInit::default(),
+    );
+    assert_eq!(
+        not_a_string.err().map(|e| e.to_string()).as_deref(),
+        Some("S.input is not a function")
+    );
 }
 
 #[test]

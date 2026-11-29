@@ -20,6 +20,7 @@
 //! because `AST_Export._size` calls `exported_value._size()` without `info`), a function returns
 //! `Err` with the message V8 gives.
 use crate::js;
+use crate::jsnum::number_to_string;
 use crate::kinds::{Kind, Prop};
 use crate::node::Node;
 use crate::val::Val;
@@ -469,6 +470,26 @@ pub fn static_size(is_static: &Val) -> f64 {
     if is_static.truthy() { 7.0 } else { 0.0 }
 }
 
+/// `String(v)` of a value a node property holds, for `value.toString().length`; `undefined` and `null` have no
+/// `toString` and throw.
+fn to_string_length(v: &Val) -> Result<f64, String> {
+    fn text(v: &Val) -> String {
+        match v {
+            Val::Undef | Val::Null => String::new(),
+            Val::Bool(b) => b.to_string(),
+            Val::Num(n) => number_to_string(*n),
+            Val::Str(s) => s.to_string(),
+            Val::List(l) => l.borrow().iter().map(text).collect::<Vec<_>>().join(","),
+            _ => "[object Object]".to_string(),
+        }
+    }
+    match v {
+        Val::Undef => Err("Cannot read properties of undefined (reading 'toString')".into()),
+        Val::Null => Err("Cannot read properties of null (reading 'toString')".into()),
+        v => Ok(js::length(&text(v)) as f64),
+    }
+}
+
 /// `x.length` of a string property that must be there.
 fn len_of(v: &Val) -> Result<f64, String> {
     match v {
@@ -839,7 +860,8 @@ fn size_with(this: &Node, info: Option<&WalkInfo>, mangle: Mangle) -> Result<f64
                         number_length(value)
                     }
                 }
-                _ => f64::NAN,
+                // `value.toString().length` of whatever else the property holds
+                v => to_string_length(&v)?,
             },
             Kind::BigInt => len_of(&this.get(Prop::value))?,
             Kind::RegExp => match this.get(Prop::value) {
@@ -865,65 +887,6 @@ fn size_with(this: &Node, info: Option<&WalkInfo>, mangle: Mangle) -> Result<f64
     Ok(0.0)
 }
 
-/// JS `Number.prototype.toString()`: `1e+21`, `5e-324`, `0` for `-0`, `NaN`, `Infinity`, and the
-/// shortest digits that read back as the same number (the closest of them on a tie, as V8 picks).
-/// The digits come from serde_json's printer, as in `utils-rs/src/js.rs`.
-/// (A private copy until `js.rs` grows its own.)
-fn number_to_string(x: f64) -> String {
-    if x.is_nan() {
-        return "NaN".into();
-    }
-    if x.is_infinite() {
-        return if x > 0.0 { "Infinity" } else { "-Infinity" }.into();
-    }
-    if x == 0.0 {
-        return "0".into();
-    }
-    if x.fract() == 0.0 && x.abs() < 9007199254740992.0 {
-        return (x as i64).to_string();
-    }
-    let json = serde_json::to_string(&x).unwrap_or_default();
-    let (sign, json) = match json.strip_prefix('-') {
-        Some(rest) => ("-", rest),
-        None => ("", json.as_str()),
-    };
-    let (mantissa, exponent) = match json.find(['e', 'E']) {
-        Some(i) => (&json[..i], json[i + 1..].parse::<i64>().unwrap_or(0)),
-        None => (json, 0),
-    };
-    let (int, frac) = mantissa.split_once('.').unwrap_or((mantissa, ""));
-    let all = format!("{int}{frac}");
-    let lead = all.len() - all.trim_start_matches('0').len();
-    let digits = all[lead..].trim_end_matches('0');
-    let k = digits.len() as i64;
-    let n = int.len() as i64 - lead as i64 + exponent;
-    let mut out = String::with_capacity(digits.len() + 8);
-    out.push_str(sign);
-    if k <= n && n <= 21 {
-        out.push_str(digits);
-        out.extend(std::iter::repeat_n('0', (n - k) as usize));
-    } else if 0 < n && n <= 21 {
-        out.push_str(&digits[..n as usize]);
-        out.push('.');
-        out.push_str(&digits[n as usize..]);
-    } else if -6 < n && n <= 0 {
-        out.push_str("0.");
-        out.extend(std::iter::repeat_n('0', (-n) as usize));
-        out.push_str(digits);
-    } else {
-        let e = n - 1;
-        out.push_str(&digits[..1]);
-        if k > 1 {
-            out.push('.');
-            out.push_str(&digits[1..]);
-        }
-        out.push('e');
-        out.push(if e < 0 { '-' } else { '+' });
-        out.push_str(&e.abs().to_string());
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -946,6 +909,40 @@ mod tests {
         ] {
             assert_eq!(size(&num(v), None, None).unwrap(), want, "{v}");
         }
+    }
+
+    /// `AST_Number._size` ends with `value.toString().length`, whatever `value` holds (a tree rebuilt from a
+    /// dump, or a node a transform made badly): checked against Terser's `size.js` on the same nodes
+    /// (`scripts/check-coverage/leaf/size.mjs` on `inputs/size/m-size-bad.js`).
+    #[test]
+    fn a_number_node_holding_something_else() {
+        let with = |v: Val| size(&Node::new(Kind::Number, &[(Prop::value, v)]), None, None);
+        assert_eq!(with(Val::from("str")), Ok(3.0));
+        assert_eq!(with(Val::Bool(true)), Ok(4.0));
+        assert_eq!(with(Val::Bool(false)), Ok(5.0));
+        assert_eq!(with(Val::list(vec![Val::Num(1.0), Val::Num(2.5)])), Ok(5.0));
+        // [1, undefined, null, "a", true].toString() is "1,,,a,true"
+        let items = [
+            Val::Num(1.0),
+            Val::Undef,
+            Val::Null,
+            Val::from("a"),
+            Val::Bool(true),
+        ];
+        assert_eq!(with(Val::list(items.to_vec())), Ok(10.0));
+        assert_eq!(
+            with(Val::Node(Node::new(Kind::This, &[]))),
+            Ok(15.0),
+            "[object Object]"
+        );
+        assert_eq!(
+            with(Val::Undef),
+            Err("Cannot read properties of undefined (reading 'toString')".to_string())
+        );
+        assert_eq!(
+            with(Val::Null),
+            Err("Cannot read properties of null (reading 'toString')".to_string())
+        );
     }
 
     #[test]

@@ -40,6 +40,8 @@ pub fn node_from_json_annotated(v: &Value) -> Node {
         }
         let mut props: Vec<Prop> = n.kind().props().to_vec();
         props.sort_by_key(|p| p.name());
+        // `ClassStaticBlock` lists `body` and `block_scope` twice (as `PROPS` does in ast.js).
+        props.dedup();
         for p in props {
             match n.get(p) {
                 Val::Node(c) => apply(&c, it),

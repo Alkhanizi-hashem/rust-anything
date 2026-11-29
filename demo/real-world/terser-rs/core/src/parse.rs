@@ -311,10 +311,8 @@ fn push_ch(out: &mut Vec<u16>, c: Ch) {
     }
 }
 fn ch_to_string(c: Ch) -> String {
-    match c {
-        Some(cp) => js::from_units(&char_units(cp)),
-        None => String::new(),
-    }
+    c.map(|cp| js::from_units(&char_units(cp)))
+        .unwrap_or_default()
 }
 
 /// `Number.prototype.toString` (copied from `utils-rs/src/js.rs`; `js.rs` will grow its own).
@@ -573,15 +571,7 @@ fn js_to_number(s: &str) -> f64 {
     if t.is_empty() {
         return 0.0;
     }
-    if re_hex_number(t) {
-        return parse_int_pow2(&t[2..], 4);
-    }
-    if re_es6_oct_number(t) {
-        return parse_int_pow2(&t[2..], 3);
-    }
-    if re_bin_number(t) {
-        return parse_int_pow2(&t[2..], 1);
-    }
+    // (the `0x`, `0o` and `0b` forms never get here: `parse_js_number` has taken them)
     let (neg, body) = match t.as_bytes()[0] {
         b'+' => (false, &t[1..]),
         b'-' => (true, &t[1..]),
@@ -664,11 +654,6 @@ enum TErr {
     /// `EX_EOF`
     Eof,
     Err(JsParseError),
-}
-impl From<JsParseError> for TErr {
-    fn from(e: JsParseError) -> TErr {
-        TErr::Err(e)
-    }
 }
 type TR<T> = Result<T, TErr>;
 
@@ -797,18 +782,18 @@ impl Tokenizer {
         (self.pos..self.text.len()).find(|&i| is_newline_char(Some(self.text[i] as u32)))
     }
 
-    /// `S.text.indexOf(what, S.pos)`; `signal_eof` throws `EX_EOF` when absent.
-    fn find(&self, what: &str, signal_eof: bool) -> TR<Option<usize>> {
+    /// `S.text.indexOf(what, S.pos)` with `signal_eof`: `EX_EOF` when absent (both callers ask for it).
+    fn find(&self, what: &str) -> TR<usize> {
         let w: Vec<u16> = what.encode_utf16().collect();
         let n = self.text.len();
         let mut i = self.pos;
         while i + w.len() <= n {
             if self.text[i..i + w.len()] == w[..] {
-                return Ok(Some(i));
+                return Ok(i);
             }
             i += 1;
         }
-        if signal_eof { Err(TErr::Eof) } else { Ok(None) }
+        Err(TErr::Eof)
     }
 
     fn start_token(&mut self) {
@@ -859,10 +844,8 @@ impl Tokenizer {
         let text = &self.text;
         let mut pos = self.pos;
         let mut in_multiline_comment = false;
-        let to_pc = |c: Ch| match c {
-            Some(c) => PosChar::Ch(c),
-            None => PosChar::Empty,
-        };
+        // `charAt` inside the text: always a character
+        let to_pc = |c: Ch| c.map_or(PosChar::Empty, PosChar::Ch);
         while pos < text.len() {
             let ch = get_full_char_cp(text, pos);
             if is_newline_char(ch) {
@@ -972,12 +955,9 @@ impl Tokenizer {
         let mut is_big_int = false;
         let mut numeric_separator = false;
         let mut num = String::new();
-        let mut i = 0usize;
         loop {
             let ch = self.peek();
             let Some(cp) = ch else { break };
-            let idx = i;
-            i += 1;
             // pred(ch, i): the first unit of the character
             let code = if cp >= 0x10000 {
                 0xD800 + ((cp - 0x10000) >> 10)
@@ -1015,7 +995,8 @@ impl Tokenizer {
                             true
                         }
                     }
-                    45 => after_e || (idx == 0 && prefix.is_none()),
+                    // `i == 0 && !prefix`: a number starts with a digit, or with a `.` and its prefix
+                    45 => after_e,
                     43 => after_e,
                     _ => {
                         // `case (after_e = false, 46)` runs for every code that got this far
@@ -1043,9 +1024,7 @@ impl Tokenizer {
             }
             let c = self.next(false, false)?;
             // every accepted character is ASCII
-            if let Some(c) = c.and_then(char::from_u32) {
-                num.push(c);
-            }
+            num.extend(c.and_then(char::from_u32));
         }
         if let Some(p) = prefix {
             num = format!("{p}{num}");
@@ -1121,8 +1100,8 @@ impl Tokenizer {
                     while cp_is(self.peek(), '0') {
                         self.next(true, false)?;
                     }
-                    let close = self.find("}", true)?;
-                    let length = close.unwrap_or(0) as i64 - self.pos as i64;
+                    let close = self.find("}")?;
+                    let length = close as i64 - self.pos as i64;
                     // Avoid 32 bit integer overflow (1 << 32 === 1)
                     // We know first character isn't 0 and thus out of range anyway
                     let result;
@@ -1140,14 +1119,7 @@ impl Tokenizer {
                 return Ok(vec![n as u16]);
             }
             Some(10) => return Ok(Vec::new()), // newline
-            Some(13) => {
-                // \r
-                if cp_is(self.peek(), '\n') {
-                    // DOS newline
-                    self.next(true, in_string)?;
-                    return Ok(Vec::new());
-                }
-            }
+            // `\` + `\r\n`: `next()` has turned the pair into `\n` (a lone `\r` falls through, as in parse.js)
             _ => {}
         }
         if Self::is_octal(ch) {
@@ -1267,9 +1239,7 @@ impl Tokenizer {
                 break;
             }
             if cp_is(ch, '\r') {
-                if cp_is(self.peek(), '\n') {
-                    self.pos += 1;
-                }
+                // a lone `\r` (`next()` has turned `\r\n` into `\n`)
                 ch = Some(10);
             } else if cp_is(ch, '$') && cp_is(self.peek(), '{') {
                 self.next(true, true)?;
@@ -1350,7 +1320,7 @@ impl Tokenizer {
 
     fn skip_multiline_comment_inner(&mut self) -> TR<()> {
         let regex_allowed = self.regex_allowed;
-        let i = self.find("*/", true)?.unwrap_or(0);
+        let i = self.find("*/")?;
         let raw = &self.text[self.pos..i];
         let mut text: Vec<u16> = Vec::with_capacity(raw.len());
         let mut k = 0;
@@ -1689,13 +1659,14 @@ impl Tokenizer {
         ))
     }
 
-    fn add_directive(&mut self, directive: &str) -> bool {
-        match self.directive_stack.last_mut() {
-            Some(top) => top.push(directive.to_string()),
-            None => return false,
-        }
+    /// `add_directive`: a directive is only read inside a program, a function body or a class body, each
+    /// of which has pushed its stack (parse.js throws a TypeError for the one place without: none).
+    fn add_directive(&mut self, directive: &str) {
+        self.directive_stack
+            .last_mut()
+            .into_iter()
+            .for_each(|top| top.push(directive.to_string()));
         *self.directives.entry(directive.to_string()).or_insert(0) += 1;
-        true
     }
 
     fn push_directives_stack(&mut self) {
@@ -1703,20 +1674,16 @@ impl Tokenizer {
     }
 
     fn pop_directives_stack(&mut self) {
-        if let Some(directives) = self.directive_stack.pop() {
-            for d in directives {
-                *self.directives.entry(d).or_insert(0) -= 1;
-            }
+        // pushed and popped in pairs (a function body, the program)
+        for d in self.directive_stack.pop().unwrap_or_default() {
+            *self.directives.entry(d).or_insert(0) -= 1;
         }
     }
 }
 
 /// `UNICODE_BROAD.<set>.test(str)` for a string known to be one character.
 fn unit_str_is(units: &[u16], pred: fn(u32) -> bool) -> bool {
-    match get_full_char_cp(units, 0) {
-        Some(cp) => pred(cp),
-        None => false,
-    }
+    get_full_char_cp(units, 0).is_some_and(pred)
 }
 
 /* -----[ Node construction helpers ]----- */
@@ -1809,16 +1776,6 @@ pub fn set_annotation(node: &Node, annotation: u32) {
         let cur = node.x("_annotations").as_num().unwrap_or(0.0) as u32;
         node.set_x("_annotations", Val::Num((cur | annotation) as f64));
     }
-}
-
-/// `node._annotations & annotation`.
-pub fn has_annotation(node: &Node, annotation: u32) -> bool {
-    let cur = if node.has(Prop::u_annotations) {
-        node.get(Prop::u_annotations).as_num()
-    } else {
-        node.x("_annotations").as_num()
-    };
-    cur.unwrap_or(0.0) as u32 & annotation != 0
 }
 
 pub const PURE: u32 = ANN_PURE;
@@ -2054,12 +2011,8 @@ impl Parser {
 
     fn next(&mut self) -> PR<Tok> {
         self.prev = Some(self.token.clone());
-        if self.peeked.is_none() {
-            self.peek()?;
-        }
-        if let Some(p) = self.peeked.take() {
-            self.token = p;
-        }
+        self.token = self.peek()?;
+        self.peeked = None;
         self.in_directives = self.in_directives && (&*self.token.ty == "string" || self.isp(";"));
         Ok(self.token.clone())
     }
@@ -2072,11 +2025,16 @@ impl Parser {
         self.prev.as_ref().is_some_and(|p| &*p.ty == ty)
     }
 
+    /// `prev()`: set by the first `next()`, which the parser makes before reading anything.
     fn prev_t(&self) -> Tok {
-        match &self.prev {
-            Some(p) => p.clone(),
-            None => Rc::new(Token::new("eof", Val::Undef, 0, 0, 0, false)),
-        }
+        self.prev.clone().unwrap_or_else(|| self.token.clone())
+    }
+
+    /// `node.start` of a node the parser built (statements get it from `embed_tokens`): the one
+    /// case without is JavaScript's `undefined`, which `unexpected()` replaces by the current token.
+    fn start_of(&self, node: Option<&Node>) -> Tok {
+        node.and_then(start_tok)
+            .unwrap_or_else(|| self.token.clone())
     }
 
     fn croak<T>(
@@ -2134,13 +2092,11 @@ impl Parser {
 
     fn has_newline_before(token: &Tok) -> bool {
         token.nlb.get()
-            || match &*token.comments_before.borrow() {
-                Some(l) => l
-                    .borrow()
+            || (token.comments_before.borrow().as_ref()).is_some_and(|l| {
+                l.borrow()
                     .iter()
-                    .any(|c| matches!(c, Val::Token(c) if c.nlb.get())),
-                None => false,
-            }
+                    .any(|c| matches!(c, Val::Token(c) if c.nlb.get()))
+            })
     }
 
     fn can_insert_semicolon(&self) -> bool {
@@ -2241,23 +2197,15 @@ impl Parser {
                             || is_token(&token, "eof", None))
                     {
                         let v = self.token.value.as_str().unwrap_or("").to_string();
-                        if !self.input.add_directive(&v) {
-                            return self.type_error(
-                                "Cannot read properties of undefined (reading 'push')",
-                            );
-                        }
+                        self.input.add_directive(&v);
                     } else {
                         self.in_directives = false;
                     }
                 }
                 let dir = self.in_directives;
                 let stat = self.simple_statement()?;
-                if dir {
-                    if let Some(b) = stat.node(Prop::body) {
-                        if b.is(Kind::String) {
-                            return Ok(mk_from(Kind::Directive, &b));
-                        }
-                    }
+                if let Some(b) = stat.node(Prop::body).filter(|b| dir && b.is(Kind::String)) {
+                    return Ok(mk_from(Kind::Directive, &b));
                 }
                 return Ok(stat);
             }
@@ -2545,9 +2493,7 @@ impl Parser {
     }
 
     fn labeled_statement(&mut self) -> PR<Node> {
-        let label = self
-            .as_symbol(Kind::Label, false)?
-            .unwrap_or_else(|| mk(Kind::Label, &[]));
+        let label = self.symbol(Kind::Label)?;
         let label_name = name_of(&label);
         if label_name.as_deref() == Some("await") && self.is_in_async() {
             let p = self.prev_t();
@@ -2576,30 +2522,26 @@ impl Parser {
             // check for `continue` that refers to this label.
             // those should be reported as syntax errors.
             // https://github.com/mishoo/UglifyJS2/issues/287
-            let refs = label.get(Prop::references).as_list();
-            if refs.is_none() {
-                // `this: a` / `super: a`: the label is an AST_This, which has no `references`
+            // `this: a` / `super: a`: the label is an AST_This, which has no `references`
+            let Some(refs) = label.get(Prop::references).as_list() else {
                 return self.type_error("Cannot read properties of undefined (reading 'forEach')");
-            }
-            if let Some(refs) = refs {
-                let refs: Vec<Val> = refs.borrow().clone();
-                for r in refs {
-                    if let Val::Node(r) = r {
-                        if r.is(Kind::Continue) {
-                            if let Some(t) = r.node(Prop::label).and_then(|l| start_tok(&l)) {
-                                return self.croak(
-                                    &format!(
-                                        "Continue label `{}` refers to non-IterationStatement.",
-                                        label_name.as_deref().unwrap_or("undefined")
-                                    ),
-                                    Some(t.line),
-                                    Some(t.col),
-                                    Some(t.pos),
-                                );
-                            }
-                        }
-                    }
-                }
+            };
+            let refs: Vec<Val> = refs.borrow().clone();
+            // the first `continue` that refers to this label
+            if let Some(r) = refs.into_iter().find_map(|v| match v {
+                Val::Node(r) if r.is(Kind::Continue) => Some(r),
+                _ => None,
+            }) {
+                let t = self.start_of(r.node(Prop::label).as_ref());
+                return self.croak(
+                    &format!(
+                        "Continue label `{}` refers to non-IterationStatement.",
+                        label_name.as_deref().unwrap_or("undefined")
+                    ),
+                    Some(t.line),
+                    Some(t.col),
+                    Some(t.pos),
+                );
             }
         }
         Ok(mk(
@@ -2618,7 +2560,7 @@ impl Parser {
         let mut label: Option<Node> = None;
         let mut ldef: Option<Node> = None;
         if !self.can_insert_semicolon() {
-            label = self.as_symbol(Kind::LabelRef, true)?;
+            label = self.as_symbol_noerror(Kind::LabelRef)?;
         }
         if let Some(l) = &label {
             let lname = name_of(l);
@@ -2716,26 +2658,25 @@ impl Parser {
             if is_in || is_of {
                 if init_n.is(Kind::DefinitionsLike) {
                     if init_n.nodes(Prop::definitions).len() > 1 {
-                        if let Some(t) = start_tok(&init_n) {
-                            return self.token_error(
-                                &t,
-                                "Only one variable declaration allowed in for..in loop",
-                            );
-                        }
+                        return self.token_error(
+                            &self.start_of(Some(&init_n)),
+                            "Only one variable declaration allowed in for..in loop",
+                        );
                     }
                     if is_in && init_n.is(Kind::Using) {
-                        if let Some(t) = start_tok(&init_n) {
-                            return self
-                                .token_error(&t, "Invalid using declaration in for..in loop");
-                        }
+                        return self.token_error(
+                            &self.start_of(Some(&init_n)),
+                            "Invalid using declaration in for..in loop",
+                        );
                     }
                 } else if !(Self::is_assignable(&init_n) || {
                     init_n = self.to_destructuring(&init_n)?;
                     init_n.is(Kind::Destructuring)
                 }) {
-                    if let Some(t) = start_tok(&init_n) {
-                        return self.token_error(&t, "Invalid left-hand side in for..in loop");
-                    }
+                    return self.token_error(
+                        &self.start_of(Some(&init_n)),
+                        "Invalid left-hand side in for..in loop",
+                    );
                 }
                 self.next()?;
                 return if is_in {
@@ -2855,14 +2796,11 @@ impl Parser {
         }
 
         let name = if self.is_type("name") {
-            self.as_symbol(
-                if in_statement {
-                    Kind::SymbolDefun
-                } else {
-                    Kind::SymbolLambda
-                },
-                false,
-            )?
+            Some(self.symbol(if in_statement {
+                Kind::SymbolDefun
+            } else {
+                Kind::SymbolLambda
+            })?)
         } else {
             None
         };
@@ -2907,10 +2845,7 @@ impl Parser {
     /* ---- UsedParametersTracker ---- */
 
     fn up_add_parameter(&mut self, up: &UP, token: &Tok) -> PR<()> {
-        let value: Rc<str> = match &token.value {
-            Val::Str(s) => s.clone(),
-            other => Rc::from(val_to_js_string(other).as_str()),
-        };
+        let value: Rc<str> = Rc::from(val_to_js_string(&token.value).as_str());
         let has = up.borrow().parameters.contains(&value);
         if has {
             {
@@ -3111,9 +3046,7 @@ impl Parser {
                 } else if self.is_type("name") {
                     let t = self.token.clone();
                     self.up_add_parameter(&up, &t)?;
-                    if let Some(s) = self.as_symbol(symbol_type, false)? {
-                        elements.push(s);
-                    }
+                    elements.push(self.symbol(symbol_type)?);
                 } else {
                     return self.croak("Invalid function parameter", None, None, None);
                 }
@@ -3187,7 +3120,8 @@ impl Parser {
                     let t = self.token.clone();
                     self.up_add_parameter(&up, &t)?;
                     let start = self.prev.clone();
-                    if let Some(value) = self.as_symbol(symbol_type, false)? {
+                    {
+                        let value = self.symbol(symbol_type)?;
                         if is_expand {
                             elements.push(mk(
                                 Kind::Expansion,
@@ -3292,10 +3226,7 @@ impl Parser {
         } else if self.is_type("name") {
             let t = self.token.clone();
             self.up_add_parameter(&up, &t)?;
-            match self.as_symbol(symbol_type, false)? {
-                Some(s) => Ok(s),
-                None => self.croak("Invalid function parameter", None, None, None),
-            }
+            self.symbol(symbol_type)
         } else {
             self.croak("Invalid function parameter", None, None, None)
         }
@@ -3417,16 +3348,9 @@ impl Parser {
     }
 
     fn _await_expression(&mut self) -> PR<Node> {
-        // Previous token must be "await" and not be interpreted as an identifier
-        if !self.can_await() {
-            let p = self.prev_t();
-            return self.croak(
-                "Unexpected await expression outside async function",
-                Some(p.line),
-                Some(p.col),
-                Some(p.pos),
-            );
-        }
+        // Previous token must be "await" and not be interpreted as an identifier: `maybe_unary` is the
+        // only caller and has tested `can_await()` (parse.js repeats the test here and croaks "Unexpected
+        // await expression outside async function", which no input reaches)
         // the await expression is parsed as a unary expression in Babel
         let start = self.prev_val();
         let end = tv(&self.token);
@@ -3650,8 +3574,8 @@ impl Parser {
                 "var" => Some(Kind::SymbolVar),
                 "const" => Some(Kind::SymbolConst),
                 "let" => Some(Kind::SymbolLet),
-                "using" | "await using" => Some(Kind::SymbolUsing),
-                _ => None,
+                // "using" and "await using" (the callers pass nothing else)
+                _ => Some(Kind::SymbolUsing),
             };
             let def_type = if kind == "using" || kind == "await using" {
                 Kind::UsingDef
@@ -3662,10 +3586,7 @@ impl Parser {
             let name = if self.isp("{") || self.isp("[") {
                 self.binding_element(None, sym_type)?
             } else {
-                match self.as_symbol(sym_type.unwrap_or(Kind::SymbolFunarg), false)? {
-                    Some(n) => n,
-                    None => return self.croak("Name expected", None, None, None),
-                }
+                self.symbol(sym_type.unwrap_or(Kind::SymbolFunarg))?
             };
 
             if name_of(&name).as_deref() == Some("import") {
@@ -3926,10 +3847,7 @@ impl Parser {
             );
             Ok(Self::insert_default(d, default_seen_above))
         } else if ex.is(Kind::ObjectKeyVal) {
-            if let Some(v) = ex.node(Prop::value) {
-                let r = self.to_fun_args(&v, None)?;
-                ex.set(Prop::value, nv(&r));
-            }
+            self.map_child(ex, Prop::value, |p, v| p.to_fun_args(v, None))?;
             Ok(Self::insert_default(ex.clone(), default_seen_above))
         } else if ex.is(Kind::Hole) {
             Ok(ex.clone())
@@ -3951,10 +3869,7 @@ impl Parser {
             );
             Ok(Self::insert_default(s, default_seen_above))
         } else if ex.is(Kind::Expansion) {
-            if let Some(e) = ex.node(Prop::expression) {
-                let r = self.to_fun_args(&e, None)?;
-                ex.set(Prop::expression, nv(&r));
-            }
+            self.map_child(ex, Prop::expression, |p, e| p.to_fun_args(e, None))?;
             Ok(Self::insert_default(ex.clone(), default_seen_above))
         } else if ex.is(Kind::Array) {
             let mut names = Vec::new();
@@ -3980,22 +3895,31 @@ impl Parser {
             };
             Ok(Self::insert_default(inner, default_seen_above))
         } else if ex.is(Kind::DefaultAssign) {
-            if let Some(l) = ex.node(Prop::left) {
-                let r = self.to_fun_args(&l, None)?;
-                ex.set(Prop::left, nv(&r));
-            }
+            self.map_child(ex, Prop::left, |p, l| p.to_fun_args(l, None))?;
             Ok(ex.clone())
         } else {
-            match start_tok(ex) {
-                Some(t) => self.croak(
-                    "Invalid function parameter",
-                    Some(t.line),
-                    Some(t.col),
-                    None,
-                ),
-                None => self.type_error("Cannot read properties of undefined (reading 'line')"),
-            }
+            let t = self.start_of(Some(ex));
+            self.croak(
+                "Invalid function parameter",
+                Some(t.line),
+                Some(t.col),
+                None,
+            )
         }
+    }
+
+    /// `node[prop] = f(node[prop])` for a child the parser always sets.
+    fn map_child(
+        &mut self,
+        node: &Node,
+        prop: Prop,
+        f: impl FnOnce(&mut Self, &Node) -> PR<Node>,
+    ) -> PR<()> {
+        if let Some(child) = node.node(prop) {
+            let r = f(self, &child)?;
+            node.set(prop, nv(&r));
+        }
+        Ok(())
     }
 
     fn insert_default(ex: Node, default_value: Option<Node>) -> Node {
@@ -4057,20 +3981,24 @@ impl Parser {
                             );
                             // ex.start.comments_before.unshift(...start.comments_before);
                             let src: Vec<Val> = list_items(&start.comments_before);
-                            if let Some(dst) = ex_start.comments_before.borrow().as_ref() {
-                                dst.borrow_mut().splice(0..0, src);
-                            }
+                            ex_start.comments_before.borrow().iter().for_each(|dst| {
+                                dst.borrow_mut().splice(0..0, src.clone());
+                            });
                             // start.comments_before = ex.start.comments_before;
                             let new_cb = ex_start.comments_before.borrow().clone();
                             *start.comments_before.borrow_mut() = new_cb;
                             if outer_comments_before == 0 && list_len(&start.comments_before) > 0 {
-                                let first = list_items(&start.comments_before).into_iter().next();
-                                if let Some(Val::Token(comment)) = first {
-                                    if !comment.nlb.get() {
+                                list_items(&start.comments_before)
+                                    .into_iter()
+                                    .take(1)
+                                    .filter_map(|v| match v {
+                                        Val::Token(c) if !c.nlb.get() => Some(c),
+                                        _ => None,
+                                    })
+                                    .for_each(|comment| {
                                         comment.nlb.set(start.nlb.get());
                                         start.nlb.set(false);
-                                    }
-                                }
+                                    });
                             }
                             let new_ca = ex_start.comments_after.borrow().clone();
                             *start.comments_after.borrow_mut() = new_ca;
@@ -4083,9 +4011,9 @@ impl Parser {
                             *end.comments_before.borrow_mut() = ecb;
                             // ex.end.comments_after.push(...end.comments_after);
                             let add: Vec<Val> = list_items(&end.comments_after);
-                            if let Some(l) = ex_end.comments_after.borrow().as_ref() {
-                                l.borrow_mut().extend(add);
-                            }
+                            ex_end.comments_after.borrow().iter().for_each(|l| {
+                                l.borrow_mut().extend(add.clone());
+                            });
                             // end.comments_after = ex.end.comments_after;
                             let eca = ex_end.comments_after.borrow().clone();
                             *end.comments_after.borrow_mut() = eca;
@@ -4367,14 +4295,11 @@ impl Parser {
         self.input.add_directive("use strict");
 
         if &*self.token.ty == "name" && self.token.value.as_str() != Some("extends") {
-            class_name = self.as_symbol(
-                if kind_of_class == Kind::DefClass {
-                    Kind::SymbolDefClass
-                } else {
-                    Kind::SymbolClass
-                },
-                false,
-            )?;
+            class_name = Some(self.symbol(if kind_of_class == Kind::DefClass {
+                Kind::SymbolDefClass
+            } else {
+                Kind::SymbolClass
+            })?);
         }
 
         if kind_of_class == Kind::DefClass && class_name.is_none() {
@@ -4693,7 +4618,7 @@ impl Parser {
 
         let mut imported_name: Option<Node> = None;
         if self.is_type("name") {
-            imported_name = self.as_symbol(Kind::SymbolImport, false)?;
+            imported_name = Some(self.symbol(Kind::SymbolImport)?);
         }
 
         if self.isp(",") {
@@ -4943,7 +4868,7 @@ impl Parser {
             if self.isn("as") {
                 self.next()?; // The "as" word
                 name = if is_import {
-                    self.as_symbol(Kind::SymbolImport, false)?
+                    Some(self.symbol(Kind::SymbolImport)?)
                 } else {
                     Some(self.as_symbol_or_string(Kind::SymbolExportForeign)?)
                 };
@@ -5025,10 +4950,8 @@ impl Parser {
         } else {
             let node = self.statement(is_default.is_some(), false, false)?;
             if node.is(Kind::Definitions) && is_default.is_some() {
-                return match start_tok(&node) {
-                    Some(t) => self.unexpected(Some(&t)),
-                    None => self.type_error("Cannot read properties of undefined"),
-                };
+                // `unexpected(node.start)`: no start means the current token
+                return self.unexpected(start_tok(&node).as_ref());
             } else if node.is(Kind::Definitions) || node.is(Kind::Defun) || node.is(Kind::DefClass)
             {
                 exported_definition = Some(node);
@@ -5037,10 +4960,8 @@ impl Parser {
             } else if node.is(Kind::SimpleStatement) {
                 exported_value = node.node(Prop::body);
             } else {
-                return match start_tok(&node) {
-                    Some(t) => self.unexpected(Some(&t)),
-                    None => self.type_error("Cannot read properties of undefined"),
-                };
+                // `unexpected(node.start)`: no start means the current token
+                return self.unexpected(start_tok(&node).as_ref());
             }
         }
 
@@ -5090,10 +5011,7 @@ impl Parser {
             }
             "name" | "privatename" | "string" | "keyword" | "atom" => {
                 self.next()?;
-                match &tmp.value {
-                    Val::Str(s) => Ok(PName::Str(s.clone())),
-                    other => Ok(PName::Str(rcstr(&val_to_js_string(other)))),
-                }
+                Ok(PName::Str(rcstr(&val_to_js_string(&tmp.value))))
             }
             "num" | "big_int" => {
                 self.next()?;
@@ -5109,10 +5027,7 @@ impl Parser {
             return self.unexpected(None);
         }
         self.next()?;
-        match &tmp.value {
-            Val::Str(s) => Ok(s.clone()),
-            other => Ok(rcstr(&val_to_js_string(other))),
-        }
+        Ok(rcstr(&val_to_js_string(&tmp.value)))
     }
 
     fn _make_symbol(&self, ty: Kind) -> Node {
@@ -5138,42 +5053,47 @@ impl Parser {
         let name = sym.str(Prop::name);
         let name = name.as_deref();
         if self.is_in_generator() && name == Some("yield") {
-            if let Some(t) = start_tok(sym) {
-                return self
-                    .token_error(&t, "Yield cannot be used as identifier inside generators");
-            }
+            return self.token_error(
+                &self.start_of(Some(sym)),
+                "Yield cannot be used as identifier inside generators",
+            );
         }
         if self.input.has_directive("use strict") {
             if name == Some("yield") {
-                if let Some(t) = start_tok(sym) {
-                    return self.token_error(&t, "Unexpected yield identifier inside strict mode");
-                }
+                return self.token_error(
+                    &self.start_of(Some(sym)),
+                    "Unexpected yield identifier inside strict mode",
+                );
             }
             if sym.is(Kind::SymbolDeclaration)
                 && (name == Some("arguments") || name == Some("eval"))
             {
-                if let Some(t) = start_tok(sym) {
-                    return self.token_error(
-                        &t,
-                        &format!("Unexpected {} in strict mode", name.unwrap_or("")),
-                    );
-                }
+                return self.token_error(
+                    &self.start_of(Some(sym)),
+                    &format!("Unexpected {} in strict mode", name.unwrap_or("")),
+                );
             }
         }
         Ok(())
     }
 
-    fn as_symbol(&mut self, ty: Kind, noerror: bool) -> PR<Option<Node>> {
+    /// `as_symbol(type)`
+    fn symbol(&mut self, ty: Kind) -> PR<Node> {
         if !self.is_type("name") {
-            if !noerror {
-                return self.croak("Name expected", None, None, None);
-            }
-            return Ok(None);
+            return self.croak("Name expected", None, None, None);
         }
         let sym = self._make_symbol(ty);
         self._verify_symbol(&sym)?;
         self.next()?;
-        Ok(Some(sym))
+        Ok(sym)
+    }
+
+    /// `as_symbol(type, true)`
+    fn as_symbol_noerror(&mut self, ty: Kind) -> PR<Option<Node>> {
+        if !self.is_type("name") {
+            return Ok(None);
+        }
+        Ok(Some(self.symbol(ty)?))
     }
 
     fn as_symbol_or_string(&mut self, ty: Kind) -> PR<Node> {
@@ -5507,15 +5427,12 @@ impl Parser {
             }
             "delete" => {
                 if expr.is(Kind::SymbolRef) && self.input.has_directive("use strict") {
-                    let (l, c, p) = match start_tok(&expr) {
-                        Some(t) => (Some(t.line), Some(t.col), Some(t.pos)),
-                        None => (None, None, None),
-                    };
+                    let t = self.start_of(Some(&expr));
                     return self.croak(
                         "Calling delete on expression not allowed in strict mode",
-                        l,
-                        c,
-                        p,
+                        Some(t.line),
+                        Some(t.col),
+                        Some(t.pos),
                     );
                 }
             }
@@ -5549,10 +5466,7 @@ impl Parser {
                 && left.str(Prop::operator).as_deref() != Some("--")
                 && left.str(Prop::operator).as_deref() != Some("++")
             {
-                return match start_tok(&left) {
-                    Some(t) => self.unexpected(Some(&t)),
-                    None => self.unexpected(None),
-                };
+                return self.unexpected(start_tok(&left).as_ref());
             }
             let prec = op.as_deref().and_then(precedence);
             match (&op, prec) {
@@ -5673,17 +5587,12 @@ impl Parser {
                 // Only allow expansion as last element
                 if el.is(Kind::Expansion) {
                     if i + 1 != elements.len() {
-                        if let Some(t) = start_tok(el) {
-                            return self.token_error(
-                                &t,
-                                "Spread must the be last element in destructuring array",
-                            );
-                        }
+                        return self.token_error(
+                            &self.start_of(Some(el)),
+                            "Spread must the be last element in destructuring array",
+                        );
                     }
-                    if let Some(e) = el.node(Prop::expression) {
-                        let d = self.to_destructuring(&e)?;
-                        el.set(Prop::expression, nv(&d));
-                    }
+                    self.map_child(el, Prop::expression, |p, e| p.to_destructuring(e))?;
                 }
 
                 names.push(self.to_destructuring(el)?);
@@ -5699,10 +5608,7 @@ impl Parser {
                 ],
             ))
         } else if node.is(Kind::ObjectProperty) {
-            if let Some(v) = node.node(Prop::value) {
-                let d = self.to_destructuring(&v)?;
-                node.set(Prop::value, nv(&d));
-            }
+            self.map_child(node, Prop::value, |p, v| p.to_destructuring(v))?;
             Ok(node.clone())
         } else if node.is(Kind::Assign) {
             Ok(mk(
@@ -5805,17 +5711,13 @@ impl Parser {
 }
 
 fn list_len(cell: &RefCell<Option<List>>) -> usize {
-    match &*cell.borrow() {
-        Some(l) => l.borrow().len(),
-        None => 0,
-    }
+    cell.borrow().as_ref().map_or(0, |l| l.borrow().len())
 }
 
 fn list_items(cell: &RefCell<Option<List>>) -> Vec<Val> {
-    match &*cell.borrow() {
-        Some(l) => l.borrow().clone(),
-        None => Vec::new(),
-    }
+    cell.borrow()
+        .as_ref()
+        .map_or_else(Vec::new, |l| l.borrow().clone())
 }
 
 /// `value.match(/^\/(.*)\/(\w*)$/)` of a regexp token: the source and the flags.
@@ -5888,5 +5790,149 @@ mod tests {
             .join()
             .unwrap();
         assert!(msg.unwrap().starts_with("RangeError"));
+    }
+
+    /// `scripts/check-coverage/gen-parse-helpers.mjs` records Terser's own `RE_*` regexps and
+    /// `parse_js_number` (from the source text of parse.js) and V8's `Number#toString`.
+    fn helper_table() -> serde_json::Value {
+        serde_json::from_str(include_str!(
+            "../../scripts/check-coverage/fixtures/parse_helpers.json"
+        ))
+        .unwrap()
+    }
+
+    fn recorded_number(v: &serde_json::Value) -> f64 {
+        match v.as_str() {
+            Some("nan") => f64::NAN,
+            Some("inf") => f64::INFINITY,
+            Some("-inf") => f64::NEG_INFINITY,
+            Some("-0") => -0.0,
+            _ => v.as_f64().unwrap(),
+        }
+    }
+
+    fn same_number(a: f64, b: f64) -> bool {
+        (a.is_nan() && b.is_nan()) || a.to_bits() == b.to_bits()
+    }
+
+    #[test]
+    fn number_regexps_and_parse_js_number_match_terser() {
+        let t = helper_table();
+        let rows = t["numbers"].as_array().unwrap();
+        assert!(rows.len() > 1500);
+        for e in rows {
+            let s = e["s"].as_str().unwrap();
+            let b = |k: &str| e[k].as_bool().unwrap();
+            assert_eq!(re_hex_number(s), b("hex"), "RE_HEX_NUMBER {s:?}");
+            assert_eq!(re_oct_number(s), b("oct"), "RE_OCT_NUMBER {s:?}");
+            assert_eq!(re_es6_oct_number(s), b("es6oct"), "RE_ES6_OCT_NUMBER {s:?}");
+            assert_eq!(re_bin_number(s), b("bin"), "RE_BIN_NUMBER {s:?}");
+            assert_eq!(re_dec_number(s), b("dec"), "RE_DEC_NUMBER {s:?}");
+            assert_eq!(re_big_int(s), b("big"), "RE_BIG_INT {s:?}");
+            let (e1, e2) = (recorded_number(&e["e"]), recorded_number(&e["noe"]));
+            assert!(
+                same_number(parse_js_number(s, true), e1),
+                "parse_js_number({s:?})"
+            );
+            assert!(
+                same_number(parse_js_number(s, false), e2),
+                "parse_js_number({s:?}, false)"
+            );
+        }
+    }
+
+    #[test]
+    fn regexp_literal_match_is_that_of_parse_js() {
+        let t = helper_table();
+        let rows = t["regexps"].as_array().unwrap();
+        assert!(rows.len() > 500);
+        for e in rows {
+            let s = e["s"].as_str().unwrap();
+            let want = e["m"].as_array().map(|m| {
+                (
+                    m[0].as_str().unwrap().to_string(),
+                    m[1].as_str().unwrap().to_string(),
+                )
+            });
+            assert_eq!(match_regexp_literal(s), want, "{s:?}");
+        }
+    }
+
+    #[test]
+    fn number_to_string_matches_v8() {
+        let t = helper_table();
+        let rows = t["doubles"].as_array().unwrap();
+        assert!(rows.len() > 500);
+        for e in rows {
+            let bits = (e["hi"].as_u64().unwrap() << 32) | e["lo"].as_u64().unwrap();
+            let x = f64::from_bits(bits);
+            assert_eq!(number_to_string(x), e["s"].as_str().unwrap(), "{bits:#x}");
+        }
+    }
+
+    #[test]
+    fn string_of_a_token_value_is_javascripts() {
+        assert_eq!(val_to_js_string(&Val::Undef), "undefined");
+        assert_eq!(val_to_js_string(&Val::Null), "null");
+        assert_eq!(val_to_js_string(&Val::Bool(true)), "true");
+        assert_eq!(val_to_js_string(&Val::Bool(false)), "false");
+        assert_eq!(val_to_js_string(&Val::Num(1e21)), "1e+21");
+        assert_eq!(val_to_js_string(&Val::str("a")), "a");
+        assert_eq!(
+            val_to_js_string(&Val::Node(Node::new(Kind::Node, &[]))),
+            "[object Object]"
+        );
+    }
+
+    #[test]
+    fn an_error_prints_as_its_message_with_lone_surrogates_replaced() {
+        let e = p("a b").unwrap_err();
+        assert_eq!(e.to_string(), "Unexpected token: name (b)");
+        let e = p("\u{0}").unwrap_err();
+        assert_eq!(format!("{e}"), e.message);
+        let lone = js::from_units(&[0xd800]);
+        let e = JsParseError {
+            message: format!("Unexpected character '{lone}'"),
+            ..e
+        };
+        assert_eq!(e.to_string(), "Unexpected character '\u{fffd}'");
+    }
+
+    #[test]
+    fn reserved_words_are_those_of_parse_js() {
+        for w in [
+            "implements",
+            "interface",
+            "package",
+            "private",
+            "protected",
+            "public",
+            "static",
+            "enum",
+            "import",
+            "super",
+            "this",
+            "null",
+            "true",
+            "false",
+            "if",
+            "with",
+            "typeof",
+        ] {
+            assert!(is_all_reserved_word(w), "{w}");
+        }
+        for w in [
+            "let2",
+            "yield",
+            "await",
+            "async",
+            "of",
+            "get",
+            "undefined",
+            "",
+            "If",
+        ] {
+            assert!(!is_all_reserved_word(w), "{w}");
+        }
     }
 }

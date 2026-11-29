@@ -4,9 +4,8 @@
 //! ported here from fdlibm and checked bit for bit against Node (`tests` below and the
 //! `examples/mathcheck.rs` driver).
 //!
-//! A function that cannot be computed exactly (`sin`/`cos`/`tan` of an argument beyond 2^20*pi/2,
-//! which needs the big `__kernel_rem_pio2` table) returns `None` and the evaluator leaves the call
-//! alone.
+//! `sin`, `cos` and `tan` of an argument beyond 2^19*pi/2 reduce it as fdlibm's `__kernel_rem_pio2`
+//! does (the 24-bit pieces of `2/pi` it reads are computed from a big-integer `pi` on first use).
 #![allow(
     clippy::excessive_precision,
     clippy::approx_constant,
@@ -1021,8 +1020,9 @@ fn kernel_tan(x: f64, y: f64, iy: i32) -> f64 {
     }
 }
 
-/// `__ieee754_rem_pio2` for |x| up to 2^19*pi/2; `None` beyond (the Payne-Hanek path).
-fn rem_pio2(x: f64) -> Option<(i32, f64, f64)> {
+/// `__ieee754_rem_pio2` for |x| above pi/4 (`sin`, `cos` and `tan` take the smaller ones themselves), the
+/// large ones by `rem_pio2_large`.
+fn rem_pio2(x: f64) -> (i32, f64, f64) {
     const INVPIO2: f64 = 6.36619772367581382433e-01;
     const PIO2_1: f64 = 1.57079632673412561417e+00;
     const PIO2_1T: f64 = 6.07710050650619224932e-11;
@@ -1032,9 +1032,6 @@ fn rem_pio2(x: f64) -> Option<(i32, f64, f64)> {
     const PIO2_3T: f64 = 8.47842766036889956997e-32;
     let hx = hi(x);
     let ix = hx & 0x7fffffff;
-    if ix <= 0x3fe921fb {
-        return Some((0, x, 0.0));
-    }
     if ix < 0x4002d97c {
         if hx > 0 {
             let mut z = x - PIO2_1;
@@ -1047,7 +1044,7 @@ fn rem_pio2(x: f64) -> Option<(i32, f64, f64)> {
                 y0 = z - PIO2_2T;
                 y1 = (z - y0) - PIO2_2T;
             }
-            return Some((1, y0, y1));
+            return (1, y0, y1);
         } else {
             let mut z = x + PIO2_1;
             let (y0, y1);
@@ -1059,7 +1056,7 @@ fn rem_pio2(x: f64) -> Option<(i32, f64, f64)> {
                 y0 = z + PIO2_2T;
                 y1 = (z - y0) + PIO2_2T;
             }
-            return Some((-1, y0, y1));
+            return (-1, y0, y1);
         }
     }
     if ix <= 0x413921fb {
@@ -1087,11 +1084,7 @@ fn rem_pio2(x: f64) -> Option<(i32, f64, f64)> {
             }
         }
         let y1 = (r - y0) - w;
-        return if hx < 0 {
-            Some((-n, -y0, -y1))
-        } else {
-            Some((n, y0, y1))
-        };
+        return if hx < 0 { (-n, -y0, -y1) } else { (n, y0, y1) };
     }
     // beyond 2^19*(pi/2): the argument is reduced exactly, as fdlibm's `__kernel_rem_pio2` does
     // to 2^-118 or better
@@ -1118,9 +1111,11 @@ fn atan_inv(n: i64, bits: usize) -> BigInt {
     sum
 }
 
-const PIO2_BITS: usize = 1500;
+/// Fixed-point scale of the tables: `2/pi` and `pi/2` are known to 1600 fractional bits, which covers
+/// the 66 24-bit chunks (`ipio2`) that fdlibm's `__kernel_rem_pio2` can ask for.
+const PIO2_BITS: usize = 1600;
 
-/// `(floor(2/pi * 2^1500), floor(pi/2 * 2^1500))`.
+/// `(floor(2/pi * 2^1600), floor(pi/2 * 2^1600))`.
 fn pio2_tables() -> &'static (BigInt, BigInt) {
     static T: std::sync::OnceLock<(BigInt, BigInt)> = std::sync::OnceLock::new();
     T.get_or_init(|| {
@@ -1140,129 +1135,275 @@ fn pio2_tables() -> &'static (BigInt, BigInt) {
     })
 }
 
-/// `x * 2^n` for a double, exact while the result is normal.
-fn ldexp(x: f64, n: i32) -> f64 {
-    let mut x = x;
-    let mut n = n;
-    while n > 500 {
-        x *= f64::from_bits(((1023 + 500) as u64) << 52);
-        n -= 500;
-    }
-    while n < -500 {
-        x *= f64::from_bits(((1023 - 500) as u64) << 52);
-        n += 500;
-    }
-    x * f64::from_bits(((1023 + n) as u64) << 52)
+/// fdlibm's `ipio2[]`: the binary expansion of `2/pi`, 24 bits per entry (66 entries).
+fn ipio2() -> &'static [i32] {
+    static T: std::sync::OnceLock<Vec<i32>> = std::sync::OnceLock::new();
+    T.get_or_init(|| {
+        let (two_over_pi, _) = pio2_tables();
+        (0..66)
+            .map(|i| {
+                two_over_pi
+                    .shr_bits(PIO2_BITS - 24 * (i + 1))
+                    .low_bits(24)
+                    .to_f64() as i32
+            })
+            .collect()
+    })
 }
 
-/// `value * 2^-scale` for a BigInt, rounded to the nearest double.
-fn big_to_f64_scaled(v: &BigInt, scale: usize) -> f64 {
-    let bl = v.bit_length();
-    let t = bl.saturating_sub(100);
-    let top = v.shr_bits(t);
-    ldexp(top.to_f64(), t as i32 - scale as i32)
+/// fdlibm's `PIo2[]`: `pi/2` in eight 24-bit pieces, as doubles.
+fn pio2_chunks() -> &'static [f64; 8] {
+    static T: std::sync::OnceLock<[f64; 8]> = std::sync::OnceLock::new();
+    T.get_or_init(|| {
+        let (_, half_pi) = pio2_tables();
+        let mut out = [0.0; 8];
+        for (k, slot) in out.iter_mut().enumerate() {
+            // the piece holds the bits of weight 2^-(24k-1) ... 2^-(24k+23) of pi/2 (for k = 0: 2^0 ... 2^-23)
+            let lowest = 23 + 24 * k;
+            let piece = half_pi.shr_bits(PIO2_BITS - lowest);
+            let piece = if k == 0 { piece } else { piece.low_bits(24) };
+            *slot = scalbn(piece.to_f64(), -(lowest as i32));
+        }
+        out
+    })
 }
 
-/// `__ieee754_rem_pio2` for large arguments: `x = n*pi/2 + y0 + y1`.
-fn rem_pio2_large(x: f64) -> Option<(i32, f64, f64)> {
-    if !x.is_finite() {
-        return None;
+/// fdlibm's `__kernel_rem_pio2` for double precision (`prec == 2`, `jk == 4`): the reduction of
+/// `x[0..nx] * 2^e0` (24-bit pieces) modulo `pi/2`; returns `n mod 8` and `y = (y0, y1)`.
+fn kernel_rem_pio2(x: &[f64], e0: i32) -> (i32, [f64; 2]) {
+    const TWO24: f64 = 16777216.0;
+    const TWON24: f64 = 5.96046447753906250000e-08;
+    const JK: usize = 4;
+    let ipio2 = ipio2();
+    let pio2 = pio2_chunks();
+    let nx = x.len();
+    let jp = JK;
+    let jx = nx - 1;
+    let jv = ((e0 - 3) / 24).max(0) as usize;
+    let mut q0 = e0 - 24 * (jv as i32 + 1);
+    let mut f = [0.0f64; 20];
+    let mut fq = [0.0f64; 20];
+    let mut q = [0.0f64; 20];
+    let mut iq = [0i32; 20];
+    // set up f[0] to f[jx+jk] where f[jx+jk] = ipio2[jv+jk]
+    for (i, slot) in f.iter_mut().enumerate().take(jx + JK + 1) {
+        let j = jv as i32 - jx as i32 + i as i32;
+        *slot = if j < 0 { 0.0 } else { ipio2[j as usize] as f64 };
     }
-    let neg = x < 0.0;
-    let bits = x.abs().to_bits();
-    let exp_bits = ((bits >> 52) & 0x7ff) as i32;
-    let frac = bits & ((1u64 << 52) - 1);
-    let m = frac | (1u64 << 52);
-    let e = exp_bits - 1075;
-    let (two_over_pi, half_pi) = pio2_tables();
-    // x * 2/pi = m * P * 2^(e - K)
-    let q = BigInt::from_u64(m).mul(two_over_pi);
-    let shift = PIO2_BITS as i32 - e;
-    if shift <= 1 {
-        return None;
+    // compute q[0], q[1], ... q[jk]
+    for i in 0..=JK {
+        let mut fw = 0.0;
+        for j in 0..=jx {
+            fw += x[j] * f[jx + i - j];
+        }
+        q[i] = fw;
     }
-    let shift = shift as usize;
-    let int_part = q.shr_bits(shift);
-    let mut n = (int_part.low_bits(3).to_f64()) as i32;
-    let frac_bits = q.low_bits(shift);
-    // round to the nearest multiple of pi/2: a fraction of one half or more carries into n
-    let mut signed_frac = frac_bits;
-    if q.bit(shift - 1) {
-        n += 1;
-        signed_frac = signed_frac.sub(&BigInt::from_i64(1).shl_bits(shift));
+    let mut jz = JK;
+    let (mut n, mut ih, mut z);
+    loop {
+        // distill q[] into iq[] reversingly
+        let mut zz = q[jz];
+        let mut j = jz;
+        let mut i = 0;
+        while j > 0 {
+            let fw = ((TWON24 * zz) as i32) as f64;
+            iq[i] = (zz - TWO24 * fw) as i32;
+            zz = q[j - 1] + fw;
+            i += 1;
+            j -= 1;
+        }
+        // compute n
+        zz = scalbn(zz, q0);
+        zz -= 8.0 * (zz * 0.125).floor();
+        n = zz as i32;
+        zz -= n as f64;
+        ih = 0;
+        if q0 > 0 {
+            let i = iq[jz - 1] >> (24 - q0);
+            n += i;
+            iq[jz - 1] -= i << (24 - q0);
+            ih = iq[jz - 1] >> (23 - q0);
+        } else if q0 == 0 {
+            ih = iq[jz - 1] >> 23;
+        } else if zz >= 0.5 {
+            ih = 2;
+        }
+        if ih > 0 {
+            // q > 0.5
+            n += 1;
+            let mut carry = 0;
+            for slot in iq.iter_mut().take(jz) {
+                let j = *slot;
+                if carry == 0 {
+                    if j != 0 {
+                        carry = 1;
+                        *slot = 0x1000000 - j;
+                    }
+                } else {
+                    *slot = 0xffffff - j;
+                }
+            }
+            // (q0 is at most 2)
+            if q0 == 1 {
+                iq[jz - 1] &= 0x7fffff;
+            } else if q0 == 2 {
+                iq[jz - 1] &= 0x3fffff;
+            }
+            if ih == 2 {
+                zz = 1.0 - zz;
+                if carry != 0 {
+                    zz -= scalbn(1.0, q0);
+                }
+            }
+        }
+        // check if recomputation is needed
+        if zz == 0.0 {
+            let mut j = 0;
+            for i in (JK..jz).rev() {
+                j |= iq[i];
+            }
+            if j == 0 {
+                let mut k = 1;
+                while iq[JK - k] == 0 {
+                    k += 1;
+                }
+                for i in jz + 1..=jz + k {
+                    f[jx + i] = ipio2[jv + i] as f64;
+                    let mut fw = 0.0;
+                    for j in 0..=jx {
+                        fw += x[j] * f[jx + i - j];
+                    }
+                    q[i] = fw;
+                }
+                jz += k;
+                continue;
+            }
+        }
+        z = zz;
+        break;
     }
-    // r = signed_frac / 2^shift * pi/2, with pi/2 = half_pi / 2^K
-    let r = signed_frac.mul(half_pi);
-    let scale = shift + PIO2_BITS;
-    let y0 = big_to_f64_scaled(&r, scale);
-    // exact y0 at the same scale
-    let y0_bits = y0.to_bits();
-    let y0_exp = ((y0_bits >> 52) & 0x7ff) as i32;
-    let y0_m = if y0_exp == 0 {
-        y0_bits & ((1u64 << 52) - 1)
+    // chop off zero terms
+    if z == 0.0 {
+        jz -= 1;
+        q0 -= 24;
+        while iq[jz] == 0 {
+            jz -= 1;
+            q0 -= 24;
+        }
     } else {
-        (y0_bits & ((1u64 << 52) - 1)) | (1u64 << 52)
-    };
-    let y0_e = if y0_exp == 0 { -1074 } else { y0_exp - 1075 };
-    let y0_big = {
-        let mag = BigInt::from_u64(y0_m);
-        let sh = y0_e as i64 + scale as i64;
-        let v = if sh >= 0 {
-            mag.shl_bits(sh as usize)
+        // break z into 24-bit if necessary
+        z = scalbn(z, -q0);
+        if z >= TWO24 {
+            let fw = ((TWON24 * z) as i32) as f64;
+            iq[jz] = (z - TWO24 * fw) as i32;
+            jz += 1;
+            q0 += 24;
+            iq[jz] = fw as i32;
         } else {
-            mag.shr_bits((-sh) as usize)
-        };
-        if y0 < 0.0 { v.neg() } else { v }
-    };
-    let y1 = big_to_f64_scaled(&r.sub(&y0_big), scale);
-    let n = n & 3;
-    Some(if neg { (-n, -y0, -y1) } else { (n, y0, y1) })
+            iq[jz] = z as i32;
+        }
+    }
+    // convert integer "bit" chunk to floating-point value
+    let mut fw = scalbn(1.0, q0);
+    for i in (0..=jz).rev() {
+        q[i] = fw * iq[i] as f64;
+        fw *= TWON24;
+    }
+    // compute PIo2[0,...,jp] * q[jz,...,0]
+    for i in (0..=jz).rev() {
+        let mut fw = 0.0;
+        let mut k = 0;
+        while k <= jp && k <= jz - i {
+            fw += pio2[k] * q[i + k];
+            k += 1;
+        }
+        fq[jz - i] = fw;
+    }
+    // compress fq[] into y[]
+    let mut fw = 0.0;
+    for i in (0..=jz).rev() {
+        fw += fq[i];
+    }
+    let y0 = if ih == 0 { fw } else { -fw };
+    let mut fw = fq[0] - fw;
+    for slot in fq.iter().take(jz + 1).skip(1) {
+        fw += *slot;
+    }
+    let y1 = if ih == 0 { fw } else { -fw };
+    (n & 7, [y0, y1])
 }
 
-pub fn sin(x: f64) -> Option<f64> {
+/// `__ieee754_rem_pio2` for large arguments (`|x| > 2^19*pi/2`): `x = n*pi/2 + y0 + y1`, by fdlibm's
+/// `__kernel_rem_pio2` (so the last bits of `y0 + y1` are fdlibm's, not those of an exact reduction).
+fn rem_pio2_large(x: f64) -> (i32, f64, f64) {
+    let hx = hi(x);
+    let ix = hx & 0x7fffffff;
+    let low = lo(x);
+    // set z = scalbn(|x|, ilogb(x) - 23)
+    let e0 = (ix >> 20) - 1046;
+    let mut z = from_words(ix - (e0 << 20), low);
+    let mut tx = [0.0f64; 3];
+    for slot in tx.iter_mut().take(2) {
+        *slot = (z as i32) as f64;
+        z = (z - *slot) * 16777216.0;
+    }
+    tx[2] = z;
+    let mut nx = 3;
+    while tx[nx - 1] == 0.0 {
+        nx -= 1;
+    }
+    let (n, y) = kernel_rem_pio2(&tx[..nx], e0);
+    if hx < 0 {
+        (-n, -y[0], -y[1])
+    } else {
+        (n, y[0], y[1])
+    }
+}
+
+pub fn sin(x: f64) -> f64 {
     let ix = hi(x) & 0x7fffffff;
     if ix <= 0x3fe921fb {
-        return Some(kernel_sin(x, 0.0, 0));
+        return kernel_sin(x, 0.0, 0);
     }
     if ix >= 0x7ff00000 {
-        return Some(f64::NAN);
+        return f64::NAN;
     }
-    let (n, y0, y1) = rem_pio2(x)?;
-    Some(match n & 3 {
+    let (n, y0, y1) = rem_pio2(x);
+    match n & 3 {
         0 => kernel_sin(y0, y1, 1),
         1 => kernel_cos(y0, y1),
         2 => -kernel_sin(y0, y1, 1),
         _ => -kernel_cos(y0, y1),
-    })
+    }
 }
 
-pub fn cos(x: f64) -> Option<f64> {
+pub fn cos(x: f64) -> f64 {
     let ix = hi(x) & 0x7fffffff;
     if ix <= 0x3fe921fb {
-        return Some(kernel_cos(x, 0.0));
+        return kernel_cos(x, 0.0);
     }
     if ix >= 0x7ff00000 {
-        return Some(f64::NAN);
+        return f64::NAN;
     }
-    let (n, y0, y1) = rem_pio2(x)?;
-    Some(match n & 3 {
+    let (n, y0, y1) = rem_pio2(x);
+    match n & 3 {
         0 => kernel_cos(y0, y1),
         1 => -kernel_sin(y0, y1, 1),
         2 => -kernel_cos(y0, y1),
         _ => kernel_sin(y0, y1, 1),
-    })
+    }
 }
 
-pub fn tan(x: f64) -> Option<f64> {
+pub fn tan(x: f64) -> f64 {
     let ix = hi(x) & 0x7fffffff;
     if ix <= 0x3fe921fb {
-        return Some(kernel_tan(x, 0.0, 1));
+        return kernel_tan(x, 0.0, 1);
     }
     if ix >= 0x7ff00000 {
-        return Some(f64::NAN);
+        return f64::NAN;
     }
-    let (n, y0, y1) = rem_pio2(x)?;
-    Some(kernel_tan(y0, y1, 1 - ((n & 1) << 1)))
+    let (n, y0, y1) = rem_pio2(x);
+    kernel_tan(y0, y1, 1 - ((n & 1) << 1))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1490,7 +1631,7 @@ pub fn pow(x: f64, y: f64) -> f64 {
     let w = v - (z - u);
     let t = z * z;
     let t1 = z - t * (P1 + t * (P2 + t * (P3 + t * (P4 + t * P5))));
-    let r = (z * t1) / (t1 - 2.0) - (w + z * w);
+    let r = (z * t1) / ((t1 - 2.0) - (w + z * w));
     let z = 1.0 - (r - z);
     let j = hi(z).wrapping_add(n << 20);
     let z = if (j >> 20) <= 0 {
@@ -1662,9 +1803,9 @@ mod tests {
     #[test]
     fn the_functions_give_v8_bits() {
         let b = |x: f64| x.to_bits();
-        assert_eq!(b(sin(1.0).unwrap()), 0x3feaed548f090cee);
-        assert_eq!(b(cos(1.0).unwrap()), 0x3fe14a280fb5068c);
-        assert_eq!(b(tan(1.0).unwrap()), 0x3ff8eb245cbee3a6);
+        assert_eq!(b(sin(1.0)), 0x3feaed548f090cee);
+        assert_eq!(b(cos(1.0)), 0x3fe14a280fb5068c);
+        assert_eq!(b(tan(1.0)), 0x3ff8eb245cbee3a6);
         assert_eq!(b(exp(2.0)), 0x401d8e64b8d4ddae);
         assert_eq!(b(exp(1.0)), std::f64::consts::E.to_bits());
         assert_eq!(b(log(10.0)), 0x40026bb1bbb55516);
@@ -1685,8 +1826,53 @@ mod tests {
 
     #[test]
     fn large_arguments_are_reduced_exactly() {
-        assert_eq!(sin(1e22).unwrap().to_bits(), 0xbfeb453ab76bf397);
-        assert_eq!(cos(1e300).unwrap().to_bits(), 0xbfe2699022adc4c1);
+        assert_eq!(sin(1e22).to_bits(), 0xbfeb453ab76bf397);
+        assert_eq!(cos(1e300).to_bits(), 0xbfe2699022adc4c1);
+    }
+
+    /// Where the last bit of `pow` depended on the order of the final steps (V8 divides by
+    /// `(t1 - 2) - (w + z*w)`), and where the reduction of a huge argument is fdlibm's, not exact.
+    #[test]
+    fn pow_and_huge_trig_arguments_follow_v8_to_the_last_bit() {
+        let b = |x: f64| x.to_bits();
+        assert_eq!(b(pow(1390.1595788339328, -10.0)), 0x3968140114895359);
+        assert_eq!(b(pow(0.4802889430356705, -11.0)), 0x40a8e75029592320);
+        assert_eq!(b(pow(-0.9459716096280109, 647.0)), 0xbcb1d0ea98c74390);
+        assert_eq!(
+            b(pow(3.1348210489773254, 1.5707963267948966)),
+            0x40181263a6d387e0
+        );
+        assert_eq!(b(pow(1e-16, 18.0)), 0x04237d99cc506d56);
+        assert_eq!(b(cos(-4.666990253616808e13)), 0x3fe591d4a55f4797);
+        assert_eq!(b(cos(5.098799143560834e179)), 0xbfe7e8ff6ee7361a);
+        assert_eq!(b(sin(9.089771518928655e186)), 0x3fe6921623a1b063);
+        assert_eq!(b(tan(2.1788128984255924e215)), 0xbff61c7da249b261);
+        assert_eq!(b(tan(2.3774756018282627e12)), 0xbff6fdb49ff949a5);
+        // the sign and the quadrant of a huge negative argument
+        assert_eq!(b(sin(-1e300)), (-sin(1e300)).to_bits());
+        assert!(sin(f64::INFINITY).is_nan());
+    }
+
+    #[test]
+    fn the_reduction_tables_are_fdlibms() {
+        assert_eq!(
+            &ipio2()[..6],
+            &[0xA2F983, 0x6E4E44, 0x1529FC, 0x2757D1, 0xF534DD, 0xC0DB62]
+        );
+        assert_eq!(ipio2().len(), 66);
+        assert_eq!(
+            *pio2_chunks(),
+            [
+                1.57079625129699707031e+00,
+                7.54978941586159635335e-08,
+                5.39030252995776476554e-15,
+                3.28200341580791294123e-22,
+                1.27065575308067607349e-29,
+                1.22933308981111328932e-36,
+                2.73370053816464559624e-44,
+                2.16741683877804819444e-51
+            ]
+        );
     }
 
     #[test]
@@ -1698,5 +1884,23 @@ mod tests {
         assert_eq!(f16round(1.337), 1.3369140625);
         assert_eq!(max2(-0.0, 0.0).to_bits(), 0.0f64.to_bits());
         assert_eq!(min2(0.0, -0.0).to_bits(), (-0.0f64).to_bits());
+    }
+
+    /// IEEE 754 binary16 rounding (`Math.f16round` exists from V8 13, which the reference Node 22 lacks).
+    #[test]
+    fn f16round_rounds_to_half_precision() {
+        assert_eq!(f16round(65504.0), 65504.0);
+        assert_eq!(f16round(65519.99), 65504.0);
+        assert_eq!(f16round(65520.0), f64::INFINITY);
+        assert_eq!(f16round(-1e10), f64::NEG_INFINITY);
+        assert_eq!(f16round(2f64.powi(-24)), 2f64.powi(-24));
+        assert_eq!(f16round(2f64.powi(-25)), 0.0);
+        assert_eq!(f16round(1.5 * 2f64.powi(-25)), 2f64.powi(-24));
+        assert_eq!(f16round(2f64.powi(-14)), 2f64.powi(-14));
+        assert_eq!(f16round(1.0009765625), 1.0009765625);
+        assert_eq!(f16round(1.00048828125), 1.0);
+        assert_eq!(f16round(1.00146484375), 1.001953125);
+        assert!(f16round(f64::NAN).is_nan());
+        assert!(f16round(-0.0).is_sign_negative());
     }
 }

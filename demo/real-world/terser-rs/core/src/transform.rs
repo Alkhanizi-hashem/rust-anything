@@ -89,7 +89,7 @@ impl<'a, S> TreeTransformer<'a, S> {
         after: Option<impl Fn(&mut TreeTransformer<'a, S>, &Node, bool) -> Option<Out> + 'a>,
     ) -> Self {
         TreeTransformer {
-            state: WalkState::new(),
+            state: WalkState::default(),
             user,
             before: before.map(|f| Rc::new(f) as BeforeFn<'a, S>),
             after: after.map(|f| Rc::new(f) as AfterFn<'a, S>),
@@ -98,7 +98,7 @@ impl<'a, S> TreeTransformer<'a, S> {
     /// A transformer without callbacks (`new TreeTransformer()`): the identity transform.
     pub fn plain(user: S) -> Self {
         TreeTransformer {
-            state: WalkState::new(),
+            state: WalkState::default(),
             user,
             before: None,
             after: None,
@@ -110,7 +110,7 @@ impl<'a, S> TreeTransformer<'a, S> {
         before: impl Fn(&mut TreeTransformer<'a, S>, &Node, bool) -> Option<Out> + 'a,
     ) -> Self {
         TreeTransformer {
-            state: WalkState::new(),
+            state: WalkState::default(),
             user,
             before: Some(Rc::new(before)),
             after: None,
@@ -123,7 +123,7 @@ impl<'a, S> TreeTransformer<'a, S> {
         after: impl Fn(&mut TreeTransformer<'a, S>, &Node, bool) -> Option<Out> + 'a,
     ) -> Self {
         TreeTransformer {
-            state: WalkState::new(),
+            state: WalkState::default(),
             user,
             before: Some(Rc::new(before)),
             after: Some(Rc::new(after)),

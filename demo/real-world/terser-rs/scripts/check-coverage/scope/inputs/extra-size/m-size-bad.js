@@ -1,0 +1,3 @@
+//@mutate nodes.forEach(x => { if (x instanceof A.AST_DotHash) x.property = undefined; if (x instanceof A.AST_Dot && x.property === "bad") x.property = undefined; if (x instanceof A.AST_String && x.value === "bad") x.value = undefined; if (x instanceof A.AST_Number && x.value === 7) x.value = "str"; if (x instanceof A.AST_BigInt && x.value === "9") x.value = undefined; if (x instanceof A.AST_Call && x.args.length === 3) x.args = undefined; if (x instanceof A.AST_Sequence && x.expressions.length === 4) x.expressions = null; if (x instanceof A.AST_TemplateSegment) x.value = 5; if (x instanceof A.AST_RegExp) x.value = "re"; });
+class K { #p = 1; m(o) { return o.#p; } }
+a.bad; "bad"; 7; 9n; f(1, 2, 3); (a, b, c, d); `x${y}z`; /ab/g; a.b.c; "ok"; 8; 

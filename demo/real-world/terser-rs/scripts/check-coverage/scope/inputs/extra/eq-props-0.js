@@ -1,0 +1,14 @@
+a.b;
+a.b;
+a.c;
+a?.b;
+a.b?.c;
+a['b'];
+a[b];
+a?.[b];
+a.b();
+a.b(c);
+a.b(c, d);
+a?.b();
+new a;
+new a();

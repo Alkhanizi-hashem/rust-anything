@@ -26,6 +26,10 @@ pub struct JsFunc {
 #[derive(Default)]
 pub struct JsObject {
     pub props: Vec<(Rc<str>, Ev)>,
+    /// The prototype is not `Object.prototype` (or an object that inherits from it): `{__proto__: null}`.
+    /// Terser's evaluator throws or does something unusual with such an object when it calls a method
+    /// on it or converts it, so the calls on it are left alone.
+    pub exotic_proto: bool,
 }
 
 impl JsObject {
@@ -87,6 +91,9 @@ pub enum Ev {
     Global(&'static str),
     /// `const nullish = Symbol(...)`.
     Nullish,
+    /// A hole of an array (`Array(3)`, which `[].constructor(3)` makes): an element that is not
+    /// there. It only ever lives inside an `Ev::Array`; reading it gives `undefined`.
+    Hole,
 }
 
 impl Ev {
@@ -102,16 +109,6 @@ impl Ev {
     pub fn big(b: BigInt) -> Ev {
         Ev::Big(Rc::new(b))
     }
-    /// `x instanceof AST_Node`.
-    pub fn is_node(&self) -> bool {
-        matches!(self, Ev::Node(_))
-    }
-    pub fn as_node(&self) -> Option<&Node> {
-        match self {
-            Ev::Node(n) => Some(n),
-            _ => None,
-        }
-    }
     /// `value === node`.
     pub fn is_same_node(&self, n: &Node) -> bool {
         matches!(self, Ev::Node(m) if m.same(n))
@@ -119,12 +116,6 @@ impl Ev {
     pub fn as_str(&self) -> Option<&str> {
         match self {
             Ev::Str(s) => Some(s),
-            _ => None,
-        }
-    }
-    pub fn as_num(&self) -> Option<f64> {
-        match self {
-            Ev::Num(n) => Some(*n),
             _ => None,
         }
     }
@@ -138,7 +129,7 @@ impl Ev {
     /// JS truthiness (a node is an object, so truthy).
     pub fn truthy(&self) -> bool {
         match self {
-            Ev::Undef | Ev::Null | Ev::Nullish => false,
+            Ev::Undef | Ev::Null | Ev::Nullish | Ev::Hole => false,
             Ev::Bool(b) => *b,
             Ev::Num(n) => !(*n == 0.0 || n.is_nan()),
             Ev::Str(s) => !s.is_empty(),
@@ -149,7 +140,7 @@ impl Ev {
     /// `typeof x`.
     pub fn type_of(&self) -> &'static str {
         match self {
-            Ev::Undef => "undefined",
+            Ev::Undef | Ev::Hole => "undefined",
             Ev::Null => "object",
             Ev::Bool(_) => "boolean",
             Ev::Num(_) => "number",
@@ -218,6 +209,74 @@ pub fn is_js_whitespace(c: char) -> bool {
     )
 }
 
+/// The shortest digits that read back as the positive finite `x`, and the decimal exponent of the
+/// first one (`x = d.ddd * 10^exp`), as V8's `DoubleToCString` produces them. Rust's `{:e}` gives the
+/// closest of the shortest candidates, and rounds a tie *up*; V8's bignum algorithm rounds the last digit
+/// *to even* when `x` lies exactly half-way between two candidates (`1646771811201719.25` is
+/// `1646771811201719.2` there). Such a tie needs the exact decimal expansion to be one digit longer
+/// than the shortest one, so it can only happen for 16 or more digits and a few fraction bits.
+pub fn shortest_digits(x: f64) -> (String, i64) {
+    let sci = format!("{:e}", x);
+    // `{:e}` always has the shape `d.ddde-5`
+    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
+    let exp: i64 = exp.parse().unwrap_or(0);
+    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let digits = digits.trim_end_matches('0');
+    let digits = if digits.is_empty() { "0" } else { digits };
+    if digits.len() >= 16
+        && let Some(down) = tie_candidate(x, digits, exp)
+    {
+        return (down, exp);
+    }
+    (digits.to_string(), exp)
+}
+
+/// When `x` is exactly half-way between the shortest `digits` (rounded up by Rust) and the digits one
+/// unit lower, the lower candidate if its last digit is even (V8's choice) and it reads back as `x`.
+fn tie_candidate(x: f64, digits: &str, exp: i64) -> Option<String> {
+    let bits = x.to_bits();
+    let mut e = ((bits >> 52) & 0x7ff) as i64;
+    let mut m = bits & ((1u64 << 52) - 1);
+    if e == 0 {
+        e = -1074;
+    } else {
+        m |= 1u64 << 52;
+        e -= 1075;
+    }
+    while m.is_multiple_of(2) && e < 0 {
+        m /= 2;
+        e += 1;
+    }
+    // the exact decimal expansion `exact * 10^-scale`, when it fits in 128 bits
+    let (exact, scale): (u128, i64) = if e >= 0 {
+        if e > 70 {
+            return None;
+        }
+        ((m as u128) << e, 0)
+    } else {
+        if -e > 32 {
+            return None;
+        }
+        ((m as u128) * 5u128.pow((-e) as u32), -e)
+    };
+    let text = exact.to_string();
+    let exact_exp = text.len() as i64 - 1 - scale;
+    let trimmed = text.trim_end_matches('0');
+    let k = digits.len();
+    if exact_exp != exp || trimmed.len() != k + 1 || !trimmed.ends_with('5') {
+        return None;
+    }
+    let down = &trimmed[..k];
+    if down.as_bytes()[k - 1] % 2 != 0 {
+        return None;
+    }
+    let candidate = down.trim_end_matches('0');
+    let back: f64 = format!("{}e{}", candidate, exp - candidate.len() as i64 + 1)
+        .parse()
+        .ok()?;
+    (back == x).then(|| candidate.to_string())
+}
+
 /// `String(x)` for a number: `Number::toString`.
 pub fn number_to_string(x: f64) -> String {
     if x.is_nan() {
@@ -232,16 +291,8 @@ pub fn number_to_string(x: f64) -> String {
     if x.fract() == 0.0 && x.abs() < 9007199254740992.0 {
         return (x as i64).to_string();
     }
-    // Rust's `{:e}` is the shortest digit string that reads back as `x`, the closest one when several
-    // exist, as V8 prints them.
-    let sci = format!("{:e}", x.abs());
-    let (mantissa, exp) = match sci.split_once('e') {
-        Some((m, e)) => (m, e.parse::<i64>().unwrap_or(0)),
-        None => (sci.as_str(), 0),
-    };
-    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
-    let digits = digits.trim_end_matches('0');
-    let digits = if digits.is_empty() { "0" } else { digits };
+    let (digits, exp) = shortest_digits(x.abs());
+    let digits = digits.as_str();
     let k = digits.len() as i64;
     let n = exp + 1;
     let mut out = String::with_capacity(digits.len() + 8);
@@ -603,7 +654,7 @@ pub fn array_join(items: &[Ev], sep: &str) -> String {
             out.push_str(sep);
         }
         match it {
-            Ev::Undef | Ev::Null => {}
+            Ev::Undef | Ev::Null | Ev::Hole => {}
             other => out.push_str(&to_js_string(other)),
         }
     }
@@ -613,7 +664,7 @@ pub fn array_join(items: &[Ev], sep: &str) -> String {
 /// `String(x)` for any value (an object goes through `ToPrimitive`).
 pub fn to_js_string(v: &Ev) -> String {
     match v {
-        Ev::Undef => "undefined".into(),
+        Ev::Undef | Ev::Hole => "undefined".into(),
         Ev::Null => "null".into(),
         Ev::Bool(b) => b.to_string(),
         Ev::Num(n) => number_to_string(*n),
@@ -628,6 +679,15 @@ pub fn to_js_string(v: &Ev) -> String {
             other => format!("function {other}() {{ [native code] }}"),
         },
         Ev::Nullish => "Symbol(This AST_Chain is nullish)".into(),
+    }
+}
+
+/// An element of an array as a value: a hole reads as `undefined`.
+pub fn element_value(e: &Ev) -> Ev {
+    if matches!(e, Ev::Hole) {
+        Ev::Undef
+    } else {
+        e.clone()
     }
 }
 
@@ -694,11 +754,7 @@ pub fn loose_equals(a: &Ev, b: &Ev) -> bool {
             BigInt::parse(s).is_some_and(|y| x.compare(&y) == Ordering::Equal)
         }
         (Ev::Big(x), Ev::Num(y)) | (Ev::Num(y), Ev::Big(x)) => {
-            y.is_finite() && y.fract() == 0.0 && x.to_f64() == *y && {
-                // exact comparison through the decimal text of the integer
-                let z = BigInt::parse(&format!("{y:.0}")).unwrap_or_default();
-                x.compare(&z) == Ordering::Equal
-            }
+            x.compare_f64(*y) == Some(Ordering::Equal)
         }
         (Ev::Bool(x), other) => loose_equals(&Ev::Num(if *x { 1.0 } else { 0.0 }), other),
         (other, Ev::Bool(y)) => loose_equals(other, &Ev::Num(if *y { 1.0 } else { 0.0 })),
@@ -743,7 +799,6 @@ fn is_less_than(x: &Ev, y: &Ev) -> Result<Option<bool>, Thrown> {
         return Ok(Some(compare_strings(a, b) == Ordering::Less));
     }
     match (&px, &py) {
-        (Ev::Big(a), Ev::Big(b)) => return Ok(Some(a.compare(b) == Ordering::Less)),
         (Ev::Big(a), Ev::Str(s)) => {
             return Ok(BigInt::parse(s).map(|b| a.compare(&b) == Ordering::Less));
         }
@@ -752,17 +807,11 @@ fn is_less_than(x: &Ev, y: &Ev) -> Result<Option<bool>, Thrown> {
         }
         (Ev::Big(a), other) => {
             let n = to_number(other)?;
-            if n.is_nan() {
-                return Ok(None);
-            }
-            return Ok(Some(a.to_f64() < n));
+            return Ok(a.compare_f64(n).map(|o| o == Ordering::Less));
         }
         (other, Ev::Big(b)) => {
             let n = to_number(other)?;
-            if n.is_nan() {
-                return Ok(None);
-            }
-            return Ok(Some(n < b.to_f64()));
+            return Ok(b.compare_f64(n).map(|o| o == Ordering::Greater));
         }
         _ => {}
     }
@@ -898,6 +947,75 @@ mod tests {
         );
     }
 
+    /// V8 rounds the last digit to even when the number is exactly half-way between two shortest
+    /// candidates (Rust's `{:e}` rounds up).
+    #[test]
+    #[allow(clippy::excessive_precision)]
+    fn half_way_digits_round_to_even() {
+        assert_eq!(number_to_string(1646771811201719.25), "1646771811201719.2");
+        assert_eq!(number_to_string(-8999916512158.3125), "-8999916512158.312");
+        assert_eq!(number_to_string(1646771811201719.75), "1646771811201719.8");
+        assert_eq!(
+            shortest_digits(1214463687185186.25),
+            ("12144636871851862".to_string(), 15)
+        );
+        assert_eq!(
+            shortest_digits(1214463687185186.75),
+            ("12144636871851868".to_string(), 15)
+        );
+        assert_eq!(number_to_string(9007199254740994.0), "9007199254740994");
+        assert_eq!(
+            number_to_string(1.7976931348623157e308),
+            "1.7976931348623157e+308"
+        );
+        assert_eq!(number_to_string(2f64.powi(70)), "1.1805916207174113e+21");
+        assert_eq!(number_to_string(0.1 + 0.7), "0.7999999999999999");
+        assert_eq!(
+            number_to_string(2.225073858507201e-308),
+            "2.225073858507201e-308"
+        );
+        assert_eq!(number_to_string(-5e-324), "-5e-324");
+    }
+
+    #[test]
+    fn bigints_compare_with_numbers_exactly() {
+        let big = |t: &str| Ev::big(BigInt::parse(t).unwrap());
+        let n = |x: f64| Ev::Num(x);
+        let r = |op: &str, a: &Ev, b: &Ev| binary_op(op, a, b).ok().map(|v| to_js_string(&v));
+        assert_eq!(
+            r("<", &n(9007199254740992.0), &big("9007199254740993")).as_deref(),
+            Some("true")
+        );
+        assert_eq!(
+            r(">=", &n(9007199254740992.0), &big("9007199254740993")).as_deref(),
+            Some("false")
+        );
+        assert_eq!(r("<", &big("1"), &n(1.5)).as_deref(), Some("true"));
+        assert_eq!(r(">", &big("-1"), &n(-1.5)).as_deref(), Some("true"));
+        assert_eq!(r("<", &big("5"), &n(f64::NAN)).as_deref(), Some("false"));
+        assert_eq!(
+            r("<", &big("5"), &n(f64::INFINITY)).as_deref(),
+            Some("true")
+        );
+        assert_eq!(
+            r("<", &n(f64::NEG_INFINITY), &big("5")).as_deref(),
+            Some("true")
+        );
+        assert_eq!(
+            r("==", &big("9007199254740993"), &n(9007199254740992.0)).as_deref(),
+            Some("false")
+        );
+        assert_eq!(r("==", &big("2"), &n(2.0)).as_deref(), Some("true"));
+        assert_eq!(r("==", &big("0"), &n(-0.0)).as_deref(), Some("true"));
+        assert_eq!(r("==", &big("2"), &n(2.5)).as_deref(), Some("false"));
+        assert_eq!(
+            r("==", &big("16"), &Ev::str("0x10")).as_deref(),
+            Some("true")
+        );
+        assert_eq!(r("<", &big("16"), &Ev::str("x")).as_deref(), Some("false"));
+        assert!(r("+", &big("1"), &n(1.0)).is_none());
+    }
+
     #[test]
     fn strings_read_as_numbers() {
         assert_eq!(string_to_number(" 12 "), 12.0);
@@ -951,5 +1069,66 @@ mod tests {
         assert_eq!(regexp_source_for_display("a/b"), "a\\/b");
         assert_eq!(regexp_source_for_display("[/]"), "[/]");
         assert_eq!(regexp_source_for_display("a\\/b"), "a\\/b");
+    }
+
+    #[test]
+    fn typeof_and_identity_of_every_kind_of_value() {
+        let f = Ev::Func(Rc::new(JsFunc {
+            node: Node::new(crate::kinds::Kind::Function, &[]),
+        }));
+        let g = Ev::Func(Rc::new(JsFunc {
+            node: Node::new(crate::kinds::Kind::Function, &[]),
+        }));
+        assert_eq!(f.type_of(), "function");
+        assert!(f.same_object(&f.clone()));
+        assert!(!f.same_object(&g));
+        assert!(strict_equals(&f, &f.clone()));
+        assert!(!strict_equals(&f, &g));
+        // `typeof Math`, `typeof Array`... (Node says object, function, function, function, function)
+        for (name, ty) in [
+            ("Math", "object"),
+            ("Array", "function"),
+            ("Number", "function"),
+            ("Object", "function"),
+            ("String", "function"),
+        ] {
+            assert_eq!(Ev::Global(name).type_of(), ty, "{name}");
+            assert!(Ev::Global(name).same_object(&Ev::Global(name)));
+            assert!(Ev::Global(name).has_identity());
+        }
+        assert!(!Ev::Global("Math").same_object(&Ev::Global("Array")));
+        assert_eq!(Ev::Null.type_of(), "object");
+        assert_eq!(Ev::Nullish.type_of(), "symbol");
+        assert!(Ev::str("a").as_str() == Some("a") && Ev::Num(1.0).as_str().is_none());
+        assert_eq!(to_js_string(&Ev::Global("Math")), "[object Math]");
+        assert_eq!(
+            to_js_string(&Ev::Global("Array")),
+            "function Array() { [native code] }"
+        );
+        assert_eq!(
+            to_js_string(&Ev::Nullish),
+            "Symbol(This AST_Chain is nullish)"
+        );
+        assert!(strict_equals(&Ev::Nullish, &Ev::Nullish));
+        assert!(!strict_equals(&Ev::Nullish, &Ev::Undef));
+        assert!(to_number(&Ev::Nullish).is_err());
+        // a node is an object, so two nodes are the same when they are the same node
+        let n = Node::new(crate::kinds::Kind::Number, &[]);
+        assert!(Ev::Node(n.clone()).same_object(&Ev::Node(n.clone())));
+        assert!(!Ev::Node(n).same_object(&Ev::Node(Node::new(crate::kinds::Kind::Number, &[]))));
+        assert!(!Ev::Num(1.0).same_object(&Ev::Num(1.0)));
+    }
+
+    #[test]
+    fn regexp_sources_escape_line_terminators_as_v8_does() {
+        // `new RegExp("a\nb").source` is `a\nb` (backslash, n), and so on
+        assert_eq!(regexp_source_for_display("a\nb"), "a\\nb");
+        assert_eq!(regexp_source_for_display("a\rb"), "a\\rb");
+        assert_eq!(regexp_source_for_display("a\u{2028}"), "a\\u2028");
+        assert_eq!(regexp_source_for_display("a\u{2029}"), "a\\u2029");
+        assert_eq!(regexp_source_for_display("\\\n"), "\\n");
+        assert_eq!(regexp_source_for_display("\\\r"), "\\r");
+        assert_eq!(regexp_source_for_display("\\\u{2028}"), "\\u2028");
+        assert_eq!(regexp_source_for_display("\\\u{2029}"), "\\u2029");
     }
 }
