@@ -1088,6 +1088,38 @@ public class Totals {
     }
 
     #[test]
+    fn a_method_that_touches_a_static_mutable_field_stays_in_java() {
+        // Issue #745, remaining part: a `static` field that is not `final` is state two copies
+        // would each own.
+        let source = "package a;\n\
+             public class Counter {\n\
+             public static final int LIMIT = 3;\n\
+             static int calls = 0;\n\
+             public static int bump() { calls = calls + 1; return calls; }\n\
+             public static void reset() { Counter.calls++; }\n\
+             public static int plain(int calls) { return calls + LIMIT; }\n\
+             }\n";
+        let fns = exports("src/a/Counter.java", source);
+        let reason = |name: &str| {
+            fns.iter()
+                .find(|f| f.name == name)
+                .and_then(|f| f.blocker.clone())
+        };
+        for name in ["bump", "reset"] {
+            assert_eq!(
+                reason(name).as_deref(),
+                Some("reads app state (the static field `calls`)"),
+                "{name}: {fns:?}"
+            );
+        }
+        assert_eq!(
+            reason("plain"),
+            None,
+            "a parameter of the same name shadows the field, and a `final` field is not state"
+        );
+    }
+
+    #[test]
     fn maps_types() {
         assert_eq!(java_to_ts("List<String>").unwrap(), "string[]");
         assert_eq!(
