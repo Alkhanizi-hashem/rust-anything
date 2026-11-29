@@ -1195,6 +1195,43 @@ impl<'a> Resolver<'a> {
         });
     }
 
+    /// `Resolver.resolveExpr`: a function that computes the expression. The errors it reports are
+    /// the ones added to the lexer's list since `before`.
+    pub fn resolve_expr(&mut self, expr: &Expr) {
+        let frame = self.new_frame();
+        // for bindings in list comprehensions
+        self.push_local_block(BlockKind::Expr, frame, None);
+        self.visit_expr(expr);
+        self.pop_local_block();
+        let (line, column) = self.location(expr.start());
+        let id = self.next_function_id;
+        self.next_function_id += 1;
+        self.functions.push(FunctionInfo {
+            name: u("<expr>"),
+            line,
+            column,
+            function_id: id,
+            num_bindings_in_file: self.bindings.len() as i64,
+            param_names: Vec::new(),
+            has_varargs: false,
+            has_kwargs: false,
+            num_keyword_only: 0,
+            locals: self.frames[frame].clone(),
+            cell_indices: self.frames[frame]
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| self.bindings[**b].scope == Scope::Cell)
+                .map(|(i, _)| i)
+                .collect(),
+            freevars: Vec::new(),
+            globals: self.globals.clone(),
+            is_toplevel: true,
+            mutation_free: !self.saw_possible_mutation_at_top_level,
+            body_len: 1,
+            doc: None,
+        });
+    }
+
     fn check_load_after_statement(&mut self, statements: &[Stmt]) {
         let mut first_statement: Option<&Stmt> = None;
         for statement in statements {
@@ -1270,4 +1307,58 @@ fn documentation(body: &[Stmt]) -> Option<Units> {
         Some(Stmt::Expr(Expr::Str(s))) => Some(s.value.clone()),
         _ => None,
     }
+}
+
+/// The `F` line `ResolverDump` writes for a function.
+pub fn describe(out: &mut String, f: &FunctionInfo, bindings: &[Binding]) {
+    use super::dump::quote;
+    use std::fmt::Write;
+    let list = |ids: &[usize]| {
+        ids.iter()
+            .map(|&b| {
+                let b = &bindings[b];
+                format!("{}.{}.{}", b.scope.name(), b.index, b.id)
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let params = f
+        .param_names
+        .iter()
+        .map(|n| n.as_ref().map_or("nil".to_string(), |n| quote(n)))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let cells = f
+        .cell_indices
+        .iter()
+        .map(|i| i.to_string())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let globals = f
+        .globals
+        .iter()
+        .map(|g| quote(g))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let _ = writeln!(
+        out,
+        "F {} {}:{} id={} bindings={} params=[{}] varargs={} kwargs={} kwonly={} locals=[{}] cells=[{}] free=[{}] globals=[{}] toplevel={} pure={} body={} doc={}",
+        quote(&f.name),
+        f.line,
+        f.column,
+        f.function_id,
+        f.num_bindings_in_file,
+        params,
+        f.has_varargs,
+        f.has_kwargs,
+        f.num_keyword_only,
+        list(&f.locals),
+        cells,
+        list(&f.freevars),
+        globals,
+        f.is_toplevel,
+        f.mutation_free,
+        f.body_len,
+        f.doc.as_ref().map_or("nil".to_string(), |d| quote(d)),
+    );
 }

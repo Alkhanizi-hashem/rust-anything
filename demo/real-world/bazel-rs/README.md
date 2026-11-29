@@ -1,9 +1,9 @@
 # bazel-rs
 
 A first slice of [Bazel](https://github.com/bazelbuild/bazel) (Apache-2.0) in Rust, through
-rust-anything, nine units: `net.starlark.java.spelling.SpellChecker`, the "did you mean 'x'?" suggester of
+rust-anything, ten units: `net.starlark.java.spelling.SpellChecker`, the "did you mean 'x'?" suggester of
 Starlark's error messages (56 lines, three static functions), and `lib/util/StringUtilities` (five of
-its six functions; `joinLines` is overloaded and stays in Java). This is nine units, not a port of
+its six functions; `joinLines` is overloaded and stays in Java). This is ten units, not a port of
 Bazel (546k lines of Java and tests).
 
 ## What was run
@@ -208,6 +208,22 @@ and the suggestions of 33 different names match. It only matters for names of at
 exclusive), which is why the first tie cases, written with two-letter names, showed nothing.
 
 Not done for the resolver: it is not behind Bazel's `Resolver.resolveFile`, so Bazel's `ResolverTest` does not run on it (as for the parser); the type tagger, the type checker and `Types` are not ported.
+
+### Program (`program-rs`, `net.starlark.java.syntax.Program`)
+
+2026-11-29. `ProgramDump.compile` runs `Program.compileFile` (parse, resolve, refuse any error) or `Program.compileExpr` (parse an expression, resolve it with
+`Resolver.resolveExpr`) and writes `FAIL` and the errors, or `OK pure`, the loads with their locations, the doc comments of globals, the doc comment lines
+no global uses, and the program's function. The port (140 lines on top of the resolver's) also gave the resolver its expression mode (`resolve_expr`,
+a function named `<expr>`), which `ResolverDump` does not reach.
+
+| Step | Result |
+| --- | --- |
+| `record` (committed set) | 2,507 cases: the resolver's inputs as files, about 80 expressions (including ones that do not parse or resolve and ones with doc comments) in two option sets, and doc comment, load and top-level mutation programs |
+| `diff` | 2,507/2,507 match |
+| Corpus | 7,149/7,149 match (files of the clone, mutated copies, string literals of Bazel's tests) |
+| `fuzz` seeds 11, 22, 33 | 175, 191, 183 fresh cases match |
+| `gate` | passes (140 lines of Rust for 186 of Java) |
+| Break the port once | nine one-line breaks (unused-doc-line rule, the `pure` flag in both modes, load column, expression parse mode, the `#:` prefix test, the expression function's location, body size, mutation flag, `mode` guard): each fails 8 to 560 cases |
 
 ## Not done
 

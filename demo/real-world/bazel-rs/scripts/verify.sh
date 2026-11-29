@@ -174,3 +174,17 @@ rust-anything record "$crate" --count 50 --inputs "$work/resolver-inputs/inputs-
 rust-anything diff "$crate"
 rust-anything record "$crate" --inputs "$crate/inputs.jsonl"   # back to the committed set
 unset JDK_JAVAC_OPTIONS JDK_JAVA_OPTIONS
+
+# Program (net.starlark.java.syntax): compileFile and compileExpr of the resolver's inputs, with loads and doc comments.
+crate="$dest/rust/program-rs"
+export JDK_JAVAC_OPTIONS="--release 21 --enable-preview" JDK_JAVA_OPTIONS="--enable-preview"
+python3 "$here/gen_from_parser_inputs.py" program "$work/parser-inputs" "$work/program-inputs"
+rust-anything record "$crate" --inputs "$crate/inputs.jsonl"
+rust-anything build "$crate"
+rust-anything diff "$crate"
+rust-anything gate "$crate"
+for seed in 11 22 33; do rust-anything fuzz "$crate" --seed "$seed"; done
+rust-anything record "$crate" --count 50 --inputs "$work/program-inputs/inputs-corpus.jsonl"
+rust-anything diff "$crate"
+rust-anything record "$crate" --inputs "$crate/inputs.jsonl"   # back to the committed set
+unset JDK_JAVAC_OPTIONS JDK_JAVA_OPTIONS

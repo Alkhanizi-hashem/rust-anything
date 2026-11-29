@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Bazel's Starlark `Program` (`compileFile`, `compileExpr`) ported (`demo/real-world/bazel-rs/program-rs`) with the resolver's expression mode: 2,507/2,507 recorded cases and 7,149/7,149 over Bazel's Starlark files match.
 - Bazel's Starlark resolver ported (`demo/real-world/bazel-rs/resolver-rs`), compared with the Java `Resolver` through a dump of every binding, function and error: 2,375/2,375 recorded cases and 7,152/7,152 over Bazel's Starlark files match, spelling-suggestion ties included (the port reproduces the iteration order of Java's `HashSet`).
 - Bazel's Starlark node printer and the `toString` overrides of its expression nodes ported (`demo/real-world/bazel-rs/nodeprinter-rs`, sharing the parser port's tree by path): 4,341/4,341 recorded cases and 7,116/7,116 over Bazel's Starlark files match.
 - Bazel's Starlark parser ported (`demo/real-world/bazel-rs/parser-rs`), compared with the Java `Parser` through a dump of the tree, comments and errors: 6,237/6,237 recorded cases and 11,137/11,137 over all of Bazel's Starlark files, mutations of them and the string literals of its tests match. It is not wired behind Bazel's `StarlarkFile.parse`; its comparison found a `NullPointerException` in Bazel's `Parameter.Star.getEndOffset()` for a bare `*`.

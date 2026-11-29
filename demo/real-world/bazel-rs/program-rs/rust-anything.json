@@ -1,0 +1,85 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "<the original sources; see demo/real-world/README.md>",
+  "unit": "src/main/java/net/starlark/java/syntax/ProgramDump.java",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "program-rs",
+  "exports": [
+    {
+      "name": "compile",
+      "file": "src/main/java/net/starlark/java/syntax/ProgramDump.java",
+      "line": 17,
+      "params": [
+        {
+          "name": "source",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "typeSyntax",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "boolean"
+        },
+        {
+          "name": "tolerate",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "boolean"
+        },
+        {
+          "name": "resolveTypeSyntax",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "boolean"
+        },
+        {
+          "name": "loadBindsGlobally",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "boolean"
+        },
+        {
+          "name": "allowToplevelRebinding",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "boolean"
+        },
+        {
+          "name": "requireLoadFirst",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "boolean"
+        },
+        {
+          "name": "mode",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "net.starlark.java.syntax.ProgramDump.compile(String source, boolean typeSyntax, boolean tolerate, boolean resolveTypeSyntax, boolean loadBindsGlobally, boolean allowToplevelRebinding, boolean requireLoadFirst, int mode)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "counts_also": [
+    "src/main/java/net/starlark/java/syntax/Program.java"
+  ]
+}

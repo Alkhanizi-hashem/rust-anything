@@ -21,6 +21,10 @@ public final class ResolverDump {
           "None", "True", "False", "len", "print", "range", "str", "int", "list", "dict", "type", "fail",
           "native", "glob", "select", "depset", "provider", "G1", "G2", "existing");
 
+  static Resolver.Module module() {
+    return new TestModule();
+  }
+
   private static final class TestModule implements Resolver.Module {
     @Override
     public Resolver.Scope resolve(String name, boolean resolveTypeSyntax)
@@ -89,7 +93,7 @@ public final class ResolverDump {
             .requireLoadStatementsFirst(requireLoadFirst)
             .build();
     StarlarkFile file = StarlarkFile.parse(ParserInput.fromString(source, "f"), options);
-    Resolver.resolveFile(file, new TestModule());
+    Resolver.resolveFile(file, module());
     StringBuilder out = new StringBuilder();
     ParserDump.withBindings = true;
     try {
@@ -143,7 +147,7 @@ public final class ResolverDump {
     out.append(']');
   }
 
-  private static void function(StringBuilder out, Resolver.Function f) {
+  static void function(StringBuilder out, Resolver.Function f) {
     if (f == null) {
       out.append("F -\n"); // a def or lambda the resolver did not reach
       return;

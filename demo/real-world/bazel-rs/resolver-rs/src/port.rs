@@ -108,56 +108,8 @@ fn run(
         d.out.push('\n');
     }
     let mut out = std::mem::take(&mut d.out);
-    let describe = |out: &mut String, f: &resolver::FunctionInfo| {
-        let list = |ids: &[usize]| {
-            ids.iter()
-                .map(|&b| {
-                    let b = &bindings[b];
-                    format!("{}.{}.{}", b.scope.name(), b.index, b.id)
-                })
-                .collect::<Vec<_>>()
-                .join(" ")
-        };
-        let params = f
-            .param_names
-            .iter()
-            .map(|n| n.as_ref().map_or("nil".to_string(), |n| dump::quote(n)))
-            .collect::<Vec<_>>()
-            .join(" ");
-        let cells = f
-            .cell_indices
-            .iter()
-            .map(|i| i.to_string())
-            .collect::<Vec<_>>()
-            .join(" ");
-        let globals = f
-            .globals
-            .iter()
-            .map(|g| dump::quote(g))
-            .collect::<Vec<_>>()
-            .join(" ");
-        let _ = writeln!(
-            out,
-            "F {} {}:{} id={} bindings={} params=[{}] varargs={} kwargs={} kwonly={} locals=[{}] cells=[{}] free=[{}] globals=[{}] toplevel={} pure={} body={} doc={}",
-            dump::quote(&f.name),
-            f.line,
-            f.column,
-            f.function_id,
-            f.num_bindings_in_file,
-            params,
-            f.has_varargs,
-            f.has_kwargs,
-            f.num_keyword_only,
-            list(&f.locals),
-            cells,
-            list(&f.freevars),
-            globals,
-            f.is_toplevel,
-            f.mutation_free,
-            f.body_len,
-            f.doc.as_ref().map_or("nil".to_string(), |d| dump::quote(d)),
-        );
-    };
+    let describe =
+        |out: &mut String, f: &resolver::FunctionInfo| resolver::describe(out, f, &bindings);
     describe(&mut out, functions.last().expect("the toplevel function"));
     let mut order: Vec<Option<usize>> = Vec::new();
     for s in &statements {
