@@ -78,9 +78,16 @@ fn check(checks: &[Check], name: &str) -> Option<(bool, String)> {
 }
 
 fn gate_with(dir: &Path, held_out_cases: usize) -> Vec<Check> {
-    gate::gate_with(dir, &[], &GateOptions { held_out_cases })
-        .unwrap()
-        .checks
+    gate::gate_with(
+        dir,
+        &[],
+        &GateOptions {
+            held_out_cases,
+            ..GateOptions::default()
+        },
+    )
+    .unwrap()
+    .checks
 }
 
 #[test]
