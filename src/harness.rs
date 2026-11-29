@@ -57,7 +57,7 @@ const STRINGS: &[&str] = &[
     "e\u{301}",
     "\u{FEFF}bom",
 ];
-const JSON_VALUES: &str =
+pub(crate) const JSON_VALUES: &str =
     r#"[null, true, 0, "x", [], {}, {"a": "b"}, {"a": {"b": "c"}}, ["a", 1]]"#;
 
 #[derive(Debug, Serialize)]
@@ -67,6 +67,8 @@ pub struct RecordOutcome {
     pub errors: usize,
     /// Cases from the semantic traps (added to the generated ones for every function).
     pub traps: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub nested: usize,
     pub per_function: BTreeMap<String, usize>,
     /// Functions in files that use regexes: their string parameters also got the regex traps.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -175,11 +177,15 @@ fn python_types(root: &Path, file: &str) -> Vec<LocalType> {
 }
 
 /// Generates the cases a recording runs, shared by the host and on-device drivers.
-fn generate_cases(
-    opts: &RecordOptions,
-    manifest: &Manifest,
-) -> Result<(Vec<Value>, usize, Vec<String>)> {
-    generate_cases_salted(opts, manifest, 0)
+fn generate_cases(opts: &RecordOptions, manifest: &Manifest) -> Result<Generated> {
+    generate_cases_salted(opts, manifest, 0, &[])
+}
+
+pub(crate) struct Generated {
+    pub cases: Vec<Value>,
+    pub traps: usize,
+    pub regex_functions: Vec<String>,
+    pub nested: usize,
 }
 
 /// [`generate_cases`] with the generator's seeds mixed with `salt`. A non-zero salt gives fresh
@@ -188,8 +194,10 @@ pub(crate) fn generate_cases_salted(
     opts: &RecordOptions,
     manifest: &Manifest,
     salt: u64,
-) -> Result<(Vec<Value>, usize, Vec<String>)> {
+    seeds: &[Value],
+) -> Result<Generated> {
     let mut cases: Vec<Value> = Vec::new();
+    let mut inputs: Vec<Value> = Vec::new();
     let module_for = |file: &str| -> Result<String> {
         let path = match opts.module {
             Some(m) => m
@@ -367,11 +375,33 @@ pub(crate) fn generate_cases_salted(
                 obj.remove("kwargs");
             }
             case["module"] = Value::String(module_for(&f.file)?);
+            inputs.push(case.clone());
             cases.push(case);
         }
     }
+    let local = crate::pin::supported(manifest)
+        && crate::pin::load(opts.crate_dir).ok().flatten().is_some();
+    let seeds = if salt == 0 { &inputs[..] } else { seeds };
+    let mut nested = 0;
+    for mut case in crate::nested::cases(seeds, opts.count, salt, local) {
+        let Some(f) = manifest
+            .exports
+            .iter()
+            .find(|f| case["fn"].as_str() == Some(f.name.as_str()))
+        else {
+            continue;
+        };
+        case["module"] = Value::String(module_for(&f.file)?);
+        cases.push(case);
+        nested += 1;
+    }
 
-    Ok((cases, traps, regex_functions))
+    Ok(Generated {
+        cases,
+        traps,
+        regex_functions,
+        nested,
+    })
 }
 
 /// `--module` names a JS module the original is imported from, so only a TS/JS crate can
@@ -525,7 +555,12 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
     };
     let manifest = Manifest::load(opts.crate_dir)?;
     check_module(opts.module, &manifest)?;
-    let (cases, traps, regex_functions) = generate_cases(opts, &manifest)?;
+    let Generated {
+        cases,
+        traps,
+        regex_functions,
+        nested,
+    } = generate_cases(opts, &manifest)?;
 
     let timed_out_path = opts.crate_dir.join(WORK_DIR).join(TIMED_OUT);
     let _ = std::fs::remove_file(&timed_out_path);
@@ -536,6 +571,7 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
     let coverage = crate::recording::node_coverage(&coverage_dir, &manifest);
     crate::recording::save_fingerprint(opts.crate_dir, &manifest, coverage.as_ref())?;
     let mut outcome = summarize(opts, &out, traps, regex_functions, coverage)?;
+    outcome.nested = nested;
     outcome.pinned = crate::pin::load(opts.crate_dir)?.filter(|_| crate::pin::supported(&manifest));
     Ok(outcome)
 }
@@ -582,11 +618,18 @@ pub fn record_android(opts: &RecordOptions, device: Option<&str>) -> Result<Reco
     check_count(opts)?;
     let manifest = Manifest::load(opts.crate_dir)?;
     check_module(opts.module, &manifest)?;
-    let (cases, traps, regex_functions) = generate_cases(opts, &manifest)?;
+    let Generated {
+        cases,
+        traps,
+        regex_functions,
+        nested,
+    } = generate_cases(opts, &manifest)?;
     let _ = std::fs::remove_file(opts.crate_dir.join(WORK_DIR).join(TIMED_OUT));
     let out = crate::android_device::record(opts.crate_dir, &manifest, &cases, device)?;
     crate::recording::save_fingerprint(opts.crate_dir, &manifest, None)?;
-    summarize(opts, &out, traps, regex_functions, None)
+    let mut outcome = summarize(opts, &out, traps, regex_functions, None)?;
+    outcome.nested = nested;
+    Ok(outcome)
 }
 
 fn summarize(
@@ -624,6 +667,7 @@ fn summarize(
         cases: count,
         errors,
         traps,
+        nested: 0,
         per_function,
         regex_functions,
         timed_out: timed_out
@@ -1674,7 +1718,7 @@ const PATHS: &[&str] = &[
 
 /// The semantic traps for a value of type `t`: what most often behaves differently once ported
 /// (string length and case, signed division and overflow, float printing, map and sort order).
-fn trap_values(t: &RType) -> Vec<Value> {
+pub(crate) fn trap_values(t: &RType) -> Vec<Value> {
     match t {
         RType::Str => crate::app::STRING_TRAPS
             .iter()
@@ -2135,7 +2179,7 @@ fn shaped(s: &Shape, types: &[LocalType], rng: &mut Rng, depth: usize) -> Value 
     }
 }
 
-fn value(t: &RType, rng: &mut Rng) -> Value {
+pub(crate) fn value(t: &RType, rng: &mut Rng) -> Value {
     match t {
         RType::Str => {
             let a = STRINGS[rng.below(STRINGS.len())];
@@ -2215,14 +2259,14 @@ fn value(t: &RType, rng: &mut Rng) -> Value {
 }
 
 /// xorshift64*: deterministic, so a recording is reproducible.
-struct Rng(u64);
+pub(crate) struct Rng(u64);
 
 impl Rng {
-    fn new(seed: u64) -> Self {
+    pub(crate) fn new(seed: u64) -> Self {
         Self(seed | 1)
     }
 
-    fn below(&mut self, n: usize) -> usize {
+    pub(crate) fn below(&mut self, n: usize) -> usize {
         if n == 0 {
             return 0;
         }

@@ -64,6 +64,7 @@ pub mod mcp;
 pub mod mcp_prompts;
 pub mod mime;
 pub mod mismatch;
+pub(crate) mod nested;
 pub mod package;
 pub mod pin;
 pub mod port_map;

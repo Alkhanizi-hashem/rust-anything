@@ -109,6 +109,8 @@ rust-anything record <crate>                   # the original's behavior on edge
   functions becomes a case; the source is restored afterwards.
 - Add real-world inputs with `--inputs cases.jsonl` (`{"fn": name, "args": [...]}` per line) when
   the generated ones cannot reach the interesting paths (structured arguments, domain strings).
+  A string argument there that holds JSON or base64 JSON gets cases with its inner values changed
+  (dates in other shapes, numbers, strings), and `fuzz` varies them further.
 - If the original has no tests, `record` is the characterization suite: keep `cases.jsonl`.
 
 **A port keeps behavior, bugs included.** Port a known bug as it is, and fix it in its own change

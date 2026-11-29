@@ -369,3 +369,153 @@ fn unsupported_bridge_names_the_language_and_the_bridge_in_words() {
         "{c_abi}"
     );
 }
+
+const PAYLOAD_TS: &str = r#"export function payloadDate(raw: string): string | null {
+  try {
+    const at = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")).at;
+    const ms = Date.parse(at);
+    return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+  } catch { return null; }
+}
+"#;
+
+const ISO_ONLY_PORT: &str = r#"#![forbid(unsafe_code)]
+
+fn b64url(s: &str) -> Option<Vec<u8>> {
+    let a = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let (mut acc, mut bits, mut out) = (0u32, 0u32, Vec::new());
+    for c in s.bytes() {
+        let v = a.iter().position(|&x| x == c)? as u32;
+        acc = (acc << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+        }
+    }
+    Some(out)
+}
+
+fn days(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
+    era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468
+}
+
+fn iso(s: &str) -> Option<String> {
+    let b = s.as_bytes();
+    if b.len() < 20 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || *b.last()? != b'Z' {
+        return None;
+    }
+    let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
+    let (y, mo, d, h, mi, se) = (n(0..4)?, n(5..7)?, n(8..10)?, n(11..13)?, n(14..16)?, n(17..19)?);
+    let ms = if b[19] == b'.' { n(20..23)? } else { 0 };
+    if !(1..=12).contains(&mo) || !(1..=31).contains(&d) || h > 23 || mi > 59 || se > 59 {
+        return None;
+    }
+    let t = days(y, mo, d) * 86_400_000 + ((h * 60 + mi) * 60 + se) * 1000 + ms;
+    let dd = t.div_euclid(86_400_000);
+    let r = t.rem_euclid(86_400_000);
+    let z = dd + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let mon = if mp < 10 { mp + 3 } else { mp - 9 };
+    let yr = yoe + era * 400 + i64::from(mon <= 2);
+    Some(format!(
+        "{yr:04}-{mon:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
+        r / 3_600_000,
+        r / 60_000 % 60,
+        r / 1000 % 60,
+        r % 1000
+    ))
+}
+
+pub fn payload_date(raw: String) -> Result<Option<String>, String> {
+    let Some(bytes) = b64url(&raw) else { return Ok(None) };
+    let text = String::from_utf8_lossy(&bytes);
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return Ok(None) };
+    Ok(v.get("at").and_then(|a| a.as_str()).and_then(iso))
+}
+"#;
+
+fn inner_at(raw: &serde_json::Value) -> Option<String> {
+    let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let (mut acc, mut bits, mut bytes) = (0u32, 0u32, Vec::new());
+    for c in raw.as_str()?.bytes() {
+        acc = (acc << 6) | alphabet.iter().position(|&x| x == c)? as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            bytes.push((acc >> bits) as u8);
+        }
+    }
+    let payload: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    payload["at"].as_str().map(str::to_string)
+}
+
+fn missed_dates(mismatches: &[serde_json::Value]) -> Vec<String> {
+    mismatches
+        .iter()
+        .filter(|m| m["fn"] == "payloadDate" && m["expected"]["ok"].is_string())
+        .filter_map(|m| inner_at(&m["args"][0]))
+        .collect()
+}
+
+#[test]
+fn record_and_fuzz_vary_a_date_inside_a_base64url_json_argument() {
+    if !common::have("node") {
+        return;
+    }
+    let (repo, dir) = bridged("payload", "payload.ts", PAYLOAD_TS, ISO_ONLY_PORT);
+    let inputs = repo.join("inputs.jsonl");
+    std::fs::write(
+        &inputs,
+        "{\"fn\":\"payloadDate\",\"args\":[\"eyJhdCI6IjIwMjYtMTEtMjVUMTA6MDA6MDBaIn0\"]}\n",
+    )
+    .unwrap();
+    harness::record(&RecordOptions {
+        crate_dir: &dir,
+        count: 20,
+        inputs: Some(&inputs),
+        module: None,
+        resolve_from: None,
+        node_args: &[],
+        sandbox: false,
+    })
+    .unwrap();
+    harness::build(&dir).unwrap();
+    let recorded = diff(&dir);
+    let missed = missed_dates(&recorded.mismatches);
+    assert!(
+        recorded.failed > 0 && !missed.is_empty(),
+        "the recording varies the date inside the payload: {:?}",
+        recorded.mismatches
+    );
+
+    std::fs::write(
+        dir.join(harness::CASES),
+        std::fs::read_to_string(&inputs)
+            .unwrap()
+            .replace("]}", "],\"ok\":\"2026-11-25T10:00:00.000Z\"}"),
+    )
+    .unwrap();
+    let out = Command::new(CLI)
+        .args(["fuzz", "--seed", "1", "--cases", "30", "--json"])
+        .arg(&dir)
+        .output()
+        .unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout)
+        .unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&out.stderr)));
+    let fuzzed = missed_dates(report["mismatches"].as_array().unwrap());
+    assert!(
+        report["failed"].as_u64().unwrap() > 0 && !fuzzed.is_empty(),
+        "fuzz varies the date inside a recorded payload: {report}"
+    );
+    std::fs::remove_dir_all(&repo).unwrap();
+}

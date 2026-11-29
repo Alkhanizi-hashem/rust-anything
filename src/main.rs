@@ -1248,6 +1248,13 @@ fn run() -> Result<ExitCode> {
                     rust_anything::pin::FILE
                 );
             }
+            if outcome.nested > 0 {
+                say!(
+                    "{} change values inside string arguments that hold JSON or base64 JSON \
+                     (dates in other shapes, numbers, strings)",
+                    counted(outcome.nested, "case")
+                );
+            }
             if !outcome.regex_functions.is_empty() {
                 say!(
                     "Regex traps (non-ASCII \\w, \\b and case folding) added for: {}",

@@ -161,8 +161,10 @@ pub fn fuzz(opts: &FuzzOptions) -> Result<FuzzOutcome> {
     let seed = opts.seed.unwrap_or_else(random_seed);
     let recording = crate_dir.join(CASES);
     let original = std::fs::read_to_string(&recording).unwrap_or_default();
-    let mut seen: HashSet<String> = lines(&original)
-        .filter_map(|(_, c)| case_keys(&c).into_iter().next())
+    let recorded: Vec<Value> = lines(&original).map(|(_, c)| c).collect();
+    let mut seen: HashSet<String> = recorded
+        .iter()
+        .filter_map(|c| case_keys(c).into_iter().next())
         .collect();
     let record_opts = RecordOptions {
         crate_dir: &crate_dir,
@@ -201,8 +203,10 @@ pub fn fuzz(opts: &FuzzOptions) -> Result<FuzzOutcome> {
         loop {
             let salt = splitmix(seed.wrapping_add(outcome.rounds)) | 0x100;
             outcome.rounds += 1;
-            let (generated, _, _) = harness::generate_cases_salted(&record_opts, &manifest, salt)?;
+            let generated =
+                harness::generate_cases_salted(&record_opts, &manifest, salt, &recorded)?;
             let fresh: Vec<Value> = generated
+                .cases
                 .into_iter()
                 .filter(|c| {
                     case_keys(c)

@@ -12,6 +12,13 @@
   changes to `src/` gained nothing. `new` and `spec_check` are MCP tools, the skill has a
   `new-app.md`, and `rules` writes `spec/RULES.md` in such an app. Design and later slices
   (libraries, servers, a reference program as the oracle): `docs/proposals/new-apps.md`.
+- `record` and `fuzz` reach values inside encoded string arguments. When a recorded argument is
+  JSON, or base64 or base64url JSON (a token payload), `record` adds cases with each inner value
+  changed (dates in the shapes JS's `Date.parse` and other runtimes accept, numbers, strings,
+  `null`) and encoded back the same way, and `fuzz` changes them at random from the recorded
+  cases. An ISO-only port of a date inside base64url JSON that passed 212/212 now fails 21 of
+  244 recorded cases and about 100 of 310 fresh ones per `fuzz` round. Dates without a time zone
+  are sent only with `--pin-clock` (#679).
 - Java and Kotlin: `bridge` keeps a function that reads app state in the original, with the reason
   in the CLI output and the crate's README: a singleton reached through a static accessor
   (``reads app state (`LocaleManager.instance`)``, `getInstance()` too) or, in Java, a static
