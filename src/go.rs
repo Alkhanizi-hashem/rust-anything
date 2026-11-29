@@ -507,7 +507,7 @@ pub fn go(opts: &Options) -> Result<Outcome> {
 
     let mut out = if crate::enable::is_supported(&manifest) {
         let on = crate::enable::enable(&crate_dir)?;
-        crate::audit::switched(&crate_dir, "go", &on, None, false);
+        crate::audit::switched(&crate_dir, "go", &on, None, false, &[]);
         say(
             &mut steps,
             format!(

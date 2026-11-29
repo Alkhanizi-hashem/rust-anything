@@ -51,10 +51,22 @@ pub fn fingerprint(m: &Manifest) -> Option<(String, usize)> {
         let relative = file.strip_prefix(&m.root).unwrap_or(file);
         eat(relative.to_string_lossy().replace('\\', "/").as_bytes());
         eat(&[0]);
-        eat(&std::fs::read(file).ok()?);
+        eat(&original_bytes(file, &m.crate_name)?);
         eat(&[0]);
     }
     Some((format!("{hash:016x}"), files.len()))
+}
+
+/// The file as the original wrote it: without the block `enable` put there, so switching a unit
+/// on or off never makes its recording look stale (`disable` restores the file byte for byte).
+fn original_bytes(file: &Path, crate_name: &str) -> Option<Vec<u8>> {
+    let bytes = std::fs::read(file).ok()?;
+    if let Ok(text) = std::str::from_utf8(&bytes)
+        && let Some(restored) = crate::enable::remove(text, crate_name)
+    {
+        return Some(restored.into_bytes());
+    }
+    Some(bytes)
 }
 
 /// FNV-1a over the first `n` lines of `cases.jsonl`, each with its line end.
@@ -77,6 +89,12 @@ pub fn save_fingerprint(crate_dir: &Path, m: &Manifest, coverage: Option<&Value>
         return Ok(());
     };
     let mut saved = json!({ "unit": m.unit, "files": files, "fingerprint": hash });
+    // What the comparison allowed when the recording was made: a later change to either setting
+    // (a hand edit of rust-anything.json) fails `verify` instead of loosening every diff.
+    saved["loosened"] = json!({
+        "float_tolerance": m.float_tolerance,
+        "ignore_key_order": m.ignore_key_order,
+    });
     if let Ok(text) = std::fs::read_to_string(crate_dir.join(crate::harness::CASES)) {
         let n = text.lines().count();
         saved["cases"] = json!(n);
@@ -330,6 +348,254 @@ pub fn cases_tampered(crate_dir: &Path) -> Option<String> {
             n
         )
     })
+}
+
+/// What `verify` found out about a recording.
+#[derive(Debug, Default, Clone, serde::Serialize)]
+pub struct Verification {
+    /// Reasons the recording cannot be trusted; any one fails the caller.
+    pub problems: Vec<String>,
+    /// Things the verdict must say although they do not fail it (a legacy recording, a check
+    /// that could not run).
+    pub notes: Vec<String>,
+    /// Recorded cases in `cases.jsonl`.
+    pub cases: usize,
+    /// Cases `record` asked the generator for and cases it could not record, when `record` said
+    /// (`generated` and `dropped` in `recorded-from.json`; `None` in an older recording).
+    pub generated: Option<u64>,
+    pub dropped: Option<u64>,
+    /// The recording is marked as one made before fingerprints, so the stale and edit checks did
+    /// not run.
+    pub legacy: bool,
+}
+
+impl Verification {
+    pub fn ok(&self) -> bool {
+        self.problems.is_empty()
+    }
+
+    /// The problems as one error text for a command that refuses to go on.
+    pub fn refusal(&self) -> String {
+        self.problems.join("\n")
+    }
+}
+
+/// What a caller allows `verify` to let through, each of which the verdict then prints.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct VerifyOptions {
+    /// Also fail an exported function or class with no recorded case (gate, enable).
+    pub per_export: bool,
+    /// `record` dropped this many cases and the caller has looked at them
+    /// (`gate --accept-dropped N`).
+    pub accept_dropped: Option<u64>,
+}
+
+/// Marks a recording made before `recorded-from.json` kept fingerprints: `"legacy_recording":
+/// true` in `rust-anything.json`. The recording is then used as it is and every verdict says so.
+fn legacy_marked(crate_dir: &Path) -> bool {
+    std::fs::read_to_string(crate_dir.join(crate::bridge::MANIFEST))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .is_some_and(|m| m["legacy_recording"].as_bool() == Some(true))
+}
+
+/// Whether the recording can be trusted: `recorded-from.json` is there and readable, the original
+/// has not changed since, no recorded line was edited or removed, the recording is not empty, no
+/// case was dropped, and with `per_export` every exported function has a case. A missing or
+/// unreadable `recorded-from.json` is a failure, not "nothing to check": deleting it must not
+/// switch the other checks off. `Verification::default()` (no problem) when there is no
+/// `cases.jsonl` at all; the caller reports "no recorded cases" itself.
+pub fn verify(crate_dir: &Path, m: &Manifest, opts: VerifyOptions) -> Verification {
+    let mut v = Verification::default();
+    let Ok(text) = std::fs::read_to_string(crate_dir.join(crate::harness::CASES)) else {
+        return v;
+    };
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    v.cases = lines.len();
+    let dir = crate_dir.display();
+    let legacy = legacy_marked(crate_dir);
+    let saved: Option<Value> = std::fs::read_to_string(crate_dir.join(RECORDED_FROM))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok());
+    let unverifiable = |what: &str| {
+        format!(
+            "{what}, so the recording cannot be verified: the original may have changed or \
+             {} may have been edited. Run `rust-anything record {dir}` again; only a recording \
+             made by an older rust-anything may be marked `\"legacy_recording\": true` in {}",
+            crate::harness::CASES,
+            crate::bridge::MANIFEST
+        )
+    };
+    match &saved {
+        None => {
+            if legacy {
+                v.legacy = true;
+            } else {
+                v.problems.push(unverifiable(&format!(
+                    "{RECORDED_FROM} is missing or unreadable"
+                )));
+            }
+        }
+        Some(saved) => {
+            v.generated = saved["generated"].as_u64();
+            v.dropped = saved["dropped"].as_u64();
+            let has_hash = saved["fingerprint"].is_string()
+                && saved["cases"].is_u64()
+                && saved["cases_hash"].is_string();
+            if !has_hash {
+                if legacy {
+                    v.legacy = true;
+                } else {
+                    v.problems.push(unverifiable(&format!(
+                        "{RECORDED_FROM} has no fingerprint or case hash"
+                    )));
+                }
+            } else {
+                match fingerprint(m) {
+                    None => v.notes.push(format!(
+                        "the original unit {} was not found, so the stale-recording check did not run",
+                        m.unit
+                    )),
+                    Some((now, _)) if saved["fingerprint"].as_str() != Some(now.as_str()) => {
+                        v.problems.push(format!(
+                            "{} changed since it was recorded: re-run `rust-anything record {dir}` so the \
+                             port is checked against what the original does now",
+                            m.unit
+                        ));
+                    }
+                    Some(_) => {}
+                }
+                let n = usize::try_from(saved["cases"].as_u64().unwrap_or(0)).unwrap_or(0);
+                let hash = saved["cases_hash"].as_str().unwrap_or_default();
+                if text.lines().count() < n || cases_hash(&text, n) != hash {
+                    v.problems.push(format!(
+                        "{} changed since `record` wrote it: its {n} recorded lines were edited or \
+                         removed (appending cases is fine); record again instead of editing the \
+                         recording",
+                        crate::harness::CASES
+                    ));
+                }
+            }
+            if let Some(was) = saved["loosened"].as_object() {
+                let tolerance = was.get("float_tolerance").and_then(Value::as_f64);
+                let key_order = was.get("ignore_key_order").and_then(Value::as_bool) == Some(true);
+                if tolerance != m.float_tolerance || key_order != m.ignore_key_order {
+                    v.problems.push(format!(
+                        "the comparison was loosened after `record`: float tolerance {} -> {}, key \
+                         order ignored {key_order} -> {}; record again with the setting you mean, \
+                         so the recording and its verdicts agree",
+                        tolerance.map_or("none".into(), |t| t.to_string()),
+                        m.float_tolerance.map_or("none".into(), |t| t.to_string()),
+                        m.ignore_key_order
+                    ));
+                }
+            }
+        }
+    }
+    if lines.is_empty() {
+        v.problems.push(format!(
+            "{} holds no recorded case: run `rust-anything record {dir}` (a port checked against \
+             nothing proves nothing)",
+            crate::harness::CASES
+        ));
+    }
+    if let Some(dropped) = v.dropped.filter(|d| *d > opts.accept_dropped.unwrap_or(0)) {
+        v.problems.push(format!(
+            "`record` could not record {dropped} of the {} cases it generated (the driver could not \
+             encode, decode or finish them), so the port is not checked on them: change the inputs \
+             or the original so they record, then `rust-anything record {dir}` again; if you have \
+             looked at them and they cannot be recorded, `gate --accept-dropped {dropped}` says so \
+             in the verdict and the audit log",
+            v.generated
+                .map_or_else(|| "some".to_string(), |g| g.to_string())
+        ));
+    }
+    if opts.per_export && !lines.is_empty() {
+        let mut have_fn = std::collections::BTreeSet::new();
+        let mut have_class = std::collections::BTreeSet::new();
+        for line in &lines {
+            if let Ok(case) = crate::harness::parse_deep(line) {
+                if let Some(f) = case["fn"].as_str() {
+                    have_fn.insert(f.to_string());
+                }
+                if let Some(c) = case["class"].as_str() {
+                    have_class.insert(c.to_string());
+                }
+            }
+        }
+        let missing: Vec<&str> = m
+            .exports
+            .iter()
+            .map(|f| f.name.as_str())
+            .filter(|n| !have_fn.contains(*n))
+            .chain(
+                m.classes
+                    .iter()
+                    .map(|c| c.name.as_str())
+                    .filter(|n| !have_class.contains(*n)),
+            )
+            .collect();
+        if !missing.is_empty() {
+            v.problems.push(format!(
+                "no recorded case for {}: a port nothing checks proves nothing; give inputs with \
+                 `rust-anything record {dir} --inputs <file>`, or keep the function in the original",
+                missing.join(", ")
+            ));
+        }
+    }
+    if v.legacy {
+        v.notes.push(
+            "legacy recording: no fingerprint or case hash, so the stale and edited-recording \
+             checks did not run"
+                .into(),
+        );
+    }
+    v
+}
+
+/// The comparison settings a recording is judged under, for the first lines of every verdict.
+#[derive(Debug, Default, Clone, PartialEq, serde::Serialize)]
+pub struct Loosening {
+    pub float_tolerance: Option<f64>,
+    pub ignore_key_order: bool,
+    /// Entries in `known-diffs.jsonl`.
+    pub known_diffs: usize,
+}
+
+impl Loosening {
+    pub fn read(crate_dir: &Path) -> Self {
+        let m = Manifest::load(crate_dir).ok();
+        Self {
+            float_tolerance: m.as_ref().and_then(|m| m.float_tolerance),
+            ignore_key_order: m.as_ref().is_some_and(|m| m.ignore_key_order),
+            known_diffs: known_diffs(crate_dir).map_or(0, |e| e.len()),
+        }
+    }
+
+    pub fn is_exact(&self) -> bool {
+        self.float_tolerance.is_none() && !self.ignore_key_order && self.known_diffs == 0
+    }
+
+    /// `comparison: exact`, or what was loosened.
+    pub fn line(&self) -> String {
+        if self.is_exact() {
+            return "comparison: exact".into();
+        }
+        let mut parts = Vec::new();
+        if let Some(t) = self.float_tolerance {
+            parts.push(format!("float tolerance {t}"));
+        }
+        if self.ignore_key_order {
+            parts.push("key order ignored".into());
+        }
+        if self.known_diffs > 0 {
+            parts.push(format!(
+                "{} in {KNOWN_DIFFS}",
+                crate::report::count(self.known_diffs, "known difference")
+            ));
+        }
+        format!("comparison loosened: {}", parts.join(", "))
+    }
 }
 
 const HISTORY: &str = ".rust-anything/diff-history.jsonl";

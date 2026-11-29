@@ -145,6 +145,9 @@ enum Cmd {
         /// below 1), e.g. 1e-9 for numeric code. Saved with the crate for diff and gate; 0 removes it.
         #[arg(long, allow_negative_numbers = true)]
         float_tolerance: Option<f64>,
+        /// Allow a --float-tolerance above 1e-6, which forgives differences that are not rounding.
+        #[arg(long)]
+        allow_large_tolerance: bool,
         /// Compare objects regardless of key order, now and in every later `diff`, `gate`, `enable`
         /// and `report`. `--no-ignore-key-order` saves the opposite.
         #[arg(long, overrides_with = "no_ignore_key_order")]
@@ -227,6 +230,9 @@ enum Cmd {
         /// Floats match within this tolerance for this run (the one saved by `record` otherwise).
         #[arg(long, allow_negative_numbers = true)]
         float_tolerance: Option<f64>,
+        /// Allow a --float-tolerance above 1e-6, which forgives differences that are not rounding.
+        #[arg(long)]
+        allow_large_tolerance: bool,
         /// Print mismatches as shapes only: where they differ, types, lengths and hashes, never
         /// values or arguments; safe to paste into an issue or hand to another agent.
         #[arg(long)]
@@ -421,6 +427,16 @@ enum Cmd {
         /// Extra arguments for node, e.g. `--node-arg=--import=tsx`.
         #[arg(long = "node-arg", allow_hyphen_values = true)]
         node_args: Vec<String>,
+        /// You have read the entries of known-diffs.jsonl (this many): cases they accept count
+        /// as matches. Without it, entries added since the last passing gate fail the gate.
+        #[arg(long, value_name = "N")]
+        accept_known_diffs: Option<usize>,
+        /// The recording has fewer cases than at the last passing gate, and that is meant.
+        #[arg(long)]
+        accept_smaller_recording: bool,
+        /// `record` could not record this many generated cases, and you have looked at them.
+        #[arg(long, value_name = "N")]
+        accept_dropped: Option<u64>,
     },
     /// 6. Lay out installable packages and a CI workflow for every platform; never publishes.
     Package {
@@ -1035,6 +1051,7 @@ fn run() -> Result<ExitCode> {
             resolve_from,
             node_args,
             float_tolerance,
+            allow_large_tolerance,
             ignore_key_order,
             no_ignore_key_order,
             from_tests,
@@ -1063,7 +1080,7 @@ fn run() -> Result<ExitCode> {
                  --from-tests"
             );
             let float_tolerance = float_tolerance
-                .map(rust_anything::tolerance::check)
+                .map(|t| rust_anything::tolerance::check_bounded(t, allow_large_tolerance))
                 .transpose()?;
             let inputs = if from_tests {
                 let c = rust_anything::from_tests::capture(&crate_dir, &test_command)?;
@@ -1227,6 +1244,7 @@ fn run() -> Result<ExitCode> {
             module,
             ignore_key_order,
             float_tolerance,
+            allow_large_tolerance,
             redact,
             json,
             node_args,
@@ -1234,7 +1252,7 @@ fn run() -> Result<ExitCode> {
             // A bad tolerance is refused before anything is read or run, as
             // `record` and `app record` do.
             if let Some(t) = float_tolerance {
-                rust_anything::tolerance::check(t)?;
+                rust_anything::tolerance::check_bounded(t, allow_large_tolerance)?;
             }
             // The same missing-folder hint the other commands give before they
             // read the manifest. Otherwise a missing crate reaches the harness
@@ -1267,19 +1285,40 @@ fn run() -> Result<ExitCode> {
             if redact {
                 rust_anything::mismatch::redact_diff(&mut d);
             }
-            let stale = rust_anything::bridge::Manifest::load(&crate_dir)
+            // The same recording checks as `gate`: a recording whose fingerprint file is gone,
+            // whose original changed, or whose lines were edited says nothing about the port.
+            let verified = rust_anything::bridge::Manifest::load(&crate_dir)
                 .ok()
-                .and_then(|m| rust_anything::recording::stale(&crate_dir, &m));
+                .map(|m| {
+                    rust_anything::recording::verify(
+                        &crate_dir,
+                        &m,
+                        rust_anything::recording::VerifyOptions::default(),
+                    )
+                })
+                .unwrap_or_default();
+            let mut loosening = rust_anything::recording::Loosening::read(&crate_dir);
+            if let Some(t) = float_tolerance {
+                loosening.float_tolerance = (t > 0.0).then_some(t);
+            }
+            loosening.ignore_key_order |= ignore_key_order;
             if json {
-                say!("{}", serde_json::to_string_pretty(&d)?);
+                let mut report = serde_json::to_value(&d)?;
+                report["comparison"] = serde_json::to_value(&loosening)?;
+                report["recording"] = serde_json::to_value(&verified)?;
+                say!("{}", serde_json::to_string_pretty(&report)?);
             } else {
-                if let Some(why) = &stale {
-                    say!("Stale recording: {why}");
+                say!("{}", loosening.line());
+                for why in &verified.problems {
+                    say!("Recording problem: {why}");
+                }
+                for note in &verified.notes {
+                    say!("Note: {note}");
                 }
                 if d.accepted > 0 {
                     say!(
-                        "{}/{} cases match ({} by {})",
-                        d.passed,
+                        "{}/{} cases match exactly, {} accepted as known differences ({})",
+                        d.passed - d.accepted.min(d.passed),
                         d.total,
                         d.accepted,
                         rust_anything::recording::KNOWN_DIFFS
@@ -1342,7 +1381,7 @@ fn run() -> Result<ExitCode> {
                     }
                 }
             }
-            if d.failed > 0 || stale.is_some() {
+            if d.failed > 0 || !verified.ok() {
                 return Ok(ExitCode::FAILURE);
             }
         }
@@ -1531,6 +1570,9 @@ fn run() -> Result<ExitCode> {
             // An unsupported crate gets the shadow-module error before any build or diff.
             let manifest = bridge::Manifest::load(&crate_dir)?;
             rust_anything::enable::supported(&manifest)?;
+            // The recording and the cheat guard first, as `gate` reads them: a switch-on must not
+            // be easier to get than a passing gate.
+            let mut notes = rust_anything::enable::guard(&crate_dir, &manifest, force)?;
             let diff_opts = harness::DiffOptions {
                 crate_dir: &crate_dir,
                 module: None,
@@ -1538,17 +1580,23 @@ fn run() -> Result<ExitCode> {
                 node_args: &[],
                 float_tolerance: None,
             };
-            let on = if partial || (!only.is_empty() && !force) {
+            let mut on = if partial || (!only.is_empty() && !force) {
                 harness::build(&crate_dir)?;
                 let (d, counts) = harness::diff_full_with_counts(&diff_opts)?;
+                rust_anything::enable::guard_cases(
+                    &crate_dir, d.accepted, d.total, force, &mut notes,
+                )?;
                 let manifest = bridge::Manifest::load(&crate_dir)?;
                 let (selected, skipped) =
                     rust_anything::enable::select_matching(&manifest, &d, &counts, &only)?;
                 rust_anything::enable::enable_only(&crate_dir, Some(&selected), &skipped)?
             } else if !only.is_empty() {
+                notes.push("forced: the recorded cases were not diffed first".into());
                 rust_anything::enable::enable_only(&crate_dir, Some(&only), &[])?
             } else {
-                if !force {
+                if force {
+                    notes.push("forced: the recorded cases were not diffed first".into());
+                } else {
                     harness::build(&crate_dir)?;
                     let d = harness::diff(&diff_opts)?;
                     if d.failed > 0 || !d.missing.is_empty() {
@@ -1558,9 +1606,13 @@ fn run() -> Result<ExitCode> {
                             d.total
                         );
                     }
+                    rust_anything::enable::guard_cases(
+                        &crate_dir, d.accepted, d.total, force, &mut notes,
+                    )?;
                 }
                 rust_anything::enable::enable(&crate_dir)?
             };
+            on.notes = notes;
             let selection = if partial {
                 Some("partial")
             } else if only.is_empty() {
@@ -1568,10 +1620,17 @@ fn run() -> Result<ExitCode> {
             } else {
                 Some("only")
             };
-            rust_anything::audit::switched(&crate_dir, "enable", &on, selection, force);
+            rust_anything::audit::switched(&crate_dir, "enable", &on, selection, force, &on.notes);
             if json {
                 say!("{}", serde_json::to_string_pretty(&on)?);
             } else {
+                say!(
+                    "{}",
+                    rust_anything::recording::Loosening::read(&crate_dir).line()
+                );
+                for note in &on.notes {
+                    say!("note: {note}");
+                }
                 if on.files.is_empty() {
                     // As `disable` says for a unit that was not on: nothing was written.
                     say!("{} was already on; nothing changed", on.crate_name);
@@ -1601,7 +1660,7 @@ fn run() -> Result<ExitCode> {
         }
         Cmd::Disable { crate_dir, json } => {
             let off = rust_anything::enable::disable(&crate_dir)?;
-            rust_anything::audit::switched(&crate_dir, "disable", &off, None, false);
+            rust_anything::audit::switched(&crate_dir, "disable", &off, None, false, &[]);
             if json {
                 say!("{}", serde_json::to_string_pretty(&off)?);
             } else if off.files.is_empty() {
@@ -1761,8 +1820,19 @@ fn run() -> Result<ExitCode> {
             crate_dir,
             json,
             node_args,
+            accept_known_diffs,
+            accept_smaller_recording,
+            accept_dropped,
         } => {
-            let outcome = gate::gate(&crate_dir, &node_args)?;
+            let outcome = gate::gate_with(
+                &crate_dir,
+                &node_args,
+                &gate::GateOptions {
+                    accept_known_diffs,
+                    accept_smaller_recording,
+                    accept_dropped,
+                },
+            )?;
             if json {
                 say!("{}", serde_json::to_string_pretty(&outcome)?);
             } else {
