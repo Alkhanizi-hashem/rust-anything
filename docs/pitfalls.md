@@ -60,6 +60,14 @@ list each export's calls, and `bridge::state_through_calls` keeps a caller of a 
 over a class object, in `bridge`, `analyze` and `profile` alike. A plugin with such a reason fills
 `ExportedFn::calls` and builds the reason with `lang::uses_class`.
 
+**`bridge` scaffolded a function as pure that read a singleton of another unit.**
+`LocaleManager.instance()` lived outside the bridged package, so no function of the unit took or
+returned it. Java and Kotlin now set a blocker for a call to a static `instance`/`getInstance`
+accessor (`lang::reads_singleton`) and, in Java, for a static field that is not `final`; the
+reason starts with `lang::reads_app_state`, and `lang::holds_state` is what
+`bridge::state_through_calls` passes on to callers. A new reason a caller should inherit belongs
+in `holds_state`.
+
 **A bridge found no functions in a module that exports a list.** `export { a, b as c }` was not
 read. `ts/exports.rs` reads export lists; check `bridge` on a unit written that way.
 

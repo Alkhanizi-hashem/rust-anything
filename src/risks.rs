@@ -66,6 +66,8 @@ pub enum Risk {
     /// Module, package or global variables that a function reads or changes, and the
     /// environment it reads: a port owns a second copy, and a recording holds one machine's value.
     SharedState,
+    /// Reads of state the running app owns: singletons, static fields that change.
+    AppState,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -120,6 +122,7 @@ impl Risk {
             Self::SwiftTraps | Self::GraphemeStrings => Severity::Medium,
             Self::DoubleFormatting => Severity::Low,
             Self::SharedState => Severity::Medium,
+            Self::AppState => Severity::Medium,
         }
     }
 
@@ -160,6 +163,7 @@ impl Risk {
             Self::GraphemeStrings => "Strings counted in grapheme clusters",
             Self::DoubleFormatting => "Double to text",
             Self::SharedState => "State outside the arguments (globals, environment)",
+            Self::AppState => "Global and app state",
         }
     }
 
@@ -370,6 +374,14 @@ impl Risk {
                  and below 1e-4 (`1e+16`, `1e-05`), and `inf`, `-inf`, `nan`. Rust's `{}` prints \
                  `1`, `10000000000000000` and `0.00001`. Write Swift's rules out in the port and \
                  record whole numbers, tiny and huge values."
+            }
+            Self::AppState => {
+                "The result depends on state the running app owns: a singleton reached through a \
+                 static accessor (`LocaleManager.instance()`, `getInstance()`) or a static field \
+                 that changes. A port has no such state to read, so `bridge` keeps a function that \
+                 reads it, directly or through the unit's other functions, in the original. Port \
+                 the pure part with that state as parameters (the locale, the visitor id) and \
+                 leave the read in the caller."
             }
         }
     }

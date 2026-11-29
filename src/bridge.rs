@@ -270,23 +270,26 @@ impl<'a> TypesByName<'a> {
         // Members are split by line and by `;`, the declaration's own head (`interface A {`) is
         // dropped, so a one-line `interface Svc { run(x: number): number }` is read too.
         let body = text.split_once('{').map_or("", |(_, body)| body);
-        let method = body.split(['\n', ';']).any(|l| {
-            let l = l.trim().trim_start_matches("readonly ").trim();
-            let Some((head, _)) = l.split_once('(') else {
-                return false;
-            };
-            // A call or construct signature (`(x: number): number`, `new (x: number): T`), or a
-            // method (`run(x)`, `map<T>(x: T)`, `m?(x)`).
-            let head = head.trim();
-            let generic_end = head.find('<').unwrap_or(head.len());
-            let name = head[..generic_end].trim_end_matches('?');
-            head.is_empty()
-                || head == "new"
-                || (!name.is_empty()
-                    && name
-                        .chars()
-                        .all(|c| c.is_alphanumeric() || c == '_' || c == '$'))
-        });
+        // A method or a call signature has a `(`: one scan rules out a type that has none, before
+        // the body is split into members.
+        let method = body.contains('(')
+            && body.split(['\n', ';']).any(|l| {
+                let l = l.trim().trim_start_matches("readonly ").trim();
+                let Some((head, _)) = l.split_once('(') else {
+                    return false;
+                };
+                // A call or construct signature (`(x: number): number`, `new (x: number): T`), or a
+                // method (`run(x)`, `map<T>(x: T)`, `m?(x)`).
+                let head = head.trim();
+                let generic_end = head.find('<').unwrap_or(head.len());
+                let name = head[..generic_end].trim_end_matches('?');
+                head.is_empty()
+                    || head == "new"
+                    || (!name.is_empty()
+                        && name
+                            .chars()
+                            .all(|c| c.is_alphanumeric() || c == '_' || c == '$'))
+            });
         if text.contains("=>") || method {
             return true;
         }
@@ -518,7 +521,7 @@ const DATA_TYPES: &[&str] = &[
 pub fn state_through_calls(fns: &[ExportedFn]) -> Vec<Option<String>> {
     let mut state: Vec<Option<String>> = fns
         .iter()
-        .map(|f| f.blocker.clone().filter(|b| crate::lang::is_uses_class(b)))
+        .map(|f| f.blocker.clone().filter(|b| crate::lang::holds_state(b)))
         .collect();
     loop {
         let before = state.clone();
@@ -2360,6 +2363,16 @@ fn readme(m: &Manifest) -> String {
     let original = match m.language {
         Lang::Ts => "TS",
         other => other.name(),
+    };
+    let kept: String = m
+        .js_only
+        .iter()
+        .map(|j| format!("- `{}` (`{}:{}`): {}\n", j.name, j.file, j.line, j.reason))
+        .collect();
+    let listing = if kept.is_empty() {
+        listing
+    } else {
+        format!("{listing}## Kept in {original}\n\n{kept}\n")
     };
     let module = match m.kind {
         Kind::Napi => "napi-rs module",

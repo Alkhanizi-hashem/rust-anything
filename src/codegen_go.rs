@@ -1420,7 +1420,10 @@ var _ = errors.New
 func driverEncode(v any) any {
 	v = rustAnythingEncode(v)
 	text, err := json.Marshal(v)
-	if err == nil && !bytes.Contains(text, []byte(`\ufffd`)) {
+	// An invalid byte is written as the six characters \ufffd by encoding/json, and as a literal
+	// U+FFFD by newer Go versions: look for both, or the string is carried as U+FFFD without a
+	// word. A real U+FFFD in a valid string only takes the slower path below, which keeps it.
+	if err == nil && !bytes.Contains(text, []byte(`\ufffd`)) && !bytes.Contains(text, []byte("\uFFFD")) {
 		return v
 	}
 	return deepEncode(reflect.ValueOf(v), 0)

@@ -62,7 +62,7 @@
   a function hands work to threads, and no longer advises porting a function under 5% of the run
   or any function of a run under 100 ms; the report says how short the run was and that cProfile
   slows call-heavy code.
-- Docs: the risk table lists all 35 titles and `tests/risks_doc.rs` keeps it in step with
+- Docs: the risk table lists all 36 titles and `tests/risks_doc.rs` keeps it in step with
   `src/risks.rs`; STATUS applies its own Verified rubric (go, shadow, `--batch`, `analyze` and the
   whole-app rows), the "gate passes" rows say which crate they ran on and that they predate the
   5.0.0 cheat checks; the Java 3x and Go 4x batch speedups are withdrawn everywhere; errors are
@@ -73,6 +73,16 @@
   and the GitHub Action fails when its `crates` input is empty.
 - `crates.toml`: `fit = "good"` is now `partial` for dayjs/moment, lodash, minimist/yargs,
   fast-xml-parser, pino, marked and ora; PHP's `symfony/yaml` maps to `serde_yaml_ng`.
+- Java and Kotlin: `bridge` keeps a function that reads app state in the original, with the reason
+  in the CLI output and the crate's README: a singleton reached through a static accessor
+  (``reads app state (`LocaleManager.instance`)``, `getInstance()` too) or, in Java, a static
+  field that is not `final` (``reads app state (the static field `sCount`)``). A caller stays
+  with it, as does a caller of a method that reads the clock or the default locale
+  (``calls `now`, which reads the clock (`System.currentTimeMillis`)``). A direct call to an
+  accessor of the unit is named as such rather than as a chain. `analyze` lists the reads as
+  `Global and app state` and counts bridgeable exports by the same rule. The README of every
+  bridged crate now lists the functions kept in the original, each with its reason. Reported by
+  @ammar-alfifi (#745).
 - `bridge` keeps a Java method in Java when it reads the clock (`System.currentTimeMillis`,
   `Instant.now`, ...) or the machine's default locale, time zone or charset, since a port would read
   the machine it runs on (#745, #1036 by @XiaoBinGan).

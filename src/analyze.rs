@@ -385,7 +385,9 @@ pub fn read_source(path: &Path) -> Option<(String, bool)> {
             let bytes = e.into_bytes();
             let utf16 = |le: bool| {
                 let units: Vec<u16> = bytes[2..]
-                    .chunks_exact(2)
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
                     .map(|p| {
                         if le {
                             u16::from_le_bytes([p[0], p[1]])
