@@ -34,6 +34,7 @@ pub mod jsnum;
 pub mod jsregex;
 pub mod jsvalue;
 pub mod kinds;
+pub mod kinds_ctor;
 pub mod minify;
 pub mod native_objects;
 pub mod node;

@@ -1127,6 +1127,13 @@ fn opt_switch(self_: &Node, compressor: &mut Compressor) -> Node {
                     .node(Prop::expression)
                     .is_some_and(|e| ext::has_side_effects(&e, compressor))
                 {
+                    if branch.node(Prop::expression).is_none() {
+                        // a second `default:` stays in `body`, and has no `expression`
+                        compressor.defer_error(crate::scope::JsError::TypeError(
+                            "Cannot read properties of undefined (reading 'has_side_effects')"
+                                .into(),
+                        ));
+                    }
                     let popped = body.borrow_mut().pop().and_then(|v| v.as_node());
                     if let Some(p) = popped {
                         eliminate_branch(compressor, &mut decl, &p, None);

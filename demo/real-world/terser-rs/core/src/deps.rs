@@ -659,6 +659,12 @@ pub fn compute_char_frequency(
         return Err(Thrown::type_error("Cannot read properties of null (reading 'reset')").into());
     }
     let (opts, _) = mangle_options(mangle_options_js)?;
+    // a value that has no `reset`, `consider` and `sort` (a string, a number, `true`: JSON carries no
+    // functions) is an invariant mangler: "skip computing character frequency", and `base54` keeps
+    // whatever order it had for the property mangler's own default
+    if custom_nth_identifier(mangle_options_js).is_some() {
+        return Ok(());
+    }
     install_definition_hook();
     toplevel.compute_char_frequency(&opts, |hook| {
         // `this.print_to_string()` with `print` replaced: the nodes are logged as each print
@@ -752,12 +758,18 @@ pub fn mangle_properties(
         v => Debug::Suffix(v.to_js_string()),
     };
     install_definition_hook();
+    // a value that is not an identifier generator (`true`, a string): the first name that needs
+    // `nth_identifier.get(..)` throws
+    let poisoned = Rc::new(PoisonedNth::default());
     let opts = PropOptions {
         builtins: flag(&o, "builtins"),
         cache: link.as_ref().map(|(c, _)| c.clone()),
         debug,
         keep_quoted: flag(&o, "keep_quoted"),
-        nth_identifier: base54(),
+        nth_identifier: match custom_nth_identifier(&o) {
+            Some(_) => poisoned.clone(),
+            None => base54(),
+        },
         only_cache: flag(&o, "only_cache"),
         regex,
         // `if (!Array.isArray(reserved)) reserved = [reserved]`
@@ -776,7 +788,24 @@ pub fn mangle_properties(
     let r =
         crate::propmangle::mangle_properties(toplevel, &opts, annotated).map_err(thrown_from)?;
     cache_sync(&link);
+    if poisoned.asked.get() {
+        return Err(Thrown::type_error("nth_identifier.get is not a function").into());
+    }
     Ok(r)
+}
+
+/// An `nth_identifier` option that has no `get`: it hands out the default names so the walk can finish
+/// and remembers that it was asked.
+#[derive(Default)]
+struct PoisonedNth {
+    asked: std::cell::Cell<bool>,
+}
+
+impl crate::scope::NthIdentifier for PoisonedNth {
+    fn get(&self, num: i64) -> String {
+        self.asked.set(true);
+        base54().get(num)
+    }
 }
 
 /// What the JavaScript leaves to its garbage collector: see [`crate::scope::release_links`]. Run it on

@@ -299,6 +299,79 @@ fn node_src(n: &Node) -> String {
 
 /// What the debug log (`TERSER_DEBUG_DIR`) writes for a value, as `JSON.stringify` with the
 /// replacer of `log_input` would.
+/// What `JSON.stringify(node)` shows of an AST node (a `global_defs` value in the debug log): the own
+/// properties in the order the class's constructor sets them, `undefined` ones left out, then `flags`.
+fn node_json(n: &Node) -> JsValue {
+    use crate::val::Val;
+    fn value(v: &Val) -> JsValue {
+        match v {
+            Val::Undef => JsValue::Undef,
+            Val::Null => JsValue::Null,
+            Val::Bool(b) => JsValue::Bool(*b),
+            Val::Num(x) => JsValue::Num(*x),
+            Val::Str(s) => JsValue::Str(s.clone()),
+            Val::Node(n) => node_json(n),
+            Val::List(l) => JsValue::arr(l.borrow().iter().map(value).collect()),
+            Val::Token(t) => {
+                let mut o = Obj::new();
+                // `TOK_FLAG_NLB` 1, `QUOTE_SINGLE` 2, `QUOTE_EXISTS` 4, `TEMPLATE_END` 8
+                let quote = match &**t.quote.borrow() {
+                    "'" => 6,
+                    "\"" => 4,
+                    _ => 0,
+                };
+                let flags =
+                    u32::from(t.nlb.get()) + quote + if t.template_end.get() { 8 } else { 0 };
+                o.define("flags", JsValue::Num(flags as f64));
+                o.define("type", JsValue::str(&t.ty));
+                o.define("value", value(&t.value));
+                o.define("line", JsValue::Num(t.line as f64));
+                o.define("col", JsValue::Num(t.col as f64));
+                o.define("pos", JsValue::Num(t.pos as f64));
+                for (name, c) in [
+                    ("comments_before", &t.comments_before),
+                    ("comments_after", &t.comments_after),
+                ] {
+                    let list = c.borrow();
+                    o.define(
+                        name,
+                        JsValue::arr(
+                            list.as_ref()
+                                .map(|l| l.borrow().iter().map(value).collect())
+                                .unwrap_or_default(),
+                        ),
+                    );
+                }
+                o.define(
+                    "file",
+                    t.file
+                        .as_ref()
+                        .map_or(JsValue::Null, |f| JsValue::Str(f.clone())),
+                );
+                JsValue::obj(o)
+            }
+            Val::Regex(r) => {
+                let mut o = Obj::new();
+                o.define("source", JsValue::Str(r.0.clone()));
+                o.define("flags", JsValue::Str(r.1.clone()));
+                JsValue::obj(o)
+            }
+            Val::Any(_) => JsValue::Undef,
+        }
+    }
+    let mut o = Obj::new();
+    for p in n.kind().ctor_props() {
+        let v = value(&n.get(*p));
+        if !v.is_undef() && !o.has(p.name()) {
+            o.define(p.name(), v);
+        }
+    }
+    if n.kind().ctor_sets_flags() {
+        o.define("flags", JsValue::Num(n.flags() as f64));
+    }
+    JsValue::obj(o)
+}
+
 fn log_value(v: &JsValue, out: &mut String, indent: usize) {
     fn pad(out: &mut String, n: usize) {
         out.push('\n');
@@ -312,10 +385,8 @@ fn log_value(v: &JsValue, out: &mut String, indent: usize) {
             );
         }
         JsValue::Node(n) => {
-            out.push_str(
-                &json_stringify(&JsValue::str(&format!("[{}]", n.kind().name())), 0)
-                    .unwrap_or_default(),
-            );
+            // `JSON.stringify` of an AST node: its own properties in the constructor's order, then `flags`
+            log_value(&node_json(n), out, indent);
         }
         JsValue::Obj(o) => {
             let entries: Vec<_> = o
@@ -366,6 +437,84 @@ fn log_value(v: &JsValue, out: &mut String, indent: usize) {
     }
 }
 
+/// `files_str(ast)`: `Object.keys(node).map(key => key + ": " + files_str(node[key])).join("\n\n")`, down
+/// the whole tree (the debug log of `-p acorn` and `-p spidermonkey`, whose `files` are an AST). A
+/// `null` is an object without keys: `Object.keys(null)` throws.
+fn node_files_str(n: &Node) -> Result<String, Thrown> {
+    use crate::val::Val;
+    fn val(v: &Val) -> Result<String, Thrown> {
+        let null_error = || Thrown::type_error("Cannot convert undefined or null to object");
+        Ok(match v {
+            Val::Undef => "undefined".into(),
+            Val::Null => return Err(null_error()),
+            Val::Bool(b) => b.to_string(),
+            Val::Num(x) => crate::jsvalue::number_to_string(*x),
+            Val::Str(s) => format!("```\n{s}\n```"),
+            Val::Node(n) => node_files_str(n)?,
+            Val::List(l) => {
+                let items: Result<Vec<String>, Thrown> = l
+                    .borrow()
+                    .iter()
+                    .enumerate()
+                    .map(|(i, x)| Ok(format!("{i}: {}", val(x)?)))
+                    .collect();
+                items?.join("\n\n")
+            }
+            Val::Token(t) => {
+                let comments = |c: &std::cell::RefCell<Option<crate::val::List>>| {
+                    let list = c.borrow();
+                    let items: Result<Vec<String>, Thrown> = list
+                        .as_ref()
+                        .map(|l| {
+                            l.borrow()
+                                .iter()
+                                .enumerate()
+                                .map(|(i, x)| Ok(format!("{i}: {}", val(x)?)))
+                                .collect()
+                        })
+                        .unwrap_or_else(|| Ok(Vec::new()));
+                    items.map(|v| v.join("\n\n"))
+                };
+                let quote = match &**t.quote.borrow() {
+                    "'" => 6,
+                    "\"" => 4,
+                    _ => 0,
+                };
+                let flags =
+                    u32::from(t.nlb.get()) + quote + if t.template_end.get() { 8 } else { 0 };
+                [
+                    format!("flags: {flags}"),
+                    format!("type: {}", val(&Val::Str(t.ty.clone()))?),
+                    format!("value: {}", val(&t.value)?),
+                    format!("line: {}", t.line),
+                    format!("col: {}", t.col),
+                    format!("pos: {}", t.pos),
+                    format!("comments_before: {}", comments(&t.comments_before)?),
+                    format!("comments_after: {}", comments(&t.comments_after)?),
+                    format!(
+                        "file: {}",
+                        t.file
+                            .as_ref()
+                            .map_or("undefined".to_string(), |f| format!("```\n{f}\n```"))
+                    ),
+                ]
+                .join("\n\n")
+            }
+            // a RegExp object has no own enumerable keys
+            Val::Regex(_) => String::new(),
+            Val::Any(_) => "undefined".into(),
+        })
+    }
+    let mut parts = Vec::new();
+    for p in n.kind().ctor_props() {
+        parts.push(format!("{}: {}", p.name(), val(&n.get(*p))?));
+    }
+    if n.kind().ctor_sets_flags() {
+        parts.push(format!("flags: {}", n.flags()));
+    }
+    Ok(parts.join("\n\n"))
+}
+
 fn files_str(file: &JsValue) -> String {
     match file {
         JsValue::Obj(_) => file
@@ -407,7 +556,7 @@ fn log_input(files: &Files, options: &JsValue, folder: &str) -> Result<(), Throw
     log_value(&opts, &mut options_str, 0);
     let files_text = match files {
         Files::Sources(o) => files_str(&JsValue::Obj(o.clone())),
-        Files::Toplevel(_) => "[AST_Toplevel]".into(),
+        Files::Toplevel(n) => node_files_str(n)?,
     };
     let text = format!("Options: \n{options_str}\n\nInput files:\n\n{files_text}\n");
     std::fs::write(&log_path, text)

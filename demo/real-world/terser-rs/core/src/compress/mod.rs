@@ -888,6 +888,11 @@ impl Compressor {
     }
 
     /// The `TypeError` a `pure_funcs` / `top_retain` callback met, if any.
+    /// A `TypeError` the JavaScript throws in the middle of a pass, kept for the end of it (the first one).
+    pub fn defer_error(&self, e: JsError) {
+        self.deferred_error.borrow_mut().get_or_insert(e);
+    }
+
     fn take_deferred_error(&self) -> Result<(), CompressError> {
         match self.deferred_error.borrow_mut().take() {
             Some(e) => Err(CompressError::Js(e)),
