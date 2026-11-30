@@ -43,19 +43,23 @@ the port refuses, and 35 differ: V8's stack depth (18 with the one under `--name
 that were fixed after the run and not re-run. `jsvalue.rs` (60,976 operations, 0 differ) was
 not re-run. 100% is not claimed; what is left is listed in `scripts/check-coverage/*/`.
 
-Speed and memory, `terser -c -m` on one file, best of 5 (peak RSS from `wait4`), this machine (4 cores,
-Node 22.23.5), measured 2026-11-29 with the release profile (`lto = "fat"`, `codegen-units = 1`):
+Speed and memory, `terser -c -m` on one file, best of 7 runs, two rounds (peak RSS from `wait4`), this machine (4
+cores, Node 22.23.5, nothing else running), measured 2026-11-30:
 
 | Input | Node | Rust | Peak RSS Node / Rust | Output |
 | --- | --- | --- | --- | --- |
-| moment.js (183 KB) | 0.51 s | 0.19 s | 110 / 23 MB | identical |
-| lodash.js (546 KB) | 0.70 s | 0.35 s | 120 / 32 MB | identical |
-| d3.js (595 KB) | 1.76 s | 1.22 s | 191 / 97 MB | identical |
+| moment.js (183 KB) | 0.39 / 0.40 s | 0.09 / 0.08 s | 109 / 39 MB | identical |
+| lodash.js (546 KB) | 0.54 / 0.58 s | 0.14 / 0.18 s | 121 / 54 MB | identical |
+| d3.js (595 KB) | 1.42 / 1.55 s | 0.47 / 0.52 s | 188 / 116 MB | identical |
 
-The whole-program profile is worth 0 to 20% between runs on this noisy machine (the same binary's lodash time
-ranged 0.28 to 0.36 s over three sessions); nothing else was tuned. Node's figure includes about 90 ms of start-up. The AST is a dynamic property layer that mirrors
-Terser's classes, which keeps the port line-for-line comparable and is not tuned: on d3.js the
-gain is 1.4x. Nothing was measured on a Raspberry Pi.
+That is about 3x to 5x faster than Node, which includes about 90 ms of its start-up. What changed since the
+earlier table (1.4x to 2.7x): the class test of every node (`instanceof`) is a table lookup instead of a walk up the
+class chain (that walk was 10% of the instructions), the maps of the scope analysis and the printer use FxHash
+instead of SipHash, the release profile is `lto = "fat"` with one codegen unit, and the `terser` binary links
+mimalloc (a default feature of the crate, `--no-default-features` turns it off: it costs about 16 MB of resident
+memory). In callgrind, lodash went from 1,743 M to 1,146 M instructions before the allocator change. What is left is
+mostly allocation (about 19% in malloc and free) and the dynamic property layer, which mirrors Terser's classes and
+keeps the port line-for-line comparable. Nothing was measured on a Raspberry Pi.
 
 For a Raspberry Pi 4 (or any aarch64 Linux), cross-compile a static binary with
 `rustup target add aarch64-unknown-linux-musl` and
