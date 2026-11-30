@@ -1,0 +1,24 @@
+[package]
+name = "terser-rs-node"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "terser-rs as a Node addon: minify() and minify_sync() on top of terser-core"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+terser-core = { path = "../core" }
+napi = "3"
+napi-derive = "3"
+
+[build-dependencies]
+napi-build = "2"
+
+[workspace]
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true

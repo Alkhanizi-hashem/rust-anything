@@ -223,6 +223,23 @@ the module offers them (that order decides spelling-suggestion ties). Asking for
 recording's own arguments are replaced by the harness's trap strings, so an argument the Java side ignores (here the answers) must still be accepted when it is not what the port
 expects, or the case "throws" in Rust only.
 
+**An option set through JSON meant something else.** The npm library passes options to the Rust addon as JSON text, and
+`JSON.stringify` drops `{ compress: undefined }`: Terser then turns the compressor off (`defaults` keeps the key, the value is
+falsy) while the addon saw no key and ran it with the defaults; `NaN`, `-0` and `Infinity` became `null` or `0` the same way. Encode
+`undefined`, the special numbers, RegExp and Map as tagged one-key objects (`package/index.js`, `node/src/engine.rs`),
+and refuse a function or a BigInt with a `TypeError` that names the option; compare `undefined` and absent in a test.
+
+**An engine error came back as a syntax error.** `terser-core`'s parser reports `RangeError: Maximum call stack size exceeded`
+as a parse error (message with the prefix, line 0) because the command line prints both the same way, so the library
+threw `SyntaxError` with that text where Terser throws a `RangeError`. A real syntax error never has line 0; the addon turns
+the prefixed ones into the error they name. Compare the error's `name` and `message`, not only that something was thrown.
+
+**A library tested only with the inputs of its command line missed the call shapes.** `require("terser-rs")` took
+`minify(code)`, `minify([a, b])`, `minify({name: code})`, no options, `null` options, a Map in `nameCache` and a lone
+surrogate in a string, none of which `terser a.js` can send; `scripts/check-node-api.mjs` runs them against Terser, and
+`package/test.mjs` replays the recorded answers on a machine without Terser. Lone surrogates travel as JSON escapes
+(`\ud800`) both ways: a Rust `String` or a napi string would turn them into U+FFFD.
+
 ## Recording
 
 **Capture code tripped the project's coverage threshold.** Code `record --from-tests` appends to

@@ -135,15 +135,57 @@ garbage collector: `minify` now takes it apart once the code is printed (also wh
 so a process that minifies many inputs stays flat (`cargo test` runs 18 inputs of 80 KB and allows 20 MB of
 growth; before, one 15 KB file cost about 1 MB per run). The command line skips that cleanup, it exits.
 
-As an npm command: `package/pack.mjs` lays out `terser-rs` (a launcher that installs the `terser` command) and
-one `terser-rs-<platform>` package per binary, and `.github/workflows/terser-rs-npm.yml` builds the five
-platforms and packs them (never publishes). The Linux x64 packages were installed into a clean project here and
-`npx terser a.js -c -m --source-map url=inline` ran; the other platforms were not built or run.
+As an npm package: `package/pack.mjs` lays out `terser-rs` (the `terser` command, and `require("terser-rs")` with
+`minify` and `minify_sync`, `index.js` and `index.d.ts`) and one `terser-rs-<platform>` package per platform, holding the
+binary and the Node addon `terser-rs.<platform>.node`; `.github/workflows/terser-rs-npm.yml` is set to build the five platforms,
+run `package/test.mjs` on each addon and pack them (never publishes; it was not run here). The Linux x64 packages were installed into a clean
+project here, `npx terser a.js -c -m --source-map url=inline` ran, and so did `require("terser-rs").minify_sync` and
+`package/test.mjs --installed`; the other platforms were not built or run.
+
+The library (`node/`, crate `terser-rs-node`: a napi-rs addon over `terser-core`, which it does not change). The wrapper
+(`package/index.js`) sends the input and the options to the addon as JSON text (`undefined`, `NaN`, `-0`, `Infinity`,
+RegExp and Map as tagged objects), the addon runs `minify` on a thread with a 512 MB stack (`minify` on the libuv pool, so
+it does not block the event loop; `minify_sync` waits) and answers with JSON text; the wrapper rebuilds Terser's result and its
+`Error` objects (`JS_Parse_Error` with `filename`, `line`, `col`, `pos`, `DefaultsError` with `defs`, `TypeError`,
+`RangeError`). `nameCache` is filled in place, as in Terser, and `console.warn("inline source map not found")` is called.
+Compared with `require("terser")` in Node 22.23.5 (`scripts/check-node-api.mjs`, 2026-11-30, Linux x86-64, Terser dist
+bundle 5.51.4, the 1,383 files of `/tmp/sm/list.txt`: Terser's `node_modules` and `test/input`): 16,751 comparisons of `code`, `map` (text or object, key order included), the result's keys,
+and the error's class, `name`, `message`, `filename`, `line`, `col`, `pos`, the warnings and the `nameCache` after the call, **0
+differ**: the 1,383 files under 10 option sets (13,830 runs: `{}`, `{compress:true, mangle:true}`, `{compress:{passes:2},
+mangle:{toplevel:true}, toplevel:true}`, `{format:{beautify:true}}`, `{sourceMap:{url:"inline"}}`, `{sourceMap:{filename:"o.js",
+includeSources:true, asObject:true}}`, `{ecma:2015, module:true}`, and three with RegExp and `undefined` options, `keep_fnames`,
+`comments`, property mangling, `global_defs`), 2,766 mutated copies (a deletion, duplication, truncation, insertion or
+replacement; 1,534 of them throw in Terser, and in the port the same error), 154 hand-written calls (a string, an array or an object of
+files, no, `null` and `true` options, lone surrogates, name caches including a Map, input maps, `spidermonkey` in and out,
+`wrap`, bad options, deep nesting) and one batch of six calls at once; 13,215 with `minify` and 3,535 with `minify_sync`;
+11 files fail in Terser itself under every set and fail identically. A second run with other seeds (`default` and
+`-c -m`, 6 mutants per file, seed 77: 11,215 comparisons) has 1 difference, the generator-shorthand crash below. The 16
+refusals (functions, BigInt, `format.ast`, a map in `sections`, a circular option) are checked to throw the message that
+names the option.
+`package/test.mjs` replays 287 recorded results from `package/fixtures/node-api.jsonl` (148 KB,
+`scripts/check-node-api-fixtures.mjs`) without Terser: code, map (text or object), the keys of the result, error class,
+name, message, `filename`, `line`, `col`, `pos`, warnings and the `nameCache`; it is run by the workflow on each platform and
+against the installed packages.
+
+Not supported by the library, each a `TypeError` that names the option (`terser-rs: option format.comments cannot be passed
+as a function`) where it is a function: `format.comments` and `compress.pure_funcs` as functions, `mangle.nth_identifier`
+and `mangle.properties.nth_identifier` (objects with functions), a BigInt option, `format.ast` (the tree stays in Rust; use
+`format.spidermonkey` for an ESTree, or `parse.spidermonkey` to give one). Not in the result: `decoded_map`. A source map in
+`sections` as `sourceMap.content`, or one with sources, names or `sourcesContent` that are not strings, throws
+`source maps are not supported by terser-rs`. The `_fs_module` argument and `TERSER_DEBUG_DIR` are not there, and a RegExp
+option is rebuilt from `source` and `flags` (its `lastIndex` is not read from the object). Known difference found by the
+mutants: Terser throws `TypeError: Cannot read properties of null (reading 'toString')` when it prints a generator shorthand
+without a body (`x = {c, *d}`, a mutated ESLint file), where the port prints `x={c:c,null:null}`.
 
 ```sh
 cd core && cargo build --release           # core/target/release/terser
 cargo test --release                       # 129 unit tests, the 2,606 fixtures, the scope fixtures
 sh ../scripts/setup.sh /tmp/work           # the Node original and its recorded inputs, see below
+cd ../node && cargo build --release        # the addon: target/release/libterser_rs_node.so (.dylib, terser_rs_node.dll)
+cp target/release/libterser_rs_node.so /tmp/terser-rs.node
+node ../package/test.mjs --addon /tmp/terser-rs.node                   # the recorded Node API results, no Terser needed
+node ../scripts/check-node-api.mjs /tmp/work/terser list.txt /tmp/terser-rs.node   # against Terser, a file per line
+node ../package/pack.mjs /tmp/tarballs linux-x64-gnu=../core/target/release/terser --addon linux-x64-gnu=/tmp/terser-rs.node
 ```
 
 The original is not copied here. `scripts/check-*` hold the comparison scripts for each stage and
