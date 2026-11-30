@@ -2259,12 +2259,10 @@ pub fn shadow(m: &Manifest, original: &str) -> String {
         }
         out.push_str("\treturn err\n}\n");
     }
-    if m.exports.iter().any(|f| !f.mutates.is_empty() || f.prints) {
-        out.push_str(
-            "\ntype rustAnythingHeld struct{}\n\nfunc (rustAnythingHeld) Write(p []byte) (int, error) { return len(p), nil }\n\n\
-             func init() {\n\tif mode != \"new\" {\n\t\tport.RustAnythingStdout = rustAnythingHeld{}\n\t}\n}\n",
-        );
-    }
+    out.push_str(
+        "\ntype rustAnythingHeld struct{}\n\nfunc (rustAnythingHeld) Write(p []byte) (int, error) { return len(p), nil }\n\n\
+         func init() {\n\tif mode != \"new\" {\n\t\tport.RustAnythingStdout = rustAnythingHeld{}\n\t}\n}\n",
+    );
     for f in &m.exports {
         let (results, fallible) = results(f);
         let params: Vec<String> = f
@@ -2581,6 +2579,10 @@ func Lookup(id int) (string, error) {
         assert!(s.contains("var ErrNotFound = orig.ErrNotFound"), "{s}");
         assert!(s.contains("func remapErr(err error) error"), "{s}");
         assert!(s.contains("remapErr(n1)"), "{s}");
+        assert!(
+            s.contains("port.RustAnythingStdout = rustAnythingHeld{}"),
+            "a port that prints though the original does not would write to os.Stdout: {s}"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

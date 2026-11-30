@@ -217,12 +217,13 @@ pub fn shadow(crate_dir: &Path, out: Option<&Path>) -> Result<ShadowOutcome> {
          \x20 report = handler\n\
          }}\n\
          {codec}\n\
+         let unencodable = 0\n\
          function encoded(v: unknown): unknown {{\n\
          \x20 try {{\n\
          \x20   return enc(v)\n\
          \x20 }}\n\
          \x20 catch {{\n\
-         \x20   return {{ $unencodable: (v as any)?.constructor?.name ?? typeof v }}\n\
+         \x20   return {{ $unencodable: (v as any)?.constructor?.name ?? typeof v, seq: ++unencodable }}\n\
          \x20 }}\n\
          }}\n\
          function compare(name: string, args: unknown[], want: unknown, actual: unknown): void {{\n\
@@ -848,11 +849,13 @@ mod tests {
         }
         let source = "export function nest(n: number): unknown[] {\n  let v: unknown[] = []\n  \
                       for (let i = 0; i < n; i++) v = [v]\n  return v\n}\n\n\
-                      export async function nestLater(n: number): Promise<unknown[]> {\n  return nest(n)\n}\n";
+                      export async function nestLater(n: number): Promise<unknown[]> {\n  return nest(n)\n}\n\n\
+                      export function nestTwin(n: number): unknown {\n  return nest(n)\n}\n";
         let (root, crate_dir) = bridged("deep-ts", "deep.ts", source);
         std::fs::write(
             crate_dir.join("index.cjs"),
-            "exports.nest = () => []\nexports.nestLater = async () => []\n",
+            "exports.nest = () => []\nexports.nestLater = async () => []\n\
+             exports.nestTwin = () => ({ $unencodable: 'Array' })\n",
         )
         .unwrap();
         let shadow = super::shadow(&crate_dir, None).unwrap();
@@ -863,7 +866,7 @@ mod tests {
                  const s = await import(pathToFileURL(process.argv[1]).href)\n\
                  s.onMismatch(() => {})\n\
                  const out = []\n\
-                 for (const f of [s.nest, s.nestLater]) {\n\
+                 for (const f of [s.nest, s.nestLater, s.nestTwin]) {\n\
                  \x20 try { out.push(Array.isArray(await f(200000))) } catch (e) { out.push(e.constructor.name) }\n\
                  }\n\
                  await new Promise(r => setTimeout(r, 0))\n\
@@ -880,10 +883,11 @@ mod tests {
             String::from_utf8_lossy(&out.stderr)
         );
         let out: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-        assert_eq!(out["out"], serde_json::json!([true, true]), "{out}");
+        assert_eq!(out["out"], serde_json::json!([true, true, true]), "{out}");
         assert_eq!(
             out["stats"],
-            serde_json::json!({ "calls": 2, "mismatches": 2 })
+            serde_json::json!({ "calls": 3, "mismatches": 3 }),
+            "a port answering what an unencodable result is named as is no match"
         );
         let _ = std::fs::remove_dir_all(root);
     }

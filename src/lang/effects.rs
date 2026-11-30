@@ -398,6 +398,13 @@ fn regex_can_start(before: &[u8]) -> bool {
     if text.ends_with(b"++") || text.ends_with(b"--") {
         return false;
     }
+    if last == b'!'
+        && text[..text.len() - 1]
+            .last()
+            .is_some_and(|&c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'$' | b')' | b']'))
+    {
+        return false;
+    }
     b"(,=:[!&|?{};+-*%<>~^".contains(&last)
 }
 
@@ -1510,6 +1517,8 @@ mod tests {
             "function f(s){ return s.split(/[/*]/).join(process.env.SEP) }",
             "function f(s){ if (/'/.test(s)) return 1; return process.env.HOME }",
             "function f(s){ return typeof s === 'string' && /\\/*/.test(s) ? process.env.A : '' }",
+            "function f(x: number | undefined) { return x! / Number(process.env.N) / 2 }",
+            "function f(s){ if (!/x/.test(s)) return 1; return process.env.HOME }",
         ];
         for code in cases {
             let why = reason(Lang::Ts, &["s"], code);

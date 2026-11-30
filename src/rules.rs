@@ -114,18 +114,18 @@ pub fn add(root: &Path, rules: &[String]) -> Result<RulesOutcome> {
         }
     }
     if !added.is_empty() {
+        let mut tail = String::new();
         if text.is_empty() {
-            text = HEADER.to_string();
+            tail.push_str(HEADER);
         } else if !text.ends_with('\n') {
-            text.push('\n');
+            tail.push('\n');
         }
         for rule in &added {
-            text.push_str(&format!("- {rule}\n"));
+            tail.push_str(&format!("- {rule}\n"));
         }
         handle
-            .set_len(0)
-            .and_then(|()| handle.seek(SeekFrom::Start(0)))
-            .and_then(|_| handle.write_all(text.as_bytes()))
+            .seek(SeekFrom::End(0))
+            .and_then(|_| handle.write_all(tail.as_bytes()))
             .with_context(|| format!("writing {}", file.display()))?;
     }
     Ok(RulesOutcome {

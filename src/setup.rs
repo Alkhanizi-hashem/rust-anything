@@ -292,7 +292,12 @@ fn backup(path: &Path) -> Result<Option<PathBuf>> {
 /// Writes `text` to `path` through a temporary file, so a failed write never leaves half a file.
 /// A symlinked file (a dotfiles repo) is written at its target, and an existing file keeps its
 /// permissions (a settings file holding tokens stays private).
-fn write(path: &Path, text: &str) -> Result<()> {
+pub(crate) fn write(path: &Path, text: &str) -> Result<()> {
+    write_bytes(path, text.as_bytes())
+}
+
+/// [`write`] for bytes that need not be text.
+pub(crate) fn write_bytes(path: &Path, text: &[u8]) -> Result<()> {
     static NEXT_TMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let path = &std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     if let Some(dir) = path.parent() {
@@ -317,7 +322,7 @@ fn write(path: &Path, text: &str) -> Result<()> {
             file.set_permissions(meta.permissions())
                 .with_context(|| format!("writing {}", tmp.display()))?;
         }
-        std::io::Write::write_all(&mut file, text.as_bytes())
+        std::io::Write::write_all(&mut file, text)
             .with_context(|| format!("writing {}", tmp.display()))?;
         Ok(())
     })();

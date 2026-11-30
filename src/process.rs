@@ -56,13 +56,12 @@ pub const QUICK: Duration = Duration::from_secs(60);
 pub fn output(cmd: &mut Command, default: Duration) -> Result<Output> {
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
     let limit = limit(default);
-    let start = Instant::now();
     let (mut child, _tracked) = spawn(cmd)?;
     let out = Drain::start(child.stdout.take(), KEEP);
     let err = Drain::start(child.stderr.take(), KEEP);
     let status = wait(&mut child, cmd, limit)?;
-    let deadline = start.checked_add(limit);
-    while !(out.is_finished() && err.is_finished()) && deadline.is_none_or(|d| Instant::now() < d) {
+    let grace = Instant::now() + Duration::from_millis(500);
+    while !(out.is_finished() && err.is_finished()) && Instant::now() < grace {
         std::thread::sleep(Duration::from_millis(5));
     }
     if !(out.is_finished() && err.is_finished()) {
@@ -369,19 +368,23 @@ fn kill(child: &mut Child) {
     let _ = child.wait();
 }
 
-/// SIGKILL to the process group `pgid` leads (every program here runs in its own).
+/// SIGKILL to the process group `pgid` leads (every program here runs in its own); on Windows,
+/// the process `pgid` and its descendants.
 pub(crate) fn kill_group(pgid: u32) {
     #[cfg(unix)]
-    {
-        let _ = Command::new("/bin/kill")
-            .args(["-KILL", "--", &format!("-{pgid}")])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-    }
-    #[cfg(not(unix))]
-    let _ = pgid;
+    let _ = Command::new("/bin/kill")
+        .args(["-KILL", "--", &format!("-{pgid}")])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    #[cfg(windows)]
+    let _ = Command::new("taskkill")
+        .args(["/T", "/F", "/PID", &pgid.to_string()])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
 }
 
 fn shown(cmd: &Command) -> String {
@@ -662,6 +665,23 @@ mod tests {
             start.elapsed()
         );
         assert!(out.success());
+        assert_eq!(out.stdout_text(), "hi\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_descendant_holding_the_pipes_is_stopped_soon_after_the_program_exits() {
+        let start = Instant::now();
+        let out = output(
+            Command::new("sh").args(["-c", "sleep 30 & echo hi"]),
+            Duration::from_secs(60),
+        )
+        .unwrap();
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            start.elapsed()
+        );
         assert_eq!(out.stdout_text(), "hi\n");
     }
 

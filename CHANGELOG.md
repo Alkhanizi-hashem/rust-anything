@@ -29,7 +29,8 @@
     repository) instead of recording the driver's failure to load it.
   - `gate` counts recorded numbers in a file the port includes (`include_str!` of a renamed
     recording), treats `todo! ()`, `unimplemented!{}` and `todo![]` as stubs, and checks `unsafe`
-    in `tests/`, `build.rs` and every other Rust file of the crate, not only `src/`.
+    in `tests/`, `build.rs` and every other Rust file of the crate, not only `src/`. Both read
+    whole files, so a string or comment over several lines is not code.
   - `map` trusts a recording whose dropped cases the last passing gate accepted with
     `--accept-dropped`.
   - Switching another unit on no longer makes a recording that imports its file look stale,
@@ -51,7 +52,8 @@
   - `profile` and `selftest` work in a folder of their own per call: two at once in the MCP
     server no longer read each other's profiles or judge each other's planted ports.
   - `gate`'s fmt, clippy and test checks run under the batch lock, so a `diff` running at the
-    same time no longer puts its generated batch test in front of them.
+    same time no longer puts its generated batch test in front of them. When the lock cannot be
+    taken, a stale generated test is still removed first.
   - A batch check killed mid-run no longer leaves its temporary copies in `tests/`, and a test
     someone writes at `tests/rust_anything_batch.rs` while one runs is never replaced.
   - Python batch checks recognize every built-in exception class, the warning classes among them,
@@ -77,13 +79,16 @@
   - The HTTP front door's original stops with everything it started whenever the front door exits
     (a router or bind panic included), receives Ctrl-C, is found on `::1` as well as `127.0.0.1`,
     gets a new port if another process took the chosen one, and streams fallback answers with a
-    60s per-read timeout instead of buffering them under a 60s total.
-  - `app wire` refuses routes whose path parameters clash (`/users/{id}` and `/users/{name}`,
-    which axum rejects at startup), refuses a crate whose unit name, module or switch another
-    wired crate already has, and serializes concurrent wires with a lock and an atomic state
+    60s per-read timeout instead of buffering them under a 60s total. A SIGTERM while the original
+    starts reaches the original too, and on shutdown a response still streaming gets 10 seconds
+    before the original is stopped.
+  - `app wire` refuses routes whose path parameters clash (`/users/{id}` and `/users/{name}`, or
+    a parameter and a catch-all at one place, which axum rejects at startup), refuses a crate
+    whose unit name, module or switch another wired crate already has, and serializes concurrent
+    wires, and a wire with `app lift`, with a lock outside the repository and an atomic state
     write.
   - `app shadow` logs a request the original did not answer (the build was not sent it either),
-    and removes its scratch folder on a failed start and the folders of shadows stopped with
+    keeps it with `--keep`, and removes its scratch folder on a failed start and the folders of shadows stopped with
     Ctrl-C.
   - The Python shadow no longer swaps `sys.stdout` per call: two threads calling a printing
     export at once could leave `sys.stdout` as a StringIO for good and count other threads'
@@ -91,13 +96,13 @@
     thread's prints go to its own call.
   - The Ruby shadow no longer swaps `$stdout` per call, for the same reason under Puma or Sidekiq
     threads: each thread's prints go to its own call, and `$stdout` is put back when the last
-    shadowed call ends.
+    shadowed call ends, also when another shadowed file loads during a call.
   - The Go shadow no longer points `os.Stdout` at `/dev/null` while the port runs. Concurrent
     calls could leave it on a closed file and swallow the program's output. The port's output is
-    now held back through the wrapper.
+    now held back through the wrapper, also when only the port prints.
   - A Python or TypeScript shadow whose original returns a value too deep to encode returns it to
     the caller and reports a mismatch, instead of raising `RecursionError` or `RangeError` (or
-    rejecting the caller's promise).
+    rejecting the caller's promise). In TypeScript, two such values never compare equal.
   - The Ruby shadow returns binary (non-UTF-8) results instead of raising
     `Encoding::UndefinedConversionError` into the caller.
   - A Ruby port returning a `u64` above `i64::MAX` gives Ruby an Integer, not a Float.
@@ -113,16 +118,19 @@
   - `app lift` copies the checked crates back through a journal (`rust/lift-commit.json`) that
     keeps the checked copy until the lift is in `audit.jsonl`: a lift that stops or fails while
     copying back, or at its final build, is finished by the next `app lift` instead of leaving
-    `rust/app` lifted, a unit still bound and no log entry.
+    `rust/app` lifted, a unit still bound and no log entry. Every checked crate is checked before
+    a file goes, the files the copy removes and the replay counts are saved first, a lift whose
+    copy is done only builds again (an edit made to fix the build is kept), and the journal stays
+    until the audit entry is written.
   - `app lift` still recognises a CLI front door's `src/main.rs` generated before
     `RUST_ANYTHING_MODE=old` was honoured there, instead of refusing it as changed by hand.
   - `app lift`'s check that the glue no longer calls `original::` reads escaped char literals
     (`'\"'`, `'\''`) and raw strings (`r"\"`, `r#"…"…"#`) as Rust does, so the code after them is
-    no longer read as part of a string.
+    no longer read as part of a string, and `original::` inside a string is not a call.
   - `--device` runs use a device folder of their own (process id, time and a counter), so two
     hosts sharing a device, or a run after a crash, no longer share jars and results.
-  - `enable` and `disable` write a unit's files all or none: a failed write puts back the files
-    already written, and a file saved while `enable` checked the module is not overwritten. If a
+  - `enable` and `disable` write a unit's files all or none, each through a temporary file: a
+    failed write leaves that file whole and puts back the files already written, and a file saved while `enable` checked the module is not overwritten. If a
     file cannot be put back, `rust/audit.jsonl` lists the files that did change.
   - Two units whose blocks sit at the end of one file without a final newline give the file back
     byte for byte when disabled in the order they were enabled.
@@ -130,7 +138,7 @@
     editing that input marks an approved case as changed. Cases that set `fs.base` show as
     changed once after upgrading.
   - `rules --add` locks the rules file from read to write, so two adds at once (CLI and MCP) keep
-    both rules. Agent prompts for apps made with `rust-anything new` name `spec/RULES.md` as the
+    both rules, and appends, so a failed write leaves the earlier rules. Agent prompts for apps made with `rust-anything new` name `spec/RULES.md` as the
     rules file.
   - `rust/audit.jsonl` is locked between the torn-line check and the append, so a partial line
     from another process can no longer merge with a new entry. `log` no longer panics on a commit
@@ -187,9 +195,10 @@
   - A PHP or Ruby parameter whose default is in parentheses (`$opts = array()`, `width = (4 *
     2)`) keeps its closing parenthesis, so the generated wrapper parses.
   - A Gemfile `begin ... end` block or a one-line `if ... then gem "x" end` inside a `group` no
-    longer ends the group early or leaves it open, so dev and runtime gems are told apart.
-  - Ruby `private :name` hides that method from an `extend self` module's exports, and `public`
-    ends a `private` section.
+    longer ends the group early or leaves it open, nested on one line too, so dev and runtime
+    gems are told apart.
+  - Ruby `private :name` hides that method from an `extend self` module's exports until a later
+    `public :name`, and `public` ends a `private` section and `module_function` mode.
   - The generated PHP wrapper says when PHP refused FFI because of `ffi.enable` (the default
     `preload` allows FFI only in the CLI) and how to turn it on, instead of a bare
     `FFI\Exception`.
@@ -233,7 +242,7 @@
     `scripts/sponsors.mjs` works from a path with spaces, and `scripts/gifs.mjs` removes its
     frame folder when rendering fails.
   - `evals/score.py --results` rescores a run that was already scored with `--keep`, instead of
-    skipping it as having no kept working folder.
+    skipping it as having no kept working folder, and replaces only its own scoring copy.
   - Integration tests: the cgo, N-API, PyO3, magnus, JNI, PHP, C# and Kotlin effects tests no
     longer share the crate name `fx-rs`. A new test checks that a Go port rebuilt after another
     crate gave up its name runs the new library. `fixed_port` skips ports a wildcard listener
@@ -245,9 +254,13 @@
     than the one just built (a broken port could pass), and on Windows it no longer links another
     crate's leftover static library (the go_cgo CI flakes).
   - The MCP server stops every outside program a cancelled call started (builds, test runs,
-    record drivers), starts no new ones, and stops `fuzz` between rounds.
-  - The MCP `record` tool puts back `float_tolerance`, `ignore_key_order` and `pin_clock` when
-    the recording fails, as the CLI does, and the MCP `enable` tool takes the recording lock like
+    record drivers, the Node diff driver, `app record`, `app replay` and `app drift` cases on
+    every worker thread), starts no new ones, and stops `fuzz` between rounds. An outside command
+    whose descendant keeps its pipes open after it exits is stopped half a second later, not at
+    its time limit.
+  - The MCP `record` tool puts back `float_tolerance`, `ignore_key_order` and `pin_clock` (and the
+    `pinned.rs` helper it wrote) when the recording fails, as the CLI does, both take the
+    recording lock before they change them, Android `diff` takes it too, and the MCP `enable` tool takes the recording lock like
     the CLI.
   - `go` holds the recording lock from recording to switch-on, and lets go of it while its agent
     runs `diff` and `gate`.

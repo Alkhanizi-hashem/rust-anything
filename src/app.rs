@@ -666,9 +666,16 @@ fn run_in(
         use std::os::unix::process::CommandExt as _;
         cmd.process_group(0);
     }
+    if crate::mcp::cancelled() {
+        bail!(
+            "`{}` was not started: the call was cancelled",
+            command.join(" ")
+        );
+    }
     let mut child = cmd
         .spawn()
         .with_context(|| format!("running `{}`", command.join(" ")))?;
+    let _tracked = crate::mcp::track(child.id());
     let stdin = child.stdin.take();
     let input = case.stdin.clone().unwrap_or_default();
     let writer = std::thread::spawn(move || {
@@ -706,6 +713,12 @@ fn run_in(
         }
         std::thread::sleep(Duration::from_millis(2));
     };
+    if crate::mcp::cancelled() {
+        bail!(
+            "`{}` was stopped: the call was cancelled",
+            command.join(" ")
+        );
+    }
     let (stdout, stderr) = if status == Status::Timeout {
         crate::process::settle(&[&out_reader, &err_reader]);
         if writer.is_finished() {
@@ -813,17 +826,20 @@ fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> 
         .clamp(1, 8);
     let next = AtomicUsize::new(0);
     let results: Vec<Mutex<Option<R>>> = items.iter().map(|_| Mutex::new(None)).collect();
+    let call = crate::mcp::this_call();
     std::thread::scope(|s| {
         for _ in 0..threads {
             s.spawn(|| {
-                loop {
-                    let i = next.fetch_add(1, Ordering::SeqCst);
-                    let Some(item) = items.get(i) else { break };
-                    let r = f(item);
-                    if let Ok(mut slot) = results[i].lock() {
-                        *slot = Some(r);
+                call.enter(|| {
+                    loop {
+                        let i = next.fetch_add(1, Ordering::SeqCst);
+                        let Some(item) = items.get(i) else { break };
+                        let r = f(item);
+                        if let Ok(mut slot) = results[i].lock() {
+                            *slot = Some(r);
+                        }
                     }
-                }
+                });
             });
         }
     });
@@ -2264,9 +2280,18 @@ impl PendingSnapshot {
         let Some(dir) = self.dir.take() else {
             return Ok(());
         };
-        let _ = std::fs::remove_dir_all(&self.dest);
+        let mut name = self.dest.file_name().unwrap_or_default().to_os_string();
+        name.push(".old");
+        let old = self.dest.with_file_name(name);
+        let _ = std::fs::remove_dir_all(&old);
+        let moved = std::fs::rename(&self.dest, &old).is_ok();
         let renamed = std::fs::rename(&dir, &self.dest);
-        if renamed.is_err() {
+        if renamed.is_ok() {
+            let _ = std::fs::remove_dir_all(&old);
+        } else {
+            if moved {
+                let _ = std::fs::rename(&old, &self.dest);
+            }
             let _ = std::fs::remove_dir_all(&dir);
         }
         renamed.with_context(|| format!("replacing {}", self.dest.display()))
@@ -3320,7 +3345,7 @@ pub(crate) fn only_case<T>(
     Ok(kept)
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Problem {
     pub field: String,
     pub detail: String,
@@ -3348,7 +3373,7 @@ impl Problem {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Failure {
     pub case: String,
     pub args: Vec<String>,
@@ -3357,7 +3382,7 @@ pub struct Failure {
 
 /// Cases the build handed to the original: the front door appends a line to the file named by
 /// `RUST_ANYTHING_FALLBACK_LOG` for every fallback (and may create it empty to report none).
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Fallback {
     pub cases: usize,
     pub total: usize,
@@ -3366,7 +3391,7 @@ pub struct Fallback {
     pub names: Vec<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct ReplayOutcome {
     pub build: Vec<String>,
     pub passed: usize,
@@ -3376,7 +3401,7 @@ pub struct ReplayOutcome {
     pub fallback: Option<Fallback>,
     pub report: PathBuf,
     /// The distinct differences among the failing cases, most cases first.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<crate::mismatch::Group>,
 }
 
@@ -3972,6 +3997,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_snapshot_that_cannot_be_put_in_place_keeps_the_last_one() {
+        let dir = temp_dir("snapshot-commit").unwrap();
+        let dest = dir.join("files");
+        std::fs::create_dir_all(&dest).unwrap();
+        std::fs::write(dest.join("seed.json"), "{}").unwrap();
+        let snapshot = PendingSnapshot {
+            dir: Some(dir.join("files.pending")),
+            dest: dest.clone(),
+        };
+        let committed = snapshot.commit();
+        let kept = std::fs::read_to_string(dest.join("seed.json")).ok();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(committed.is_err());
+        assert_eq!(kept.as_deref(), Some("{}"));
+    }
+
+    #[test]
     fn a_byte_order_mark_at_the_start_of_an_inputs_file_is_skipped() {
         // Windows PowerShell 5 (`-Encoding utf8`) and older Notepad save a UTF-8 file with one.
         let path =
@@ -4124,6 +4166,48 @@ mod tests {
         // Without a tolerance a number is text like any other, so this stays a mismatch.
         let numeric = b"n 10.0\nn 2.0\n";
         assert!(compare(&norm, numeric, b"n 2.0\nn 9.999999999999999\n", false, true).is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_cancelled_call_stops_its_cases_on_every_worker() {
+        let dir = temp_dir("app-cancel").unwrap();
+        let started = dir.join("started");
+        let call = crate::mcp::as_call();
+        let cancel = call.canceller();
+        let watched = started.clone();
+        let canceller = std::thread::spawn(move || {
+            while !watched.exists() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            cancel();
+        });
+        let command = [
+            "/bin/sh".into(),
+            "-c".into(),
+            format!("touch '{}'; sleep 30", started.display()),
+        ];
+        let start = Instant::now();
+        let runs = par_map(&[0, 1], |_| {
+            run_case(
+                &command,
+                Path::new("."),
+                &Case::new(Vec::new()),
+                Duration::from_secs(60),
+                None,
+                None,
+                false,
+            )
+        });
+        canceller.join().unwrap();
+        drop(call);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            start.elapsed()
+        );
+        assert!(runs.iter().all(Result::is_err));
     }
 
     #[cfg(unix)]

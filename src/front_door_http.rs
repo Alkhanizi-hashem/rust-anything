@@ -103,16 +103,25 @@ pub(crate) fn check_routes(state: &State, unit: &str, routes: &[String]) -> Resu
     Ok(parsed)
 }
 
-/// The first segments of `a` and `b`, at the same place after an equal start, that are both
-/// parameters but not the same one (`{id}` and `{name}`, or `{id}` and `{*rest}`).
+/// The segments of `a` and `b`, at the same place after an equal start, that axum refuses to
+/// route together: a parameter and a catch-all (`{id}` and `{*rest}`), or the first parameters
+/// named differently in two paths of the same shape (`/users/{id}` and `/users/{name}`).
 fn param_clash<'a>(a: &'a str, b: &'a str) -> Option<(&'a str, &'a str)> {
-    for (x, y) in a.split('/').zip(b.split('/')) {
+    let (a, b): (Vec<&str>, Vec<&str>) = (a.split('/').collect(), b.split('/').collect());
+    let mut renamed = None;
+    for (x, y) in a.iter().zip(&b) {
         if x == y {
             continue;
         }
-        return (x.contains('{') && y.contains('{')).then_some((x, y));
+        if !(x.contains('{') && y.contains('{')) {
+            return None;
+        }
+        if x.starts_with("{*") != y.starts_with("{*") {
+            return Some((x, y));
+        }
+        renamed.get_or_insert((*x, *y));
     }
-    None
+    renamed.filter(|_| a.len() == b.len())
 }
 
 pub(crate) fn cargo_toml(binary: &str, name: &str) -> String {
@@ -149,6 +158,25 @@ pub async fn shutdown_signal() {
         let _ = tokio::signal::ctrl_c().await;
     }
 }
+";
+
+const WAIT: &str = "    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+        .expect(\"serving\");
+";
+
+/// A response still streaming from the original when shutdown starts gets this long to finish,
+/// so the original is always stopped.
+const DRAINED_WAIT: &str =
+    "    let serving = axum::serve(listener, app).with_graceful_shutdown(shutdown_signal());
+    tokio::select! {
+        served = std::future::IntoFuture::into_future(serving) => served.expect(\"serving\"),
+        () = async {
+            shutdown_signal().await;
+            tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+        } => {}
+    }
 ";
 
 fn serve(app: &str) -> String {
@@ -189,7 +217,7 @@ async fn main() {{
 {}    original.stop();
 }}
 ",
-        serve("app")
+        serve("app").replace(WAIT, DRAINED_WAIT)
     )
 }
 
@@ -197,13 +225,14 @@ async fn main() {{
 /// `TCP_NODELAY`): lift recognizes either as untouched.
 pub(crate) fn main_rs_versions() -> Vec<String> {
     let current = main_rs();
-    let before_nodelay = current
+    let before_drain = current.replace(DRAINED_WAIT, WAIT);
+    let before_nodelay = before_drain
         .replace(
             "    let listener = listener.tap_io(|tcp| {\n        let _ = tcp.set_nodelay(true);\n    });\n",
             "",
         )
         .replace("use axum::serve::ListenerExt;\n", "");
-    vec![current, before_nodelay]
+    vec![current, before_drain, before_nodelay]
 }
 
 pub(crate) fn lifted_main_rs() -> String {
@@ -341,6 +370,11 @@ impl Drop for Running {{
     }}
 }}
 
+/// Set by Ctrl-C or SIGTERM, which the original also gets: SIGTERM only while it starts, so
+/// once it serves, the open requests finish before it stops.
+static STOPPING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// A port free on both loopback addresses.
 fn free_port() -> u16 {{
     for _ in 0..16 {{
@@ -377,6 +411,14 @@ impl Original {{
                 .stdin(Stdio::null());
             #[cfg(unix)]
             std::os::unix::process::CommandExt::process_group(&mut command, 0);
+            #[cfg(unix)]
+            let (mut interrupt, mut terminate) = {{
+                use tokio::signal::unix::{{SignalKind, signal}};
+                (
+                    signal(SignalKind::interrupt()).expect(\"a SIGINT handler\"),
+                    signal(SignalKind::terminate()).expect(\"a SIGTERM handler\"),
+                )
+            }};
             let running = Arc::new(Running(Mutex::new(Some(
                 command.spawn().expect(\"starting the original\"),
             ))));
@@ -384,9 +426,15 @@ impl Original {{
             {{
                 let running = Arc::downgrade(&running);
                 tokio::spawn(async move {{
-                    let _ = tokio::signal::ctrl_c().await;
-                    if let Some(running) = running.upgrade() {{
-                        running.signal(\"-INT\");
+                    let signal = tokio::select! {{
+                        _ = interrupt.recv() => \"-INT\",
+                        _ = terminate.recv() => \"-TERM\",
+                    }};
+                    STOPPING.store(true, std::sync::atomic::Ordering::Relaxed);
+                    if (signal == \"-INT\" || !STARTED.load(std::sync::atomic::Ordering::Relaxed))
+                        && let Some(running) = running.upgrade()
+                    {{
+                        running.signal(signal);
                     }}
                 }});
             }}
@@ -423,6 +471,9 @@ impl Original {{
                         break;
                     }}
                 }}
+                if STOPPING.load(std::sync::atomic::Ordering::Relaxed) {{
+                    panic!(\"stopped before the original listened on port {{port}}\");
+                }}
                 if let Some(status) = running.exited() {{
                     let taken = std::net::TcpStream::connect((\"127.0.0.1\", port)).is_ok()
                         || std::net::TcpStream::connect((Ipv6Addr::LOCALHOST, port)).is_ok();
@@ -432,6 +483,7 @@ impl Original {{
                     panic!(\"the original exited ({{status}}) before listening on port {{port}}\");
                 }}
                 if let Some(host) = up {{
+                    STARTED.store(true, std::sync::atomic::Ordering::Relaxed);
                     return Original {{
                         base: format!(\"http://{{host}}:{{port}}\"),
                         client,
@@ -759,7 +811,35 @@ mod tests {
             assert!(code.contains("use axum::serve::ListenerExt;"), "{code}");
         }
         let versions = main_rs_versions();
-        assert!(!versions[1].contains("nodelay") && !versions[1].contains("ListenerExt"));
+        assert!(!versions[2].contains("nodelay") && !versions[2].contains("ListenerExt"));
+    }
+
+    #[test]
+    fn shutdown_stops_the_original_after_a_bounded_drain() {
+        let code = main_rs();
+        assert!(code.contains(DRAINED_WAIT), "{code}");
+        assert!(!code.contains(WAIT), "{code}");
+        let code = code.split_once("original.stop();").unwrap().0;
+        assert!(code.contains("tokio::time::sleep"), "{code}");
+        let versions = main_rs_versions();
+        assert!(versions[1].contains(WAIT) && versions[1].contains("set_nodelay"));
+    }
+
+    #[test]
+    fn a_signal_while_the_original_starts_reaches_it_and_stops_the_start() {
+        let run = ["python3".to_string(), "server.py".to_string()];
+        let code = original_rs(&run, true, 60, None);
+        let handlers = code.find("signal(SignalKind::terminate())").unwrap();
+        let spawn = code.find("command.spawn()").unwrap();
+        assert!(handlers < spawn, "{code}");
+        assert!(code.contains("_ = terminate.recv() => \"-TERM\""), "{code}");
+        assert!(
+            code.contains("(signal == \"-INT\" || !STARTED.load("),
+            "a SIGTERM once the original serves must leave it to the drain: {code}"
+        );
+        let stopping = code.find("if STOPPING.load(").unwrap();
+        let exited = code.find("if let Some(status) = running.exited()").unwrap();
+        assert!(stopping < exited, "{code}");
     }
 
     #[test]
@@ -790,7 +870,7 @@ mod tests {
         for wanted in [
             "impl Drop for Running",
             "process_group(&mut command, 0)",
-            "running.signal(\"-INT\")",
+            "running.signal(signal)",
             "for host in [\"127.0.0.1\", \"[::1]\"]",
             "base: format!(\"http://{host}:{port}\")",
             "TcpListener::bind(SocketAddr::from((Ipv6Addr::LOCALHOST, port)))",
@@ -838,6 +918,7 @@ mod tests {
             "DELETE /users/{id}",
             "GET /users/me",
             "GET /users/{id}/posts",
+            "GET /users/{name}/posts",
             "GET /files/x/{*rest}",
         ] {
             assert!(check_routes(&s, "other", &[fine.into()]).is_ok(), "{fine}");
@@ -846,6 +927,10 @@ mod tests {
             check_routes(&s, "api", &["GET /a/{x}".into(), "POST /a/{y}".into()]).is_err(),
             "two routes of one wire"
         );
+        let s = state(&["GET /cmd/{tool}/{sub}"]);
+        assert!(check_routes(&s, "other", &["GET /cmd/{xxx}/names".into()]).is_ok());
+        assert!(check_routes(&s, "other", &["GET /cmd/{xxx}/{sub}".into()]).is_err());
+        assert!(check_routes(&s, "other", &["GET /cmd/{xxx}/{*rest}".into()]).is_err());
     }
 
     #[test]

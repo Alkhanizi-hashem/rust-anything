@@ -188,18 +188,17 @@ fn remove_empty_dirs(root: &Path) {
 }
 
 /// Makes `to` hold what `from` holds (its `target/` aside); returns the files removed from `to`.
-fn sync(from: &Path, to: &Path) -> Result<Vec<PathBuf>> {
-    let mut removed = Vec::new();
+fn sync(from: &Path, to: &Path) -> Result<()> {
+    std::fs::read_dir(from).with_context(|| format!("reading {}", from.display()))?;
     for path in files_under(to) {
         let rel = path.strip_prefix(to).unwrap_or(&path);
         if !from.join(rel).exists() {
             std::fs::remove_file(&path)?;
-            removed.push(path);
         }
     }
     copy_tree(from, to)?;
     remove_empty_dirs(to);
-    Ok(removed)
+    Ok(())
 }
 
 /// Modules `port.rs` reaches through `crate::` and `super::`, transitively.
@@ -704,6 +703,15 @@ fn asset_items(repo: &Path, sources: &[PathBuf]) -> Vec<Item> {
 
 /// Source with its comments blanked (strings are kept), so a scan reads code and not prose.
 fn without_comments(src: &str) -> String {
+    blanked(src, true)
+}
+
+/// Source with its comments and the text of its string literals blanked: only code is left.
+fn code_only(src: &str) -> String {
+    blanked(src, false)
+}
+
+fn blanked(src: &str, keep_strings: bool) -> String {
     let b = src.as_bytes();
     let mut out = String::with_capacity(src.len());
     let mut i = 0;
@@ -713,7 +721,9 @@ fn without_comments(src: &str) -> String {
         if in_str {
             if c == b'\\' && i + 1 < b.len() {
                 let len = src[i + 1..].chars().next().map_or(1, char::len_utf8);
-                out.push_str(&src[i..i + 1 + len]);
+                if keep_strings {
+                    out.push_str(&src[i..i + 1 + len]);
+                }
                 i += 1 + len;
                 continue;
             }
@@ -721,7 +731,9 @@ fn without_comments(src: &str) -> String {
                 in_str = false;
             }
             let len = src[i..].chars().next().map_or(1, char::len_utf8);
-            out.push_str(&src[i..i + len]);
+            if keep_strings || c == b'"' || c == b'\n' {
+                out.push_str(&src[i..i + len]);
+            }
             i += len;
         } else if c == b'/' && b.get(i + 1) == Some(&b'/') {
             while i < b.len() && b[i] != b'\n' {
@@ -750,7 +762,12 @@ fn without_comments(src: &str) -> String {
             out.push_str(&src[i..i + len]);
             i += len;
         } else if let Some(len) = raw_string_len(src, i) {
-            out.push_str(&src[i..i + len]);
+            if keep_strings {
+                out.push_str(&src[i..i + len]);
+            } else {
+                out.extend(src[i..i + len].chars().filter(|&c| c == '\n'));
+                out.push_str("\"\"");
+            }
             i += len;
         } else {
             if c == b'"' {
@@ -1148,6 +1165,16 @@ struct Journal {
     stage: PathBuf,
     library: bool,
     syncs: Vec<(PathBuf, PathBuf)>,
+    /// The files the copy removes, saved before it removes any.
+    #[serde(default)]
+    removed: Vec<PathBuf>,
+    /// The copy is done, and only the build is left: a retry does not copy over what was edited
+    /// since.
+    #[serde(default)]
+    copied: bool,
+    /// The recorded cases against the checked copy.
+    #[serde(default)]
+    replay: Option<ReplayOutcome>,
 }
 
 impl Journal {
@@ -1170,20 +1197,35 @@ impl Journal {
         std::fs::rename(&tmp, &path).with_context(|| format!("writing {}", path.display()))
     }
 
-    /// Copies the checked copy over each folder; returns the files removed.
-    fn apply(&self) -> Result<Vec<PathBuf>> {
-        ensure!(
-            self.stage.is_dir(),
-            "a lift stopped while it copied the lifted crates into rust/, and the checked copy it \
-             copied from ({}) is gone: restore rust/ from version control, delete {JOURNAL}, and \
-             lift again",
-            self.stage.display()
-        );
-        let mut removed = Vec::new();
-        for (from, to) in &self.syncs {
-            removed.extend(sync(from, to)?);
+    /// Copies the checked copy over each folder, once: the files it removes are saved first, and
+    /// that it is done after.
+    fn apply(&mut self, repo: &Path) -> Result<()> {
+        if self.copied {
+            return Ok(());
         }
-        Ok(removed)
+        for dir in std::iter::once(&self.stage).chain(self.syncs.iter().map(|(from, _)| from)) {
+            ensure!(
+                dir.is_dir(),
+                "a lift stopped while it copied the lifted crates into rust/, and the checked copy \
+                 it copied from ({}) is gone: restore rust/ from version control, delete \
+                 {JOURNAL}, and lift again",
+                dir.display()
+            );
+        }
+        for (from, to) in &self.syncs {
+            for path in files_under(to) {
+                let rel = path.strip_prefix(to).unwrap_or(&path);
+                if !from.join(rel).exists() && !self.removed.contains(&path) {
+                    self.removed.push(path);
+                }
+            }
+        }
+        self.save(repo)?;
+        for (from, to) in &self.syncs {
+            sync(from, to)?;
+        }
+        self.copied = true;
+        self.save(repo)
     }
 
     /// The commit is logged: the journal goes, then the checked copy.
@@ -1191,14 +1233,20 @@ impl Journal {
         let Ok(Some(journal)) = Self::load(repo) else {
             return;
         };
-        let _ = std::fs::remove_file(repo.join(JOURNAL));
+        if let Err(e) = std::fs::remove_file(repo.join(JOURNAL)) {
+            eprintln!(
+                "warning: {JOURNAL} was not removed ({e}): delete it, then {}",
+                journal.stage.display()
+            );
+            return;
+        }
         let _ = std::fs::remove_dir_all(&journal.stage);
     }
 }
 
-/// Applies the journal and builds the lifted app; returns the files removed and the binary.
-fn commit(repo: &Path, journal: &Journal) -> Result<(Vec<PathBuf>, Option<PathBuf>)> {
-    let removed = journal.apply()?;
+/// Applies the journal and builds the lifted app; returns the binary.
+fn commit(repo: &Path, journal: &mut Journal) -> Result<Option<PathBuf>> {
+    journal.apply(repo)?;
     let app_dir = repo.join(APP_DIR);
     let target_dir = app_dir.join("target");
     let binary = if journal.library {
@@ -1207,7 +1255,7 @@ fn commit(repo: &Path, journal: &Journal) -> Result<(Vec<PathBuf>, Option<PathBu
     } else {
         Some(front_door::cargo_build(&app_dir, Some(&target_dir))?)
     };
-    Ok((removed, binary))
+    Ok(binary)
 }
 
 fn relative_to(repo: &Path, paths: &[PathBuf]) -> Vec<String> {
@@ -1225,8 +1273,7 @@ fn relative_to(repo: &Path, paths: &[PathBuf]) -> Vec<String> {
 /// Lifts the app and, when it did, appends the lift to the repository's audit log.
 pub fn lift(opts: &LiftOptions) -> Result<LiftOutcome> {
     let outcome = lift_app_dir(opts)?;
-    crate::audit::lifted(opts.repo, &outcome);
-    if outcome.lifted {
+    if crate::audit::lifted(opts.repo, &outcome) {
         Journal::finish(opts.repo);
     }
     Ok(outcome)
@@ -1237,8 +1284,9 @@ fn lift_app_dir(opts: &LiftOptions) -> Result<LiftOutcome> {
         .repo
         .canonical()
         .with_context(|| format!("no folder {}", opts.repo.display()))?;
-    if let Some(journal) = Journal::load(&repo)? {
-        let (removed, binary) = commit(&repo, &journal)?;
+    let _lock = front_door::WireLock::take(&repo)?;
+    if let Some(mut journal) = Journal::load(&repo)? {
+        let binary = commit(&repo, &mut journal)?;
         let state = State::load(&repo)?;
         return Ok(LiftOutcome {
             lifted: true,
@@ -1249,9 +1297,9 @@ fn lift_app_dir(opts: &LiftOptions) -> Result<LiftOutcome> {
                 "finished a lift that stopped while it copied the checked crates into rust/",
             )],
             units: state.units.iter().map(|u| u.crate_name.clone()).collect(),
-            removed: relative_to(&repo, &removed),
+            removed: relative_to(&repo, &journal.removed),
             binary,
-            replay: None,
+            replay: journal.replay,
             stage: None,
         });
     }
@@ -1320,7 +1368,7 @@ fn lift_app_dir(opts: &LiftOptions) -> Result<LiftOutcome> {
                 unit.name,
                 glue.display()
             ));
-        } else if !library && without_comments(&glue_text).contains("original::") {
+        } else if !library && code_only(&glue_text).contains("original::") {
             blockers.push(format!(
                 "{}: the glue in {} still hands cases to the original (`original::`): answer them in Rust, then lift again",
                 unit.name,
@@ -1330,10 +1378,7 @@ fn lift_app_dir(opts: &LiftOptions) -> Result<LiftOutcome> {
         units.push((unit.clone(), dir));
     }
     let main = std::fs::read_to_string(app_dir.join("src/main.rs")).unwrap_or_default();
-    if !library
-        && !is_generated_main(&main, &state)
-        && without_comments(&main).contains("original::")
-    {
+    if !library && !is_generated_main(&main, &state) && code_only(&main).contains("original::") {
         blockers.push(
             "src/main.rs was changed and still calls the original: remove `mod original`, `original::report_fallbacks()` and `original::run` by hand, then lift again"
                 .to_string(),
@@ -1656,21 +1701,24 @@ fn lift_app_dir(opts: &LiftOptions) -> Result<LiftOutcome> {
             .map(|(_, dir, staged)| (staged, dir)),
     );
     syncs.extend(staged_deps.into_iter().map(|(dir, staged)| (staged, dir)));
-    let journal = Journal {
+    let mut journal = Journal {
         stage,
         library,
         syncs,
+        removed: Vec::new(),
+        copied: false,
+        replay,
     };
     journal.save(&repo)?;
-    let (removed, binary) = commit(&repo, &journal)?;
+    let binary = commit(&repo, &mut journal)?;
     Ok(LiftOutcome {
         lifted: true,
         blockers: Vec::new(),
         checklist,
         units: state.units.iter().map(|u| u.crate_name.clone()).collect(),
-        removed: relative_to(&repo, &removed),
+        removed: relative_to(&repo, &journal.removed),
         binary,
-        replay,
+        replay: journal.replay,
         stage: None,
     })
 }
@@ -1918,14 +1966,11 @@ mod tests {
         std::fs::remove_dir_all(&repo).unwrap();
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn a_commit_stopped_part_way_is_finished_by_the_next_lift() {
-        use std::os::unix::fs::PermissionsExt as _;
-        let repo = crate::app::temp_dir("lift-commit").unwrap();
+    fn journal_fixture(tag: &str) -> (PathBuf, PathBuf, Journal) {
+        let repo = crate::app::temp_dir(tag).unwrap();
         let app_dir = repo.join(APP_DIR);
         let unit = repo.join("rust/words-rs");
-        let stage = crate::app::temp_dir("lift-commit-stage").unwrap();
+        let stage = repo.join("stage");
         let stage_app = stage.join("app");
         let stage_unit = stage.join("words-rs");
         for d in [&app_dir, &unit, &stage_app, &stage_unit] {
@@ -1938,37 +1983,113 @@ mod tests {
         };
         std::fs::write(app_dir.join(STATE_FILE), state(false)).unwrap();
         std::fs::write(stage_app.join(STATE_FILE), state(true)).unwrap();
+        std::fs::write(app_dir.join("src/fallback.rs"), "").unwrap();
+        std::fs::write(stage_app.join("src/main.rs"), "fn main() {}\n").unwrap();
         std::fs::write(unit.join("index.cjs"), "binding").unwrap();
         std::fs::write(unit.join("src/port.rs"), "").unwrap();
         std::fs::write(stage_unit.join("src/port.rs"), "").unwrap();
         let journal = Journal {
-            stage: stage.clone(),
+            stage,
             library: false,
-            syncs: vec![
-                (stage_app.clone(), app_dir.clone()),
-                (stage_unit.clone(), unit.clone()),
-            ],
+            syncs: vec![(stage_app, app_dir), (stage_unit, unit.clone())],
+            removed: Vec::new(),
+            copied: false,
+            replay: None,
         };
         journal.save(&repo).unwrap();
-        std::fs::set_permissions(&unit, std::fs::Permissions::from_mode(0o555)).unwrap();
-        let first = journal.apply();
-        std::fs::set_permissions(&unit, std::fs::Permissions::from_mode(0o755)).unwrap();
+        (repo, unit, journal)
+    }
+
+    #[test]
+    fn a_commit_stopped_part_way_is_finished_by_the_next_lift() {
+        let (repo, unit, mut journal) = journal_fixture("lift-commit");
+        let app_dir = repo.join(APP_DIR);
+        let saved_unit = repo.join("unit-aside");
+        std::fs::rename(&unit, &saved_unit).unwrap();
+        std::fs::write(&unit, "not a folder").unwrap();
+        let first = journal.apply(&repo);
+        std::fs::remove_file(&unit).unwrap();
+        std::fs::rename(&saved_unit, &unit).unwrap();
         assert!(first.is_err());
         assert!(State::load(&repo).unwrap().lifted, "rust/app was copied");
-        let pending = Journal::load(&repo)
+        assert!(!app_dir.join("src/fallback.rs").exists());
+        let mut pending = Journal::load(&repo)
             .unwrap()
             .expect("the commit is still pending");
         assert_eq!(pending.syncs, journal.syncs);
+        assert!(!pending.copied);
 
-        let removed = pending.apply().unwrap();
-        assert_eq!(removed, [unit.join("index.cjs")]);
+        pending.apply(&repo).unwrap();
+        assert_eq!(
+            pending.removed,
+            [app_dir.join("src/fallback.rs"), unit.join("index.cjs")]
+        );
+        assert!(Journal::load(&repo).unwrap().unwrap().copied);
         Journal::finish(&repo);
         assert!(Journal::load(&repo).unwrap().is_none());
         assert!(
-            !stage.exists(),
+            !repo.join("stage").exists(),
             "the checked copy goes once the commit is done"
         );
         std::fs::remove_dir_all(&repo).unwrap();
+    }
+
+    #[test]
+    fn a_missing_staged_crate_stops_the_commit_before_a_file_goes() {
+        let (repo, unit, mut journal) = journal_fixture("lift-commit-unit-gone");
+        std::fs::remove_dir_all(repo.join("stage/words-rs")).unwrap();
+        let err = journal.apply(&repo).unwrap_err().to_string();
+        let kept = unit.join("index.cjs").is_file();
+        let app_kept = repo.join(APP_DIR).join("src/fallback.rs").is_file();
+        std::fs::remove_dir_all(&repo).unwrap();
+        assert!(err.contains("words-rs"), "{err}");
+        assert!(kept && app_kept, "a live file was removed");
+    }
+
+    #[test]
+    fn a_retried_commit_builds_what_is_there_without_copying_again() {
+        let (repo, _unit, mut journal) = journal_fixture("lift-commit-copied");
+        journal.apply(&repo).unwrap();
+        let main = repo.join(APP_DIR).join("src/main.rs");
+        std::fs::write(&main, "fn main() {} // fixed by hand\n").unwrap();
+        let mut pending = Journal::load(&repo).unwrap().unwrap();
+        pending.apply(&repo).unwrap();
+        let main_now = std::fs::read_to_string(&main).unwrap();
+        std::fs::remove_dir_all(&repo).unwrap();
+        assert_eq!(main_now, "fn main() {} // fixed by hand\n");
+    }
+
+    #[test]
+    fn a_lift_the_audit_log_missed_stays_pending() {
+        let repo = crate::app::temp_dir("lift-audit").unwrap();
+        let app_dir = repo.join(APP_DIR);
+        std::fs::create_dir_all(app_dir.join("src")).unwrap();
+        std::fs::write(
+            app_dir.join("Cargo.toml"),
+            "[package]\nname = \"t\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n",
+        )
+        .unwrap();
+        std::fs::write(app_dir.join("src/lib.rs"), "").unwrap();
+        std::fs::write(
+            app_dir.join(STATE_FILE),
+            "{\"schema\":\"rust-anything/front-door@1\",\"name\":\"t\",\"commands\":[],\"units\":[],\"lifted\":true,\"kind\":\"library\"}\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(repo.join(crate::audit::FILE)).unwrap();
+        let journal = Journal {
+            stage: repo.join("stage"),
+            library: true,
+            syncs: Vec::new(),
+            removed: Vec::new(),
+            copied: true,
+            replay: None,
+        };
+        journal.save(&repo).unwrap();
+        let outcome = lift(&LiftOptions { repo: &repo }).unwrap();
+        let pending = Journal::load(&repo).unwrap();
+        std::fs::remove_dir_all(&repo).unwrap();
+        assert!(outcome.lifted);
+        assert!(pending.is_some(), "the journal went with no audit entry");
     }
 
     #[test]
@@ -1979,12 +2100,15 @@ mod tests {
             stage: repo.join("no-such-stage"),
             library: false,
             syncs: Vec::new(),
+            removed: Vec::new(),
+            copied: false,
+            replay: None,
         };
         journal.save(&repo).unwrap();
         let err = Journal::load(&repo)
             .unwrap()
             .unwrap()
-            .apply()
+            .apply(&repo)
             .unwrap_err()
             .to_string();
         std::fs::remove_dir_all(&repo).unwrap();
@@ -2013,6 +2137,15 @@ mod tests {
         ] {
             let out = without_comments(src);
             assert!(out.contains("original::run"), "{src}: {out:?}");
+            assert!(code_only(src).contains("original::run"), "{src}");
+        }
+        for src in [
+            "const HELP: &str = r#\"Example: \" // original::run\"#;\n",
+            "const HELP: &str = \"see original::run\";\n",
+        ] {
+            let out = code_only(src);
+            assert!(!out.contains("original::"), "{src}: {out:?}");
+            assert!(without_comments(src).contains("original::run"), "{src}");
         }
     }
 

@@ -260,7 +260,7 @@ pub fn shadow(opts: &ShadowOptions) -> Result<ShadowOutcome> {
                     b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
                 );
                 let failure = mismatch(&req, vec![unsent()]);
-                append(&outcome.log, &serde_json::to_string(&failure)?)?;
+                record(&outcome, &failure, &req)?;
                 if let Some(progress) = opts.progress {
                     progress(Event::Mismatch(&failure));
                 }

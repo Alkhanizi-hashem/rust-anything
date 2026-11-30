@@ -54,22 +54,45 @@ fn is_comment(lang: Lang, line: &str) -> bool {
 }
 
 /// How many more brackets a Python line opens than it closes, outside strings and comments.
-fn brackets(line: &str) -> i32 {
+/// `open` is the triple-quoted string the line starts in, and the one it leaves open.
+fn brackets(line: &str, open: &mut Option<&'static str>) -> i32 {
+    let chars: Vec<char> = line.chars().collect();
+    let at = |k: usize, quote: &str| {
+        quote
+            .chars()
+            .enumerate()
+            .all(|(j, q)| chars.get(k + j) == Some(&q))
+    };
     let mut depth = 0;
-    let mut in_string: Option<char> = None;
     let mut escaped = false;
-    for c in line.chars() {
-        match in_string {
+    let mut k = 0;
+    while k < chars.len() {
+        let c = chars[k];
+        match *open {
             Some(_) if escaped => escaped = false,
             Some(_) if c == '\\' => escaped = true,
-            Some(q) if c == q => in_string = None,
+            Some(q) if at(k, q) => {
+                *open = None;
+                k += q.len();
+                continue;
+            }
             Some(_) => {}
-            None if c == '"' || c == '\'' => in_string = Some(c),
+            None if at(k, "\"\"\"") || at(k, "'''") => {
+                *open = Some(if c == '"' { "\"\"\"" } else { "'''" });
+                k += 3;
+                continue;
+            }
+            None if c == '"' => *open = Some("\""),
+            None if c == '\'' => *open = Some("'"),
             None if c == '#' => break,
             None if matches!(c, '(' | '[' | '{') => depth += 1,
             None if matches!(c, ')' | ']' | '}') => depth -= 1,
             None => {}
         }
+        k += 1;
+    }
+    if matches!(*open, Some("\"" | "'")) {
+        *open = None;
     }
     depth
 }
@@ -83,9 +106,10 @@ fn body(lang: Lang, lines: &[&str], start: usize) -> Range<usize> {
         Lang::Python => {
             let base = indent(first);
             let mut end = start + 1;
-            let mut depth = brackets(first);
-            while end < lines.len() && depth > 0 {
-                depth += brackets(lines[end]);
+            let mut open = None;
+            let mut depth = brackets(first, &mut open);
+            while end < lines.len() && (depth > 0 || open.is_some()) {
+                depth += brackets(lines[end], &mut open);
                 end += 1;
             }
             while end < lines.len() && (lines[end].trim().is_empty() || indent(lines[end]) > base) {
@@ -103,18 +127,35 @@ fn body(lang: Lang, lines: &[&str], start: usize) -> Range<usize> {
         _ => {
             let mut depth = 0i32;
             let mut opened = false;
+            let mut in_comment = false;
             for (i, line) in lines.iter().enumerate().skip(start) {
-                if is_comment(lang, line) {
+                if !in_comment && is_comment(lang, line) {
                     continue;
                 }
+                let chars: Vec<char> = line.chars().collect();
                 let mut in_string: Option<char> = None;
                 let mut escaped = false;
-                for c in line.chars() {
+                let mut k = 0;
+                while k < chars.len() {
+                    let (c, next) = (chars[k], chars.get(k + 1).copied());
+                    k += 1;
+                    if in_comment {
+                        if c == '*' && next == Some('/') {
+                            in_comment = false;
+                            k += 1;
+                        }
+                        continue;
+                    }
                     match in_string {
                         Some(_) if escaped => escaped = false,
                         Some(_) if c == '\\' => escaped = true,
                         Some(q) if c == q => in_string = None,
                         Some(_) => {}
+                        None if c == '/' && next == Some('/') => break,
+                        None if c == '/' && next == Some('*') => {
+                            in_comment = true;
+                            k += 1;
+                        }
                         None if matches!(c, '"' | '\'' | '`') => in_string = Some(c),
                         None if c == '{' => {
                             depth += 1;
@@ -434,6 +475,32 @@ mod tests {
                 &[("f", 2)]
             ),
             ["f Quote.java:4"]
+        );
+    }
+
+    #[test]
+    fn a_quote_in_an_inline_comment_does_not_hide_a_brace() {
+        assert_eq!(
+            check(
+                Lang::Ts,
+                "comment.ts",
+                "export function f(s: string): number {\n  if (s) { /* don't retry */ return 1 }\n  if (s === '') { return 2 } // isn't it\n  throw new Error('empty')\n}\n",
+                &[("f", 1)]
+            ),
+            ["f comment.ts:4"]
+        );
+    }
+
+    #[test]
+    fn a_bracket_in_a_triple_quoted_default_stays_in_the_string() {
+        assert!(
+            check(
+                Lang::Python,
+                "triple.py",
+                "def f(s=\"\"\"\n(\n\"\"\"):\n    return 1\ndef g():\n    raise ValueError(\"bad\")\n",
+                &[("f", 1)]
+            )
+            .is_empty()
         );
     }
 

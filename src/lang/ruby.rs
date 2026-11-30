@@ -33,16 +33,62 @@ const SKIP_DIRS: &[&str] = &[
 
 /// Whether a Ruby line opens a block that its own `end` closes.
 fn opens_a_block(line: &str) -> bool {
-    if line == "begin" || line.starts_with("begin ") {
-        return true;
+    let keyword = line == "begin"
+        || ["if ", "unless ", "while ", "until ", "case ", "begin "]
+            .iter()
+            .any(|kw| line.starts_with(kw));
+    if keyword {
+        return block_balance(line) > 0;
     }
-    let keyword = ["if ", "unless ", "while ", "until ", "case "]
-        .iter()
-        .any(|kw| line.starts_with(kw));
-    if keyword && (line.ends_with(" end") || line.ends_with(";end")) {
-        return false;
+    line.ends_with(" do") || line.contains(" do |")
+}
+
+/// How many more blocks a line opens than its `end`s close: `if`, `unless`, `while`, `until`,
+/// `case` and `begin` where a statement starts, and `do` outside a loop's own condition.
+fn block_balance(line: &str) -> i32 {
+    let mut code = String::with_capacity(line.len());
+    let mut quote: Option<char> = None;
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        match quote {
+            Some(_) if c == '\\' => {
+                let _ = chars.next();
+            }
+            Some(q) if c == q => quote = None,
+            Some(_) => {}
+            None if c == '\'' || c == '"' => {
+                quote = Some(c);
+                code.push(' ');
+            }
+            None if c == '#' => break,
+            None if c == ';' || c == '(' => code.push_str(" ; "),
+            None => code.push(c),
+        }
     }
-    line.ends_with(" do") || line.contains(" do |") || keyword
+    let mut balance = 0;
+    let mut statement_start = true;
+    let mut in_loop = false;
+    for word in code.split(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | '?' | '!' | ';'))) {
+        if word.is_empty() {
+            continue;
+        }
+        match word {
+            "if" | "unless" | "case" | "begin" if statement_start => balance += 1,
+            "while" | "until" if statement_start => {
+                balance += 1;
+                in_loop = true;
+            }
+            "do" if in_loop => in_loop = false,
+            "do" => balance += 1,
+            "end" => balance -= 1,
+            _ => {}
+        }
+        if word == ";" {
+            in_loop = false;
+        }
+        statement_start = matches!(word, ";" | "then" | "else" | "do" | "begin");
+    }
+    balance
 }
 
 /// Whether the trailing options on a `gem` line assign it to a Bundler group (`group:`,
@@ -1046,9 +1092,11 @@ fn namespace(
             }
             "identifier" if matches!(text(item, source), "private" | "protected") => {
                 private = true;
+                module_function = false;
             }
             "identifier" if text(item, source) == "public" => {
                 private = false;
+                module_function = false;
             }
             "call" if text(item, source).starts_with("private_class_method") => {
                 hidden.push(text(item, source).to_string());
@@ -1061,12 +1109,16 @@ fn namespace(
                     Some("private" | "protected")
                 ) =>
             {
-                private_names.extend(
-                    text(item, source)
-                        .split(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | ':' | '?')))
-                        .filter_map(|w| w.strip_prefix(':'))
-                        .map(str::to_string),
-                );
+                private_names.extend(symbols(text(item, source)));
+            }
+            "call"
+                if text(item, source)
+                    .split(|c: char| c.is_whitespace() || c == '(')
+                    .next()
+                    == Some("public") =>
+            {
+                let public = symbols(text(item, source));
+                private_names.retain(|n| !public.contains(n));
             }
             "call" if is_module && text(item, source).starts_with("module_function") => {
                 let call = text(item, source);
@@ -1118,6 +1170,14 @@ fn namespace(
     found.sort_by_key(|f| f.line);
     out.extend(found);
     scope.pop();
+}
+
+/// The `:name` symbols a call names (`private :a, :b`).
+fn symbols(call: &str) -> Vec<String> {
+    call.split(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | ':' | '?')))
+        .filter_map(|w| w.strip_prefix(':'))
+        .map(str::to_string)
+        .collect()
 }
 
 /// `extend self` or `extend(self)`, not `extend OtherModule`.
@@ -1353,6 +1413,14 @@ group :test {
         let (deps, dev) = gem_names(begin);
         assert_eq!(deps, ["rack"]);
         assert_eq!(dev, ["pry", "rubocop"]);
+        let nested = "group :test do\n  if true then if false then gem \"optional\" end\n  end\n  gem \"rspec\"\nend\ngem \"rack\"\n";
+        let (deps, dev) = gem_names(nested);
+        assert_eq!(deps, ["rack"]);
+        assert_eq!(dev, ["optional", "rspec"]);
+        let same_line = "group :test do\n  begin gem \"pry\"; end\nend\ngem \"rack\"\n";
+        let (deps, dev) = gem_names(same_line);
+        assert_eq!(deps, ["rack"]);
+        assert_eq!(dev, ["pry"]);
     }
 
     #[test]
@@ -1362,6 +1430,15 @@ group :test {
         let fns = exports("lib/slug.rb", src);
         let names: Vec<&str> = fns.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, ["make", "shown"]);
+        let src = "module Slug\n  extend self\n\n  def helper(text) = text\n  private :helper\n  public :helper\nend\n";
+        let fns = exports("lib/slug.rb", src);
+        assert_eq!(fns.len(), 1, "public :helper makes it public again");
+        let src =
+            "module Slug\n  module_function\n  private\n  public\n\n  def make(text) = text\nend\n";
+        assert!(
+            exports("lib/slug.rb", src).is_empty(),
+            "an instance method after `public` is no module function"
+        );
     }
 
     #[test]

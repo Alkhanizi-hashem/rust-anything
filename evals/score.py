@@ -229,8 +229,9 @@ def gate_crates(ws, rust_anything):
 def score_workspace(case, workspace, arm, expected_by_case, rust_anything, keep, place_at=None):
     scratch = Path(tempfile.mkdtemp(prefix="rust-anything-score-"))
     ws = place_at if place_at is not None else scratch / "ws"
+    made_parent = place_at is not None and not place_at.parent.exists()
     if place_at is not None:
-        shutil.rmtree(place_at.parent, ignore_errors=True)
+        shutil.rmtree(place_at, ignore_errors=True)
     try:
         if case not in expected_by_case:
             expected_by_case[case] = expected_results(case, scratch)
@@ -269,7 +270,7 @@ def score_workspace(case, workspace, arm, expected_by_case, rust_anything, keep,
         else:
             shutil.rmtree(scratch, ignore_errors=True)
             if place_at is not None:
-                shutil.rmtree(place_at.parent, ignore_errors=True)
+                shutil.rmtree(place_at.parent if made_parent else place_at, ignore_errors=True)
 
 
 def kept_run(trace):

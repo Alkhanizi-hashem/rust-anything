@@ -310,9 +310,7 @@ fn commit(
 fn write_files(edits: &[(PathBuf, String, String)]) -> Result<(), (anyhow::Error, Vec<PathBuf>)> {
     for (done, (path, read, text)) in edits.iter().enumerate() {
         let written = match std::fs::read_to_string(path) {
-            Ok(now) if now == *read => {
-                std::fs::write(path, text).with_context(|| format!("writing {}", path.display()))
-            }
+            Ok(now) if now == *read => crate::setup::write(path, text),
             Ok(_) => Err(anyhow::anyhow!(
                 "{} changed while this ran, so it was not overwritten: run it again",
                 path.display()
@@ -324,7 +322,7 @@ fn write_files(edits: &[(PathBuf, String, String)]) -> Result<(), (anyhow::Error
                 .iter()
                 .filter(|(path, read, text)| {
                     !(std::fs::read_to_string(path).is_ok_and(|now| now == *text)
-                        && std::fs::write(path, read).is_ok())
+                        && crate::setup::write(path, read).is_ok())
                 })
                 .map(|(path, _, _)| path.clone())
                 .collect();
@@ -905,19 +903,24 @@ mod tests {
     fn a_failed_write_puts_back_the_files_already_written() {
         use std::os::unix::fs::PermissionsExt as _;
         let dir = crate::app::temp_dir("enable-rollback").unwrap();
-        let (a, b) = (dir.join("a.py"), dir.join("b.py"));
+        let (a, b) = (dir.join("a.py"), dir.join("locked/b.py"));
+        std::fs::create_dir(dir.join("locked")).unwrap();
         std::fs::write(&a, "a = 1\n").unwrap();
         std::fs::write(&b, "b = 1\n").unwrap();
-        std::fs::set_permissions(&b, std::fs::Permissions::from_mode(0o444)).unwrap();
+        std::fs::set_permissions(dir.join("locked"), std::fs::Permissions::from_mode(0o555))
+            .unwrap();
         let edits = vec![
             (a.clone(), "a = 1\n".to_string(), "a = 2\n".to_string()),
             (b.clone(), "b = 1\n".to_string(), "b = 2\n".to_string()),
         ];
         let (err, left) = write_files(&edits).unwrap_err();
         let a_now = std::fs::read_to_string(&a).unwrap();
-        std::fs::set_permissions(&b, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let b_now = std::fs::read_to_string(&b).unwrap();
+        std::fs::set_permissions(dir.join("locked"), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(a_now, "a = 1\n", "the file already written is put back");
+        assert_eq!(b_now, "b = 1\n", "the file that failed is left whole");
         assert!(left.is_empty(), "{left:?}");
         assert!(format!("{err:#}").contains("b.py"), "{err:#}");
     }

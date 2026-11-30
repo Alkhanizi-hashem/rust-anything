@@ -48,7 +48,7 @@ impl Cancel {
     fn cancel(&self) {
         self.flag.store(true, Ordering::SeqCst);
         for &pid in lock(&self.groups).iter() {
-            kill_group(pid);
+            crate::process::kill_group(pid);
         }
     }
 
@@ -65,6 +65,24 @@ fn current() -> Option<Arc<Cancel>> {
     CURRENT.with(|c| c.borrow().clone())
 }
 
+/// The tools/call this thread runs, to hand to the threads it starts.
+#[derive(Clone)]
+pub(crate) struct Call(Option<Arc<Cancel>>);
+
+pub(crate) fn this_call() -> Call {
+    Call(current())
+}
+
+impl Call {
+    /// Runs `f` on this thread as part of the call: [`cancelled`] and [`track`] see it.
+    pub(crate) fn enter<R>(&self, f: impl FnOnce() -> R) -> R {
+        let before = CURRENT.with(|c| c.replace(self.0.clone()));
+        let out = f();
+        CURRENT.with(|c| *c.borrow_mut() = before);
+        out
+    }
+}
+
 /// Whether the tools/call this thread runs was cancelled: long work checks it and stops.
 pub fn cancelled() -> bool {
     current().is_some_and(|c| c.is_cancelled())
@@ -79,7 +97,7 @@ pub fn track(pid: u32) -> Tracked {
     };
     lock(&cancel.groups).push(pid);
     if cancel.is_cancelled() {
-        kill_group(pid);
+        crate::process::kill_group(pid);
     }
     Tracked(Some((cancel, pid)))
 }
@@ -118,23 +136,6 @@ impl Drop for TestCall {
     fn drop(&mut self) {
         CURRENT.with(|c| *c.borrow_mut() = None);
     }
-}
-
-fn kill_group(pid: u32) {
-    #[cfg(unix)]
-    let _ = std::process::Command::new("/bin/kill")
-        .args(["-KILL", "--", &format!("-{pid}")])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
-    #[cfg(windows)]
-    let _ = std::process::Command::new("taskkill")
-        .args(["/T", "/F", "/PID", &pid.to_string()])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
 }
 
 fn serve_io(input: impl BufRead, output: impl Write + Send + 'static) -> Result<()> {
@@ -1270,6 +1271,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                     "tests_passed": c.tests_passed,
                 }))
             };
+            let _lock = crate::fuzz::RecordingLock::take_recovered(&crate_dir)?;
             let settings = crate::recording::Settings::save(&crate_dir);
             let recorded = (|| {
                 if let Some(t) = float_tolerance {
@@ -2671,12 +2673,32 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn a_record_waits_for_the_recording_before_it_changes_the_settings() {
+        let dir = crate::app::temp_dir("mcp-record-lock").unwrap();
+        let manifest = r#"{"schema": "rust-anything/bridge@1", "root": ".", "unit": "src/x.ts", "kind": "napi", "crate_name": "x-rs", "exports": []}"#;
+        let path = dir.join(crate::bridge::MANIFEST);
+        std::fs::write(&path, manifest).unwrap();
+        let held = crate::fuzz::RecordingLock::take(&dir).unwrap();
+        let d = dir.clone();
+        let record = std::thread::spawn(move || {
+            let _ = call("record", &json!({ "crate": d, "float_tolerance": 1e-9 }));
+        });
+        std::thread::sleep(Duration::from_millis(200));
+        let during = std::fs::read_to_string(&path).unwrap();
+        drop(held);
+        record.join().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(during, manifest);
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_cancelled_call_lets_go_of_the_recording_lock() {
         let dir = std::env::temp_dir().join(format!("ra-mcp-cancel-lock-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(crate::bridge::MANIFEST), "{}").unwrap();
         let started = dir.join("started");
         let sh = format!("touch '{}'; sleep 30", started.display());
         let (messages, elapsed) = serve_lines(&[

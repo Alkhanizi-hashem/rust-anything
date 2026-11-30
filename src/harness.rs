@@ -1785,6 +1785,7 @@ pub fn diff_android(
 ) -> Result<DiffOutcome> {
     let manifest = Manifest::load(opts.crate_dir)?;
     check_module(opts.module, &manifest)?;
+    let _lock = crate::fuzz::RecordingLock::take_recovered(&std::path::absolute(opts.crate_dir)?)?;
     let port = crate::state::port_version(opts.crate_dir);
     diff_after(
         opts,
@@ -3358,7 +3359,7 @@ pub(crate) fn check_counts(crate_dir: &Path, outcome: &DiffOutcome, what: &str) 
     Ok(())
 }
 
-pub(crate) struct Scratch(PathBuf);
+pub(crate) struct Scratch(pub(crate) PathBuf);
 
 impl Scratch {
     pub(crate) fn path(&self) -> &Path {
@@ -3383,9 +3384,7 @@ pub(crate) fn scratch_cwd(cmd: &mut Command) -> Result<Option<Scratch>> {
 
 fn run(cmd: &mut Command, what: &str) -> Result<()> {
     let _scratch = scratch_cwd(cmd)?;
-    let output = cmd
-        .output()
-        .map_err(|e| crate::process::spawn_error(cmd, what, e))?;
+    let output = crate::process::output(cmd, std::time::Duration::MAX)?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let tail: Vec<&str> = stderr.lines().rev().take(25).collect();
@@ -4629,6 +4628,62 @@ assert(round(new Uint8Array([1])) instanceof Uint8Array, 'bytes stay bytes')
         let cases = generate(&f(&[("n", "number")]), 18, &[]);
         let text = serde_json::to_string(&cases).unwrap();
         assert!(text.contains("NaN") && text.contains("-0"));
+    }
+
+    #[test]
+    fn an_android_diff_waits_for_the_recording() {
+        let dir = crate::app::temp_dir("harness-android-lock").unwrap();
+        std::fs::write(
+            dir.join(crate::bridge::MANIFEST),
+            r#"{"schema": "rust-anything/bridge@1", "root": ".", "unit": "src/X.java", "language": "java", "kind": "ffi", "crate_name": "x-rs", "exports": []}"#,
+        )
+        .unwrap();
+        let held = crate::fuzz::RecordingLock::take(&dir).unwrap();
+        let d = dir.clone();
+        let diff = std::thread::spawn(move || {
+            let opts = DiffOptions {
+                crate_dir: &d,
+                module: None,
+                ignore_key_order: false,
+                node_args: &[],
+                float_tolerance: None,
+            };
+            let _ = diff_android(&opts, Some("no-such-device"), None);
+        });
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        let waited = !diff.is_finished();
+        drop(held);
+        diff.join().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(waited, "the diff read the recording while a record held it");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_cancelled_call_stops_the_driver_it_runs() {
+        let dir = crate::app::temp_dir("harness-run-cancel").unwrap();
+        let started = dir.join("started");
+        let call = crate::mcp::as_call();
+        let cancel = call.canceller();
+        let watched = started.clone();
+        let canceller = std::thread::spawn(move || {
+            while !watched.exists() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            cancel();
+        });
+        let start = std::time::Instant::now();
+        let sh = format!("touch '{}'; sleep 30", started.display());
+        let err = run(Command::new("sh").args(["-c", &sh]), "node").unwrap_err();
+        canceller.join().unwrap();
+        drop(call);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(10),
+            "{:?}",
+            start.elapsed()
+        );
+        assert!(format!("{err:#}").contains("node failed"), "{err:#}");
     }
 
     #[test]

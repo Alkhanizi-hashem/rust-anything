@@ -116,13 +116,22 @@ fn go_ports_run_once_per_call_and_the_shadow_leaves_stdout_alone() {
     rust_anything::shadow::shadow(&out, None).unwrap();
     let app = root.join("app");
     std::fs::create_dir_all(&app).unwrap();
+    let quoted = |p: &std::path::Path| {
+        format!(
+            "\"{}\"",
+            p.display()
+                .to_string()
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"")
+        )
+    };
     std::fs::write(
         app.join("go.mod"),
         format!(
             "module example.com/app\n\ngo 1.21\n\nrequire (\n\texample.com/ctr v0.0.0\n\trust-anything.local/ctr_rs v0.0.0\n)\n\n\
              replace example.com/ctr => {}\n\nreplace rust-anything.local/ctr_rs => {}\n",
-            root.display(),
-            out.join("go").display()
+            quoted(&root),
+            quoted(&out.join("go"))
         ),
     )
     .unwrap();

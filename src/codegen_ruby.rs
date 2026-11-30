@@ -105,6 +105,7 @@ end
 
 /// Keeps what is printed and passes it on, for the shadow.
 const STDOUT_RB: &str = r#"
+unless defined?(RustAnythingStdout)
 class RustAnythingStdout < StringIO
   LOCK = Mutex.new
   @users = 0
@@ -148,6 +149,7 @@ class RustAnythingStdout < StringIO
     end
     @real.write(*parts)
   end
+end
 end
 "#;
 
@@ -1030,6 +1032,30 @@ fn value_to_rb(ruby: &Ruby, v: &Value) -> Result<magnus::Value, magnus::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_second_shadow_loaded_during_a_call_keeps_the_shared_stdout() {
+        if std::process::Command::new("ruby")
+            .arg("--version")
+            .output()
+            .is_err()
+        {
+            return;
+        }
+        let dir = crate::app::temp_dir("ruby-stdout-once").unwrap();
+        let helper = dir.join("helper.rb");
+        std::fs::write(&helper, STDOUT_RB).unwrap();
+        let script = "require 'stringio'\nload ARGV[0]\nreal = $stdout\n\
+                      RustAnythingStdout.printed(StringIO.new, false) { load ARGV[0] }\n\
+                      exit($stdout.equal?(real) ? 0 : 1)\n";
+        let status = std::process::Command::new("ruby")
+            .args(["-W0", "-e", script])
+            .arg(&helper)
+            .status()
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(status.success(), "$stdout was left on the proxy");
+    }
 
     #[test]
     fn lib_rs_resolves_namespaced_ruby_exceptions() {

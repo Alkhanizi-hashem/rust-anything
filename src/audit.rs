@@ -162,16 +162,18 @@ pub fn append(repo: &Path, entry: &Entry) -> Result<()> {
 
 /// Stamps the entry with the time, the version and the commit, and appends it. The change it
 /// records has already happened, so a log that cannot be written is a warning, not an error.
-fn record(repo: &Path, mut entry: Entry) {
+fn record(repo: &Path, mut entry: Entry) -> bool {
     let repo = repo.canonical().unwrap_or_else(|_| repo.to_path_buf());
     entry.time = utc(std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs()));
     entry.version = env!("CARGO_PKG_VERSION").to_string();
     entry.commit = commit(&repo);
-    if let Err(e) = append(&repo, &entry) {
+    let appended = append(&repo, &entry);
+    if let Err(e) = &appended {
         eprintln!("warning: the audit log was not written: {e:#}");
     }
+    appended.is_ok()
 }
 
 fn commit(repo: &Path) -> Option<String> {
@@ -327,9 +329,10 @@ pub fn wired(repo: &Path, outcome: &WireOutcome, skipped_gate: bool) {
 }
 
 /// `app lift` made `rust/app` pure Rust. A refused lift changed nothing and is not logged.
-pub fn lifted(repo: &Path, outcome: &LiftOutcome) {
+/// Whether the lift was logged.
+pub fn lifted(repo: &Path, outcome: &LiftOutcome) -> bool {
     if !outcome.lifted {
-        return;
+        return false;
     }
     let entry = Entry {
         command: "app lift".into(),
@@ -341,7 +344,7 @@ pub fn lifted(repo: &Path, outcome: &LiftOutcome) {
         }),
         ..Entry::default()
     };
-    record(repo, entry);
+    record(repo, entry)
 }
 
 fn count(c: Option<Count>) -> String {

@@ -634,23 +634,33 @@ pub struct Settings(Vec<(std::path::PathBuf, Option<Vec<u8>>)>);
 impl Settings {
     pub fn save(crate_dir: &Path) -> Self {
         Self(
-            [crate::bridge::MANIFEST, crate::pin::FILE]
-                .iter()
-                .map(|f| crate_dir.join(f))
-                .map(|p| {
-                    let bytes = std::fs::read(&p).ok();
-                    (p, bytes)
-                })
-                .collect(),
+            [
+                crate::bridge::MANIFEST,
+                crate::pin::FILE,
+                crate::pin::HELPER,
+            ]
+            .iter()
+            .map(|f| crate_dir.join(f))
+            .map(|p| {
+                let bytes = std::fs::read(&p).ok();
+                (p, bytes)
+            })
+            .collect(),
         )
     }
 
     pub fn put_back(self) {
         for (path, bytes) in self.0 {
-            let _ = match bytes {
-                Some(bytes) => std::fs::write(&path, bytes),
-                None => std::fs::remove_file(&path),
+            let restored = match bytes {
+                Some(bytes) => crate::setup::write_bytes(&path, &bytes),
+                None => match std::fs::remove_file(&path) {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+                    _ => Ok(()),
+                },
             };
+            if let Err(e) = restored {
+                eprintln!("warning: {} was not put back: {e:#}", path.display());
+            }
         }
     }
 }

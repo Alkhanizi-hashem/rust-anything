@@ -1263,6 +1263,7 @@ fn run() -> Result<ExitCode> {
             } else {
                 inputs
             };
+            let _lock = rust_anything::fuzz::RecordingLock::take_recovered(&crate_dir)?;
             let settings = rust_anything::recording::Settings::save(&crate_dir);
             let recorded = (|| {
                 if let Some(t) = float_tolerance {

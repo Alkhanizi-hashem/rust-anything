@@ -227,6 +227,7 @@ fn a_failed_record_puts_its_settings_back() {
         .unwrap();
     let after = std::fs::read(crate_dir.join(rust_anything::bridge::MANIFEST)).unwrap();
     let pinned = crate_dir.join(rust_anything::pin::FILE).exists();
+    let helper = crate_dir.join(rust_anything::pin::HELPER).exists();
     std::fs::remove_dir_all(&root).unwrap();
     assert!(!out.status.success(), "{out:?}");
     assert_eq!(
@@ -234,6 +235,37 @@ fn a_failed_record_puts_its_settings_back() {
         String::from_utf8_lossy(&manifest)
     );
     assert!(!pinned, "the pin a failed record asked for stays off");
+    assert!(!helper, "the helper a failed record wrote is left behind");
+}
+
+#[test]
+fn record_waits_for_the_recording_before_it_changes_the_settings() {
+    if !common::have("python3") {
+        return;
+    }
+    let (root, crate_dir) = bridged("settings-lock", TWICE);
+    let path = crate_dir.join(rust_anything::bridge::MANIFEST);
+    let manifest = std::fs::read_to_string(&path).unwrap();
+    let held = RecordingLock::take(&crate_dir).unwrap();
+    let mut record = Command::new(CLI)
+        .arg("record")
+        .arg(&crate_dir)
+        .args(["--float-tolerance", "1e-9", "--inputs"])
+        .arg(root.join("no-such-inputs.jsonl"))
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    let during = std::fs::read_to_string(&path).unwrap();
+    drop(held);
+    let status = record.wait().unwrap();
+    std::fs::remove_dir_all(&root).unwrap();
+    assert!(!status.success());
+    assert_eq!(
+        during, manifest,
+        "record changed the settings while another run held the recording"
+    );
 }
 
 #[test]

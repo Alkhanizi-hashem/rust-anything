@@ -217,7 +217,8 @@ fn restore(file: &Path) -> Result<()> {
     if block.is_some_and(|block| {
         block.ends_with(CAPTURE_TAIL) && instrumented(&saved, is_ts(file), block) == current
     }) {
-        std::fs::write(file, &saved).with_context(|| format!("restoring {}", file.display()))?;
+        crate::setup::write(file, &saved)
+            .with_context(|| format!("restoring {}", file.display()))?;
     } else if block.is_some() {
         bail!(
             "{} still has the capture block of a `record --from-tests` run that was stopped, and \
@@ -280,7 +281,7 @@ fn instrument_js(m: &Manifest, skipped: &mut Vec<String>) -> Result<Restore> {
             .map(|n| format!("  {n} = __raWrap('{n}', {n})\n"))
             .collect();
         let instrumented = instrumented(&text, is_ts(&path), &capture.replace("__WRAPS__", &wraps));
-        std::fs::write(&path, instrumented)
+        crate::setup::write(&path, &instrumented)
             .with_context(|| format!("instrumenting {}", path.display()))?;
     }
     Ok(guard)

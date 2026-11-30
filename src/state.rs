@@ -44,17 +44,18 @@ const INPUTS: [&str; 4] = [
 ];
 
 /// The files under `dir`, symbolic links followed (cargo compiles what they point at), each
-/// folder once.
+/// folder once. A linked folder, and a folder already read through a link, is listed too, so
+/// its name counts when its files are not read under it. Whether `dir` was read.
 fn files_under(
     dir: &Path,
     seen: &mut std::collections::HashSet<std::path::PathBuf>,
     out: &mut Vec<std::path::PathBuf>,
-) {
+) -> bool {
     if !dir.canonicalize().is_ok_and(|real| seen.insert(real)) {
-        return;
+        return false;
     }
     let Ok(rd) = std::fs::read_dir(dir) else {
-        return;
+        return true;
     };
     let mut entries: Vec<_> = rd.filter_map(Result::ok).collect();
     entries.sort_by_key(std::fs::DirEntry::file_name);
@@ -63,18 +64,24 @@ fn files_under(
             continue;
         }
         match std::fs::metadata(e.path()) {
-            Ok(t) if t.is_dir() => files_under(&e.path(), seen, out),
+            Ok(t) if t.is_dir() => {
+                let linked = e.file_type().is_ok_and(|t| t.is_symlink());
+                if !files_under(&e.path(), seen, out) || linked {
+                    out.push(e.path());
+                }
+            }
             Ok(t) if t.is_file() => out.push(e.path()),
             _ => {}
         }
     }
+    true
 }
 
 /// 16 hex digits of a SHA-256 over the port's inputs, their paths relative to the crate
 /// included, so a renamed file is another version.
 pub fn port_version(crate_dir: &Path) -> String {
     let mut files = Vec::new();
-    files_under(
+    let _ = files_under(
         &crate_dir.join("src"),
         &mut std::collections::HashSet::new(),
         &mut files,
@@ -208,6 +215,23 @@ mod tests {
         std::fs::write(c.join("cases.jsonl"), "{\"fn\":\"g\"}\n").unwrap();
         assert_ne!(port_version(c), second);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn renaming_a_module_folder_a_link_points_at_is_another_version() {
+        let dir = crate::app::temp_dir("port-linked-dir").unwrap();
+        std::fs::create_dir_all(dir.join("src/z")).unwrap();
+        std::fs::write(dir.join("src/lib.rs"), "mod z;\n").unwrap();
+        std::fs::write(dir.join("src/z/mod.rs"), "pub fn f() {}\n").unwrap();
+        std::os::unix::fs::symlink("z", dir.join("src/a")).unwrap();
+        let before = port_version(&dir);
+        std::fs::rename(dir.join("src/z"), dir.join("src/y")).unwrap();
+        std::fs::remove_file(dir.join("src/a")).unwrap();
+        std::os::unix::fs::symlink("y", dir.join("src/a")).unwrap();
+        let after = port_version(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_ne!(before, after);
     }
 
     #[cfg(unix)]

@@ -108,14 +108,16 @@ impl State {
     }
 }
 
-/// An exclusive lock on `rust/app` for one wire at a time, released when dropped.
-struct WireLock(std::fs::File);
+/// An exclusive lock on `rust/app` for one wire or lift at a time, released when dropped. It is
+/// kept outside the repository, where neither a build clean nor a missing `rust/app` touches it.
+pub(crate) struct WireLock(std::fs::File);
 
 impl WireLock {
-    fn take(repo: &Path) -> Result<Self> {
-        let dir = repo.join(APP_DIR).join("target");
-        std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
-        let path = dir.join("rust-anything-wire.lock");
+    pub(crate) fn take(repo: &Path) -> Result<Self> {
+        use sha2::{Digest, Sha256};
+        let hash = Sha256::digest(repo.as_os_str().as_encoded_bytes());
+        let hex: String = hash.iter().take(16).map(|b| format!("{b:02x}")).collect();
+        let path = std::env::temp_dir().join(format!("rust-anything-wire-{hex}.lock"));
         let file = std::fs::OpenOptions::new()
             .create(true)
             .truncate(false)
@@ -1140,8 +1142,8 @@ fn unit_dependency(path: &str, crate_dir: &Path) -> InlineTable {
 /// Wires the unit and appends the change to the repository's audit log.
 pub fn wire(opts: &WireOptions) -> Result<WireOutcome> {
     let _lock = match opts.repo.canonical() {
-        Ok(repo) if repo.join(APP_DIR).join(STATE_FILE).is_file() => Some(WireLock::take(&repo)?),
-        _ => None,
+        Ok(repo) => Some(WireLock::take(&repo)?),
+        Err(_) => None,
     };
     let outcome = wire_unit(opts)?;
     crate::audit::wired(opts.repo, &outcome, opts.skip_gate);
@@ -1498,6 +1500,63 @@ mod tests {
             skip_gate: true,
             check: false,
         })
+    }
+
+    fn blocks_while_locked(repo: &Path, f: impl FnOnce() + Send + 'static) -> bool {
+        let lock = WireLock::take(&repo.canonical().unwrap()).unwrap();
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            f();
+            done_tx.send(()).unwrap();
+        });
+        let blocked = done_rx
+            .recv_timeout(std::time::Duration::from_millis(150))
+            .is_err();
+        drop(lock);
+        worker.join().unwrap();
+        blocked
+    }
+
+    #[test]
+    fn a_wire_before_the_front_door_exists_still_waits_for_the_lock() {
+        let repo = crate::app::temp_dir("wire-lock-early").unwrap();
+        let r = repo.clone();
+        let blocked = blocks_while_locked(&repo, move || {
+            let _ = wire(&WireOptions {
+                repo: &r,
+                unit: "u-rs",
+                commands: &[],
+                routes: &[],
+                skip_gate: true,
+                check: false,
+            });
+        });
+        std::fs::remove_dir_all(&repo).unwrap();
+        assert!(blocked, "the wire did not wait");
+    }
+
+    #[test]
+    fn the_wire_lock_survives_a_cleaned_build_folder() {
+        let repo = crate::app::temp_dir("wire-lock-clean").unwrap();
+        std::fs::create_dir_all(repo.join(APP_DIR).join("target")).unwrap();
+        let r = repo.canonical().unwrap();
+        let blocked = blocks_while_locked(&repo, move || {
+            let _ = std::fs::remove_dir_all(r.join(APP_DIR).join("target"));
+            let _second = WireLock::take(&r).unwrap();
+        });
+        std::fs::remove_dir_all(&repo).unwrap();
+        assert!(blocked, "a second wire took the lock");
+    }
+
+    #[test]
+    fn a_lift_waits_for_a_running_wire() {
+        let repo = crate::app::temp_dir("wire-lock-lift").unwrap();
+        let r = repo.clone();
+        let blocked = blocks_while_locked(&repo, move || {
+            let _ = crate::lift::lift(&crate::lift::LiftOptions { repo: &r });
+        });
+        std::fs::remove_dir_all(&repo).unwrap();
+        assert!(blocked, "the lift did not wait");
     }
 
     #[test]
