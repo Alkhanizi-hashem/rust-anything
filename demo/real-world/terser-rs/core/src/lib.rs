@@ -5,6 +5,7 @@
 //! reads like the original (`node.get(Prop::expression)`), including mutation in place.
 #![forbid(unsafe_code)]
 
+pub mod acorn;
 pub mod astjson;
 pub mod astload;
 pub mod cli;

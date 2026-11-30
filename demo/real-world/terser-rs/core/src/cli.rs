@@ -982,36 +982,32 @@ fn run_cli_inner(io: &Rc<Io>, args: &[String]) -> CResult<()> {
         let p = pv("parse");
         let acorn = p.get_prop("acorn")?.truthy();
         if acorn || p.get_prop("spidermonkey")?.truthy() {
-            // each file becomes a SpiderMonkey tree, the bodies are joined into the first, and the
+            // each file becomes an ESTree tree, the bodies are joined into the first, and the
             // tree is converted before `minify` runs. `spidermonkey` reads `JSON.parse(files[name])`;
-            // `acorn` is not ported, so a file is parsed by Terser's own parser and converted to the
-            // tree acorn would give for it.
+            // `acorn` parses with the port of acorn 8.15 (`crate::acorn`), which appends each file to
+            // the `Program` node of the files before it (acorn's `program` option).
             let module = options.get_prop("module")?.truthy() || p.get_prop("module")?.truthy();
             let mut tree: Option<JsValue> = None;
+            let mut program: Option<crate::acorn::node::N> = None;
             for name in files.keys() {
                 let text = files.at(&name).to_js_string();
-                let parsed = if acorn {
-                    let mut o = Obj::new();
-                    o.define("filename", JsValue::str(&name));
-                    o.define("module", JsValue::Bool(module));
-                    match deps::parse_program(&text, &JsValue::obj(o)) {
-                        Ok(top) => match crate::mozilla::to_mozilla_ast_with_ends(&top) {
-                            Ok(v) => v,
-                            Err(t) => return cli.fatal_error(&t),
-                        },
-                        Err(DepsError::Syntax(e)) => {
-                            return cli.fatal(&format!("ERROR: {}", e.message));
-                        }
-                        Err(DepsError::Thrown(t)) => return cli.fatal_error(&t),
-                        Err(DepsError::NotPorted(m)) => {
-                            return cli.fatal(&format!("ERROR: terser-rs: {m}"));
-                        }
+                if acorn {
+                    let opts = crate::acorn::Options {
+                        ecma_version: 2024,
+                        locations: true,
+                        module,
+                        source_file: Some(name.to_string()),
+                        ..Default::default()
+                    };
+                    match crate::acorn::parse_program(&text, &opts, program.take()) {
+                        Ok(n) => program = Some(n),
+                        Err(e) => return cli.fatal(&format!("ERROR: {}", e.message)),
                     }
-                } else {
-                    match json_parse(&text) {
-                        Ok(v) => v,
-                        Err(t) => return cli.fatal_error(&t),
-                    }
+                    continue;
+                }
+                let parsed = match json_parse(&text) {
+                    Ok(v) => v,
+                    Err(t) => return cli.fatal_error(&t),
                 };
                 match &tree {
                     None => tree = Some(parsed),
@@ -1036,6 +1032,12 @@ fn run_cli_inner(io: &Rc<Io>, args: &[String]) -> CResult<()> {
                         }
                     }
                 }
+            }
+            if let Some(program) = &program {
+                tree = Some(crate::acorn::program_to_js(
+                    program,
+                    &crate::acorn::Options::default(),
+                ));
             }
             match crate::mozilla::from_mozilla_ast(&tree.unwrap_or(JsValue::Null)) {
                 Ok(Val::Node(n)) => converted = Some(n),

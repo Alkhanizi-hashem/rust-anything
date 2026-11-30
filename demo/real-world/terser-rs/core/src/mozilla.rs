@@ -1620,25 +1620,11 @@ fn normalize_directives(mut body: Vec<Val>) -> Vec<Val> {
 
 pub struct ToMoz {
     stack: Vec<Node>,
-    /// `loc.end` from the end token's own end (what acorn writes), where Terser writes `null`.
-    ends: bool,
 }
 
 /// `node.to_mozilla_ast()`.
 pub fn to_mozilla_ast(node: &Node) -> R<JsValue> {
-    let mut t = ToMoz {
-        stack: Vec::new(),
-        ends: false,
-    };
-    t.to_moz(&Some(node.clone()))
-}
-
-/// [`to_mozilla_ast`] with `loc.end` filled in, as acorn's trees have it (for the `-p acorn` stand-in).
-pub fn to_mozilla_ast_with_ends(node: &Node) -> R<JsValue> {
-    let mut t = ToMoz {
-        stack: Vec::new(),
-        ends: true,
-    };
+    let mut t = ToMoz { stack: Vec::new() };
     t.to_moz(&Some(node.clone()))
 }
 
@@ -1800,35 +1786,9 @@ impl ToMoz {
         self.stack.iter().any(|n| n.is(Kind::Destructuring))
     }
 
-    /// A location for something that starts where `n` does and ends there too.
-    fn key_loc(&self, n: &Node, moz: JsValue) -> JsValue {
-        let Val::Token(start) = n.get(Prop::start) else {
-            return moz;
-        };
-        if start.line == 0 {
-            return moz;
-        }
-        let at = || {
-            obj(vec![
-                ("line", JsValue::Num(start.line as f64)),
-                ("column", JsValue::Num(start.col as f64)),
-            ])
-        };
-        let mut o = Obj::new();
-        o.define("start", at());
-        o.define("end", at());
-        if let Some(f) = &start.file
-            && !f.is_empty()
-        {
-            o.define("source", JsValue::Str(f.clone()));
-        }
-        let _ = moz.set_prop("loc", JsValue::obj(o));
-        moz
-    }
-
     /// `set_moz_loc`.
     fn loc(&self, n: &Node, moz: JsValue) -> JsValue {
-        let (Val::Token(start), Val::Token(end)) = (n.get(Prop::start), n.get(Prop::end)) else {
+        let (Val::Token(start), Val::Token(_end)) = (n.get(Prop::start), n.get(Prop::end)) else {
             return moz;
         };
         if start.line != 0 {
@@ -1840,18 +1800,7 @@ impl ToMoz {
                     ("column", JsValue::Num(start.col as f64)),
                 ]),
             );
-            if self.ends && end.end_at.get().0 != 0 {
-                let (line, col) = end.end_at.get();
-                o.define(
-                    "end",
-                    obj(vec![
-                        ("line", JsValue::Num(line as f64)),
-                        ("column", JsValue::Num(col as f64)),
-                    ]),
-                );
-            } else {
-                o.define("end", JsValue::Null);
-            }
+            o.define("end", JsValue::Null);
             if let Some(f) = &start.file
                 && !f.is_empty()
             {
@@ -1940,7 +1889,6 @@ impl ToMoz {
             return Ok((false, self.tv(key)?));
         }
         let name = key_name(key);
-        let here = self.stack.last().cloned();
         let name_js = val_str(&name);
         let name_text = match &name {
             Val::Str(s) => Some(s.to_string()),
@@ -1973,11 +1921,6 @@ impl ToMoz {
                 ("name", name_js.clone()),
             ]);
         }
-        // acorn's key has a location of its own (the start is the property's, the best this tree knows)
-        let moz_key = match (&here, self.ends) {
-            (Some(n), true) => self.key_loc(n, moz_key),
-            _ => moz_key,
-        };
         let shorthand = identifier
             && match (&name_text, value) {
                 (Some(k), Val::Node(v)) => {

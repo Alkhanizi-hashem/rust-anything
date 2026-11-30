@@ -357,6 +357,26 @@ construct: labels, closures and objects each leaked in a different way.
 `EXIT 1/0`. Read the original's error before treating a difference as the port's bug, and record it in the
 README as Terser's own failure.
 
+**A stand-in judged by the code it printed hid every wrong location.** `-p acorn` first ran Terser's own parser and
+an ESTree round trip: the code matched Node's on 1,383 files, and the `.map` file on about a third, because the
+locations of a tree depend on which parser made it (Terser overwrites a parenthesised expression's start and end
+with the parentheses). When a stand-in replaces a component, compare the output that depends on what it
+cannot reproduce (the map, the error text and position), and port the component when that output is the point.
+
+**Files joined after parsing are not files joined by the parser.** acorn's `program` option appends the second
+file's statements to the first file's `Program` node and runs `adaptDirectivePrologue` over all of them against the
+second file's text, and the node keeps the first file's `loc.source`. Concatenating the `body` arrays of two finished
+trees gives neither; `acorn::parse_program` takes the previous `Program` as acorn does.
+
+**`charCodeAt` past the end is NaN, not -1.** The port reads `-1` for NaN, and every comparison written for NaN
+(`next2 < 48 || next2 > 57`, which is false for NaN, so `a?.` at the end of the input is `?` and `.`) is true for
+-1. When a JavaScript condition tests a code unit that may be missing, port it with the missing case spelled out.
+
+**A regular expression literal's `value` depends on the engine's Unicode data.** acorn validates `\p{Script=Hrkt}` with
+its own tables and then calls `new RegExp`, which Node 22 refuses, so `value` is `null` there while the
+`regex.pattern` is set. Terser reads only `regex`, but a differential test on the whole tree sees it: the port
+compiles the literal with `js_regex` (an invalid pattern gives `null`) and knows the two script names V8 rejects.
+
 ## Numbers and claims
 
 **Benchmarks taken while other builds ran were off by a wide margin.** Run `bench` on a quiet
