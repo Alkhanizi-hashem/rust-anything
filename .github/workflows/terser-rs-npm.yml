@@ -8,6 +8,11 @@ on:
   workflow_dispatch:
   push:
     tags: ['terser-rs-v*']
+    branches: ['**']
+    paths:
+      - 'demo/real-world/terser-rs/core/**'
+      - 'demo/real-world/terser-rs/package/**'
+      - '.github/workflows/terser-rs-npm.yml'
 
 permissions:
   contents: read
