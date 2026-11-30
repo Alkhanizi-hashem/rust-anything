@@ -78,13 +78,43 @@ writes the same code (the files acorn accepts, two option sets); `cargo test` re
 written, and the port reproduces that. Terser throws `Cannot read properties of null (reading 'definition')`
 for an anonymous `export default class {}` under `-m`; the port does not.
 
-`-p acorn`: acorn is not ported. The option parses each file with Terser's own parser, converts the tree to
-ESTree and back (the tree acorn gives for the same code), and the output of 1,383 files under three option
-sets is identical to Node's where acorn accepts the file (it parses scripts unless `--module`). Syntax errors
-are Terser's own messages, not acorn's, and code that acorn rejects but Terser accepts is accepted.
-The locations differ from acorn's: with `-p acorn --source-map` the `.map` file matched Node's for about a third
-of 150 sampled files (the code always did). Terser overwrites the start and end of a parenthesised expression with
-the parentheses, so acorn's own starts cannot be recovered from its tree; a faithful `-p acorn` needs acorn itself ported.
+`-p acorn` (`core/src/acorn/`: a port of acorn 8.15.0's `dist/acorn.js`, function by function: the tokenizer and its
+context stack, the parser, `toAssignable` and the `checkLVal*` family, scopes and labels, the regular expression
+validator, every early error with acorn's message and position, ecmaVersion 3 to 17 and `latest`). The command parses
+each file as `lib/cli.js` does (`ecmaVersion: 2024`, `locations: true`, `sourceFile`, `sourceType` from `--module` or
+`-p acorn,module`, and `program`: the next file's statements are appended to the first file's `Program` node) and gives
+the tree to `from_mozilla_ast`, so the code **and the `.map` file** are Node's. A syntax error prints acorn's message
+with its position and file (`ERROR: Unexpected token (1:5) in a.js`; Node adds its stack frames after that line, the
+port does not).
+
+Checked against acorn in Node (22.23, acorn 8.15.0; `scripts/check-acorn/`; a tree is compared as JSON with sorted keys,
+an error by `message`, `pos`, `loc` and `raisedAt`), 0 differences in trees and 0 in errors: 2,766 parses of the 1,383
+files of Terser's `node_modules` and `test/input` (script and module: 2,680 trees, 86 errors); 9,534 parses of 4,767 files
+of this machine's npm, ESLint and Node `lib` (8,976 trees, 558 errors); 76,552 mutants of those files (one token deleted,
+duplicated, replaced or inserted, or the file cut there: 17,823 trees, 58,729 errors); and 162,246 runs of 3,696
+hand-written snippets (every error message acorn raises, ASI, regular expression or division, patterns, classes,
+modules, `using`, the identifier characters of every Unicode version, code units around the end of the input) under
+every ecmaVersion, as script and module, and with `allowReserved`, `allowHashBang`, `checkPrivateFields`, `locations`,
+`ranges`, `preserveParens` and the `allow*` options. The command line, `terser FILE -p acorn [-c -m] [--source-map
+url=m.map] -o out.js` against `bin/terser` in Node, writes the same code and the same `.map` file, byte for byte, on 445
+corpus files (1,720 runs: script and `--module`, plain, `-c -m`, `-b`, `-c passes=2 -m --toplevel`), and refuses the
+same inputs with the same first line of stderr (60 more runs); on 162 sets of two or three files given together (324
+runs: 289 identical, 35 refused alike); and on 400 files with one token broken (800 runs: 213 identical, 587 refused
+alike). `cargo test` re-checks 3,732 snippets (21,022 digests of the tree or the error under up to 15 ecmaVersions, 97
+trees and 490 errors in full) and 21 programs with the code and map `-p acorn` writes (84 runs), 8 tests in
+`core/tests/acorn.rs` (`scripts/check-acorn-fixtures.mjs` writes the fixtures); ten one-line breaks of the port (a position
+off by one, a flipped precedence test, a gate at the wrong ecmaVersion, the `NaN` that `charCodeAt` returns past the end)
+are each caught by them.
+
+What differs: Node stops at a nesting of a few thousand levels with `Maximum call stack size exceeded` (30,000 nested
+arrays, 100,000 chained `+`) where the port, on the 512 MB stack of the `terser` binary, parses the input. The `value`
+of a regular expression literal is `new RegExp(pattern, flags)` in acorn; the port sets it to `null` when its own engine
+rejects the pattern and for the two script names Node 22's ICU refuses (`\p{Script=Hrkt}`, `Katakana_Or_Hiragana`), so
+a pattern that V8 refuses for another reason and acorn accepts would differ (none found; Terser reads `regex.pattern`,
+not `value`). Not ported: `onToken`, `onComment`, `onInsertedSemicolon`, `onTrailingComma`, `directSourceFile`,
+`parseExpressionAt`, `tokenizer()` and `Parser.extend`. The identifier tables are acorn's own
+(`scripts/gen-acorn-tables.mjs`), not `unicode.rs`'s: acorn 8.15's Unicode is older than the 17.0 of Node's ICU 78, and
+`\p{ID_Start}` and `\p{ID_Continue}` there disagree with acorn on 4,647 and 4,699 characters.
 
 TypeScript parsing (an experimental option that is off) is not ported. Known differences: Terser crashes on
 some BigInt expressions where Rust keeps them, and on `RegExp.$1` with `unsafe` (`Cannot read properties of

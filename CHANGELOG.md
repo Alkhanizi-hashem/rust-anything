@@ -2,9 +2,14 @@
 
 ## Unreleased
 
+- Terser port: `-p acorn` runs a port of acorn 8.15.0 (`core/src/acorn/`, every early error with acorn's message and
+  position, ecmaVersion 3 to latest) instead of Terser's own parser and an ESTree round trip: the code and the `.map`
+  file are now Node's (the stand-in matched the map for about a third of the files), several files are joined as
+  acorn's `program` option joins them, and a syntax error prints acorn's message (`ERROR: Unexpected token (1:5) in
+  a.js`). Trees and errors are identical to acorn's on 6,150 files (12,300 parses as script and as module) and 76,552 mutants of them, and on 162,246 runs of
+  3,696 snippets; `cargo test` re-checks them from `core/tests/fixtures/acorn_*.jsonl`.
 - Terser port: `-p spidermonkey`, `-o spidermonkey` and `format.spidermonkey` (a port of `lib/mozilla-ast.js`, same
-  ESTree JSON and same code as Terser on 1,383 files); `-p acorn` runs Terser's own parser and the ESTree round
-  trip, since acorn itself is not ported (identical output to Node's where acorn accepts the file). `minify` takes the
+  ESTree JSON and same code as Terser on 1,383 files). `minify` takes the
   scope graph apart once the code is printed, so a process that minifies many inputs no longer grows (one 15 KB file
   cost about 1 MB per run); the `terser` binary skips that, it exits. `String.prototype.match` results carry `index`,
   `input` and `groups` when the compressor folds them. `node.print_to_string()` in the compressor is a readonly

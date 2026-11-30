@@ -137,8 +137,6 @@ pub struct Token {
     pub raw: RefCell<Option<Rc<str>>>,
     /// Comment tokens: `comment1` (`//`), `comment2` (`/* */`) and where `\n` follows.
     pub end_of_line: Cell<bool>,
-    /// Where the token ends (line, column): Terser 5.51.4 does not keep it, the acorn stand-in does.
-    pub end_at: Cell<(usize, usize)>,
 }
 
 impl Token {
@@ -157,7 +155,6 @@ impl Token {
             template_end: Cell::new(false),
             raw: RefCell::new(None),
             end_of_line: Cell::new(false),
-            end_at: Cell::new((0, 0)),
         }
     }
 }
