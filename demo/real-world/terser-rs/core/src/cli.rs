@@ -1208,10 +1208,19 @@ fn run_cli_inner(io: &Rc<Io>, args: &[String]) -> CResult<()> {
             )));
         };
         write_file(&out, &js::encode(code))?;
-        if pv("sourceMap").truthy()
-            && pv("sourceMap").get_prop("url")?.as_str() != Some("inline")
+        // `options.sourceMap && options.sourceMap.url !== "inline" && result.map`: the options, which
+        // a config file can fill without the command line having it
+        let sm = options.get_prop("sourceMap")?;
+        if sm.truthy()
+            && sm.get_prop("url")?.as_str() != Some("inline")
             && let Some(map) = &result.map
         {
+            if sm.get_prop("asObject")?.truthy() {
+                // `result.map` is the object itself, which `writeFileSync` refuses
+                return Err(Abort::Throw(invalid_arg_type(
+                    "The \"data\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Object".into(),
+                )));
+            }
             write_file(&format!("{out}.map"), &js::encode(map))?;
         }
     } else {
