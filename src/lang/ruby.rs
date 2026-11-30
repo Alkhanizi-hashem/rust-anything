@@ -33,11 +33,16 @@ const SKIP_DIRS: &[&str] = &[
 
 /// Whether a Ruby line opens a block that its own `end` closes.
 fn opens_a_block(line: &str) -> bool {
-    line.ends_with(" do")
-        || line.contains(" do |")
-        || ["if ", "unless ", "while ", "until ", "case "]
-            .iter()
-            .any(|kw| line.starts_with(kw))
+    if line == "begin" || line.starts_with("begin ") {
+        return true;
+    }
+    let keyword = ["if ", "unless ", "while ", "until ", "case "]
+        .iter()
+        .any(|kw| line.starts_with(kw));
+    if keyword && (line.ends_with(" end") || line.ends_with(";end")) {
+        return false;
+    }
+    line.ends_with(" do") || line.contains(" do |") || keyword
 }
 
 /// Whether the trailing options on a `gem` line assign it to a Bundler group (`group:`,
@@ -850,8 +855,11 @@ fn method_fn(
     let mut params = Vec::new();
     let mut signature = String::new();
     if let Some(list) = node.child_by_field_name("parameters") {
-        signature = text(list, source)
-            .trim_matches(|c| c == '(' || c == ')')
+        let list_text = text(list, source);
+        signature = list_text
+            .strip_prefix('(')
+            .and_then(|t| t.strip_suffix(')'))
+            .unwrap_or(list_text)
             .to_string();
         for p in named_children(list) {
             let pname = p.child_by_field_name("name").map_or_else(
@@ -960,7 +968,8 @@ fn infer_numbers(params: &mut [Param], node: Node, source: &str) {
         };
         let literal = |x: Node| matches!(x.kind(), "integer" | "float");
         if matches!(op, "-" | "*" | "/" | "**")
-            || (matches!(op, "+" | "%" | "<" | ">" | "<=" | ">=") && (literal(l) || literal(r)))
+            || (matches!(op, "+" | "<" | ">" | "<=" | ">=") && (literal(l) || literal(r)))
+            || (op == "%" && literal(l))
         {
             for side in [l, r] {
                 if side.kind() == "identifier" {
@@ -1025,6 +1034,8 @@ fn namespace(
     let mut module_function = false;
     let mut private = false;
     let mut hidden: Vec<String> = Vec::new();
+    let mut private_names: Vec<String> = Vec::new();
+    let mut extended: Vec<String> = Vec::new();
     let mut found = Vec::new();
     // Instance methods so far, for `module_function :name` after them.
     let mut instance: Vec<Node> = Vec::new();
@@ -1036,8 +1047,26 @@ fn namespace(
             "identifier" if matches!(text(item, source), "private" | "protected") => {
                 private = true;
             }
+            "identifier" if text(item, source) == "public" => {
+                private = false;
+            }
             "call" if text(item, source).starts_with("private_class_method") => {
                 hidden.push(text(item, source).to_string());
+            }
+            "call"
+                if matches!(
+                    text(item, source)
+                        .split(|c: char| c.is_whitespace() || c == '(')
+                        .next(),
+                    Some("private" | "protected")
+                ) =>
+            {
+                private_names.extend(
+                    text(item, source)
+                        .split(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | ':' | '?')))
+                        .filter_map(|w| w.strip_prefix(':'))
+                        .map(str::to_string),
+                );
             }
             "call" if is_module && text(item, source).starts_with("module_function") => {
                 let call = text(item, source);
@@ -1058,7 +1087,11 @@ fn namespace(
                 found.extend(method_fn(path, &receiver, item, source, lines));
             }
             "method" if (module_function || extend_self) && !private => {
+                let before = found.len();
                 found.extend(method_fn(path, &receiver, item, source, lines));
+                if !module_function {
+                    extended.extend(found[before..].iter().map(|f| f.name.clone()));
+                }
             }
             "method" if !private => instance.push(item),
             "singleton_class" => {
@@ -1081,6 +1114,7 @@ fn namespace(
         }
     }
     found.retain(|f| !hidden.iter().any(|h| h.contains(&format!(":{}", f.name))));
+    found.retain(|f| !(extended.contains(&f.name) && private_names.contains(&f.name)));
     found.sort_by_key(|f| f.line);
     out.extend(found);
     scope.pop();
@@ -1298,5 +1332,43 @@ group :test {
         let src = "module Slug\n  extend Helpers\n\n  def make(text) = text\nend\n\n\
                    class Box\n  extend self\n\n  def make(text) = text\nend\n";
         assert!(exports("lib/slug.rb", src).is_empty());
+    }
+
+    #[test]
+    fn a_default_in_parentheses_keeps_its_parentheses() {
+        let src = "module Pad\n  def self.left(text, width = (4 * 2))\n    text.rjust(width)\n  end\n  \
+                   def self.right text, width = (4 * 2)\n    text.ljust(width)\n  end\nend\n";
+        let fns = exports("lib/pad.rb", src);
+        assert_eq!(signature(&fns[0]), "text, width = (4 * 2)");
+        assert_eq!(signature(&fns[1]), "text, width = (4 * 2)");
+    }
+
+    #[test]
+    fn gemfile_blocks_that_open_and_close_on_one_line_or_with_begin_keep_the_group() {
+        let one_line = "source \"https://rubygems.org\"\ngroup :test do\n  if ENV[\"CI\"] then gem \"ci_reporter\" end\n  gem \"rspec\"\nend\ngem \"rack\"\n";
+        let (deps, dev) = gem_names(one_line);
+        assert_eq!(deps, ["rack"]);
+        assert_eq!(dev, ["ci_reporter", "rspec"]);
+        let begin = "source \"https://rubygems.org\"\ngroup :development do\n  begin\n    gem \"pry\"\n  rescue LoadError\n  end\n  gem \"rubocop\"\nend\ngem \"rack\"\n";
+        let (deps, dev) = gem_names(begin);
+        assert_eq!(deps, ["rack"]);
+        assert_eq!(dev, ["pry", "rubocop"]);
+    }
+
+    #[test]
+    fn private_with_a_name_hides_it_and_public_ends_a_private_section() {
+        let src = "module Slug\n  extend self\n\n  def make(text) = text\n\n  def helper(text) = text\n  private :helper\n\n  \
+                   private\n\n  def hidden(text) = text\n\n  public\n\n  def shown(text) = text\nend\n";
+        let fns = exports("lib/slug.rb", src);
+        let names: Vec<&str> = fns.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["make", "shown"]);
+    }
+
+    #[test]
+    fn a_format_string_is_not_typed_as_a_number() {
+        let src = "module Fmt\n  def self.show(fmt)\n    fmt % 3\n  end\n\n  def self.half(n)\n    10 % n\n  end\nend\n";
+        let fns = exports("lib/fmt.rb", src);
+        assert_eq!(fns[0].params[0].ts_type, "unknown");
+        assert_eq!(fns[1].params[0].ts_type, "number");
     }
 }

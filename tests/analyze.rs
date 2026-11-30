@@ -1,3 +1,5 @@
+mod common;
+
 use std::path::Path;
 
 use rust_anything::analyze::{Bridge, Report, Status, UnitReport, analyze};
@@ -1161,7 +1163,7 @@ fn a_unit_importing_another_workspace_package_is_not_a_leaf() {
 
 #[test]
 fn map_names_a_path_that_does_not_exist() {
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_rust-anything"))
+    let out = common::cli()
         .args(["map", "/no/such/rust-anything-path"])
         .output()
         .unwrap();
@@ -1175,7 +1177,7 @@ fn map_refuses_write_and_json_together() {
     let root = std::env::temp_dir().join(format!("ra-map-write-json-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_rust-anything"))
+    let out = common::cli()
         .args(["map", "--write", "--json"])
         .arg(&root)
         .output()
@@ -1349,10 +1351,7 @@ fn analyze_cli_names_a_missing_folder_once_and_fails() {
         vec!["analyze", "--lang", "python", path],
         vec!["analyze", path],
     ] {
-        let out = std::process::Command::new(env!("CARGO_BIN_EXE_rust-anything"))
-            .args(&args)
-            .output()
-            .unwrap();
+        let out = common::cli().args(&args).output().unwrap();
         assert!(!out.status.success(), "{args:?}");
         let err = String::from_utf8_lossy(&out.stderr);
         assert_eq!(err.trim(), format!("error: no folder {path}"), "{args:?}");

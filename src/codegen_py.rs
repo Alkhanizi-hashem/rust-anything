@@ -1464,14 +1464,21 @@ impl Num {
         }
     }
 
-    /// Python's `max(a, b, ...)`: the first value no later value is greater than.
-    pub fn max(values: &[Self]) -> Self {
-        values[1..].iter().fold(values[0], |m, &x| if x > m { x } else { m })
+    /// Python's `max(a, b, ...)`: the first value no later value is greater than;
+    /// `ValueError` for no values.
+    pub fn max(values: &[Self]) -> Result<Self, String> {
+        let (&first, rest) = values
+            .split_first()
+            .ok_or_else(|| "ValueError: max() iterable argument is empty".to_string())?;
+        Ok(rest.iter().fold(first, |m, &x| if x > m { x } else { m }))
     }
 
-    /// Python's `min(a, b, ...)`.
-    pub fn min(values: &[Self]) -> Self {
-        values[1..].iter().fold(values[0], |m, &x| if x < m { x } else { m })
+    /// Python's `min(a, b, ...)`; `ValueError` for no values.
+    pub fn min(values: &[Self]) -> Result<Self, String> {
+        let (&first, rest) = values
+            .split_first()
+            .ok_or_else(|| "ValueError: min() iterable argument is empty".to_string())?;
+        Ok(rest.iter().fold(first, |m, &x| if x < m { x } else { m }))
     }
 }
 
@@ -1831,5 +1838,41 @@ mod tests {
             "{lib}"
         );
         assert!(!lib.contains("serde_json::to_value"), "{lib}");
+    }
+
+    #[test]
+    fn max_and_min_of_no_values_raise_value_error_instead_of_panicking() {
+        let dir = std::env::temp_dir().join(format!("rust-anything-pynum-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("pynum.rs"), PYNUM_RS).unwrap();
+        std::fs::write(
+            dir.join("main.rs"),
+            "mod pynum;\nuse pynum::Num;\nfn main() {\n    \
+             assert_eq!(Num::max(&[]).unwrap_err(), \"ValueError: max() iterable argument is empty\");\n    \
+             assert_eq!(Num::min(&[]).unwrap_err(), \"ValueError: min() iterable argument is empty\");\n    \
+             assert!(matches!(Num::max(&[Num::Int(1), Num::Float(2.5)]), Ok(Num::Float(x)) if x == 2.5));\n    \
+             assert!(matches!(Num::min(&[Num::Int(1), Num::Float(2.5)]), Ok(Num::Int(1))));\n}\n",
+        )
+        .unwrap();
+        let bin = dir.join("pynum-check");
+        let compiled = std::process::Command::new("rustc")
+            .args(["--edition=2024", "-o"])
+            .arg(&bin)
+            .arg(dir.join("main.rs"))
+            .output()
+            .expect("rustc must run");
+        assert!(
+            compiled.status.success(),
+            "compiling PYNUM_RS failed:\n{}",
+            String::from_utf8_lossy(&compiled.stderr)
+        );
+        let ran = std::process::Command::new(&bin).output().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            ran.status.success(),
+            "{}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
     }
 }

@@ -43,7 +43,16 @@ const INPUTS: [&str; 4] = [
     crate::bridge::MANIFEST,
 ];
 
-fn files_under(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+/// The files under `dir`, symbolic links followed (cargo compiles what they point at), each
+/// folder once.
+fn files_under(
+    dir: &Path,
+    seen: &mut std::collections::HashSet<std::path::PathBuf>,
+    out: &mut Vec<std::path::PathBuf>,
+) {
+    if !dir.canonicalize().is_ok_and(|real| seen.insert(real)) {
+        return;
+    }
     let Ok(rd) = std::fs::read_dir(dir) else {
         return;
     };
@@ -53,8 +62,8 @@ fn files_under(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
         if e.file_name().to_string_lossy().starts_with('.') {
             continue;
         }
-        match e.file_type() {
-            Ok(t) if t.is_dir() => files_under(&e.path(), out),
+        match std::fs::metadata(e.path()) {
+            Ok(t) if t.is_dir() => files_under(&e.path(), seen, out),
             Ok(t) if t.is_file() => out.push(e.path()),
             _ => {}
         }
@@ -65,7 +74,11 @@ fn files_under(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
 /// included, so a renamed file is another version.
 pub fn port_version(crate_dir: &Path) -> String {
     let mut files = Vec::new();
-    files_under(&crate_dir.join("src"), &mut files);
+    files_under(
+        &crate_dir.join("src"),
+        &mut std::collections::HashSet::new(),
+        &mut files,
+    );
     files.extend(
         INPUTS
             .iter()
@@ -105,10 +118,16 @@ pub struct Stamp {
 
 impl Stamp {
     pub fn new(crate_dir: &Path, command: &str) -> Stamp {
+        Stamp::of(port_version(crate_dir), command)
+    }
+
+    /// A stamp for a run that read the port at version `port`: taken before the run, so an edit
+    /// made while it ran does not pass for the code it checked.
+    pub fn of(port: String, command: &str) -> Stamp {
         Stamp {
             schema: schema(command),
             at: now(),
-            port: port_version(crate_dir),
+            port,
         }
     }
 }
@@ -189,6 +208,23 @@ mod tests {
         std::fs::write(c.join("cases.jsonl"), "{\"fn\":\"g\"}\n").unwrap();
         assert_ne!(port_version(c), second);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn port_version_follows_a_symlinked_source() {
+        let dir = std::env::temp_dir().join(format!("ra-port-symlink-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::create_dir_all(dir.join("shared")).unwrap();
+        std::fs::write(dir.join("shared/port.rs"), "pub fn f() {}\n").unwrap();
+        std::os::unix::fs::symlink(dir.join("shared/port.rs"), dir.join("src/port.rs")).unwrap();
+        std::os::unix::fs::symlink(dir.join("src"), dir.join("src/again")).unwrap();
+        let before = port_version(&dir);
+        std::fs::write(dir.join("shared/port.rs"), "pub fn f() { panic!() }\n").unwrap();
+        let after = port_version(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_ne!(before, after, "the port changed through its symlink");
     }
 
     #[test]

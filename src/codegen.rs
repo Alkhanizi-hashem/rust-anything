@@ -1384,6 +1384,28 @@ pub(crate) fn string_params(f: &PortFn) -> Vec<usize> {
         .collect()
 }
 
+pub(crate) fn changed_params<'a>(
+    f: &'a ExportedFn,
+    api: &PortApi,
+) -> Vec<(usize, &'a crate::ts::exports::Param)> {
+    match api.functions.iter().find(|p| p.js_name == f.name) {
+        Some(port) => port
+            .visible()
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, _, mutable))| *mutable)
+            .enumerate()
+            .filter_map(|(n, (i, _))| f.params.get(i).map(|p| (n, p)))
+            .collect(),
+        None => f
+            .params
+            .iter()
+            .filter(|p| f.mutates.contains(&p.name))
+            .enumerate()
+            .collect(),
+    }
+}
+
 /// `wired` functions already check their arguments and errors in their wire wrapper.
 pub fn guard_cjs(api: &PortApi, wired: &[String]) -> String {
     if api.functions.is_empty() {

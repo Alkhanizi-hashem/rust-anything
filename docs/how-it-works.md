@@ -180,12 +180,16 @@ for every crate instead of once per crate. `rust-anything clean` removes the fol
 projects may build there).
 
 Cargo names a crate's library after its package name alone, so two crates with one name would
-replace each other's library in a shared folder (see `docs/pitfalls.md`). Each package name
-belongs to one crate folder there (`owners.json`, written under a lock); another crate with the
-same name builds in its own `target/` as before, and gets the name back once the first folder is
-gone. Each crate's libraries are copied to its own `target/release`, where every loader reads
-them. Front doors (`rust/app`) keep their own `target/`, since every app's binary would have the
-same name.
+replace each other's library in a shared folder (see `docs/pitfalls.md`). Each package name, and
+each library name (`foo-rs` and `foo_rs` both build `libfoo_rs`), belongs to one crate folder
+there (`owners.json`, written under `owners.lock`); another crate with the same package or library
+name builds in its own `target/` as before, and gets the name back once the first folder is gone.
+A crate with a path dependency inside its own folder also builds in its own `target/`, since
+cargo would share that dependency's build between crates laid out alike. Each crate's libraries
+are copied to its own `target/release`, where every loader reads them, and only the kinds its
+`crate-type` builds. Front doors (`rust/app`) keep their own `target/`, since every app's binary
+would have the same name. `rust-anything clean` empties the shared folder under the owners lock
+and keeps `owners.json` and `owners.lock`, so a build running at the time keeps its name.
 
 ## What `bridge` decides
 

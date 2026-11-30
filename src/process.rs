@@ -55,27 +55,37 @@ pub const QUICK: Duration = Duration::from_secs(60);
 /// Runs `cmd` and captures its output (the last MiB of each stream).
 pub fn output(cmd: &mut Command, default: Duration) -> Result<Output> {
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = spawn(cmd)?;
-    let out = drain(child.stdout.take());
-    let err = drain(child.stderr.take());
-    let status = wait(&mut child, cmd, limit(default))?;
+    let limit = limit(default);
+    let start = Instant::now();
+    let (mut child, _tracked) = spawn(cmd)?;
+    let out = Drain::start(child.stdout.take(), KEEP);
+    let err = Drain::start(child.stderr.take(), KEEP);
+    let status = wait(&mut child, cmd, limit)?;
+    let deadline = start.checked_add(limit);
+    while !(out.is_finished() && err.is_finished()) && deadline.is_none_or(|d| Instant::now() < d) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    if !(out.is_finished() && err.is_finished()) {
+        kill_group(child.id());
+        settle(&[&out, &err]);
+    }
     Ok(Output {
         status,
-        stdout: out.join().unwrap_or_default(),
-        stderr: err.join().unwrap_or_default(),
+        stdout: out.take(),
+        stderr: err.take(),
     })
 }
 
 /// Runs `cmd` with the output streams it was given.
 pub fn status(cmd: &mut Command, default: Duration) -> Result<ExitStatus> {
-    let mut child = spawn(cmd)?;
+    let (mut child, _tracked) = spawn(cmd)?;
     wait(&mut child, cmd, limit(default))
 }
 
 /// Runs `cmd` with `input` on its stdin and the output streams it was given (an agent reading
 /// its prompt).
 pub fn status_with_input(cmd: &mut Command, input: &[u8], default: Duration) -> Result<ExitStatus> {
-    let mut child = spawn_with(cmd, Stdio::piped())?;
+    let (mut child, _tracked) = spawn_with(cmd, Stdio::piped())?;
     let mut stdin = child.stdin.take().context("no stdin")?;
     let input = input.to_vec();
     let writer = std::thread::spawn(move || {
@@ -87,7 +97,7 @@ pub fn status_with_input(cmd: &mut Command, input: &[u8], default: Duration) -> 
     status
 }
 
-fn spawn(cmd: &mut Command) -> Result<Child> {
+fn spawn(cmd: &mut Command) -> Result<(Child, crate::mcp::Tracked)> {
     spawn_with(cmd, Stdio::null())
 }
 
@@ -244,38 +254,93 @@ pub(crate) fn spawn_error(cmd: &Command, what: &str, err: std::io::Error) -> any
     })
 }
 
-fn spawn_with(cmd: &mut Command, stdin: Stdio) -> Result<Child> {
+fn spawn_with(cmd: &mut Command, stdin: Stdio) -> Result<(Child, crate::mcp::Tracked)> {
+    if crate::mcp::cancelled() {
+        bail!("`{}` was not started: the call was cancelled", shown(cmd));
+    }
     cmd.stdin(stdin);
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt as _;
         cmd.process_group(0);
     }
-    cmd.spawn()
-        .map_err(|e| spawn_error(cmd, &format!("`{}`", shown(cmd)), e))
+    let child = cmd
+        .spawn()
+        .map_err(|e| spawn_error(cmd, &format!("`{}`", shown(cmd)), e))?;
+    let tracked = crate::mcp::track(child.id());
+    Ok((child, tracked))
 }
 
-fn drain(stream: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<Vec<u8>> {
-    std::thread::spawn(move || {
-        let mut kept = Vec::new();
-        let Some(mut stream) = stream else {
-            return kept;
-        };
-        let mut buf = [0u8; 8192];
-        while let Ok(n) = stream.read(&mut buf) {
-            if n == 0 {
-                break;
+/// A stream read to its end on a thread of its own, keeping its last `cap` bytes where they can be
+/// taken before the end.
+pub(crate) struct Drain {
+    thread: std::thread::JoinHandle<()>,
+    kept: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+    cap: usize,
+}
+
+impl Drain {
+    pub(crate) fn start(stream: Option<impl Read + Send + 'static>, cap: usize) -> Drain {
+        let kept = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let shared = kept.clone();
+        let thread = std::thread::spawn(move || {
+            let Some(mut stream) = stream else {
+                return;
+            };
+            let mut buf = [0u8; 8192];
+            loop {
+                let n = match stream.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => n,
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                    Err(_) => break,
+                };
+                let Ok(mut kept) = shared.lock() else {
+                    break;
+                };
+                kept.extend_from_slice(&buf[..n]);
+                if kept.len() > cap.saturating_mul(2) {
+                    let extra = kept.len() - cap;
+                    kept.drain(..extra);
+                }
             }
-            kept.extend_from_slice(&buf[..n]);
-            if kept.len() > 2 * KEEP {
-                kept.drain(..kept.len() - KEEP);
-            }
-        }
-        if kept.len() > KEEP {
-            kept.drain(..kept.len() - KEEP);
+        });
+        Drain { thread, kept, cap }
+    }
+
+    pub(crate) fn is_finished(&self) -> bool {
+        self.thread.is_finished()
+    }
+
+    /// Everything, once the stream ended.
+    pub(crate) fn finish(self) -> Vec<u8> {
+        let _ = self.thread.join();
+        Self::last(&self.kept, self.cap)
+    }
+
+    /// What was read so far: everything, once the stream ended.
+    pub(crate) fn take(self) -> Vec<u8> {
+        Self::last(&self.kept, self.cap)
+    }
+
+    fn last(kept: &std::sync::Mutex<Vec<u8>>, cap: usize) -> Vec<u8> {
+        let mut kept = kept
+            .lock()
+            .map(|mut k| std::mem::take(&mut *k))
+            .unwrap_or_default();
+        if kept.len() > cap {
+            kept.drain(..kept.len() - cap);
         }
         kept
-    })
+    }
+}
+
+/// Waits a moment for `drains` to see the end of their streams.
+pub(crate) fn settle(drains: &[&Drain]) {
+    let until = Instant::now() + Duration::from_millis(200);
+    while drains.iter().any(|d| !d.is_finished()) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 fn wait(child: &mut Child, cmd: &Command, limit: Duration) -> Result<ExitStatus> {
@@ -299,17 +364,24 @@ fn wait(child: &mut Child, cmd: &Command, limit: Duration) -> Result<ExitStatus>
 }
 
 fn kill(child: &mut Child) {
+    kill_group(child.id());
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// SIGKILL to the process group `pgid` leads (every program here runs in its own).
+pub(crate) fn kill_group(pgid: u32) {
     #[cfg(unix)]
     {
         let _ = Command::new("/bin/kill")
-            .args(["-KILL", "--", &format!("-{}", child.id())])
+            .args(["-KILL", "--", &format!("-{pgid}")])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
     }
-    let _ = child.kill();
-    let _ = child.wait();
+    #[cfg(not(unix))]
+    let _ = pgid;
 }
 
 fn shown(cmd: &Command) -> String {
@@ -573,6 +645,68 @@ mod tests {
         .unwrap_or_default();
         assert!(err.contains("still running"), "{err}");
         assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_descendant_holding_the_pipes_does_not_outlast_the_limit() {
+        let start = Instant::now();
+        let out = output(
+            Command::new("sh").args(["-c", "sleep 30 & echo hi"]),
+            Duration::from_millis(500),
+        )
+        .unwrap();
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            start.elapsed()
+        );
+        assert!(out.success());
+        assert_eq!(out.stdout_text(), "hi\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_cancelled_call_stops_its_programs_and_starts_no_more() {
+        let dir = std::env::temp_dir().join(format!("ra-process-cancel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let started = dir.join("started");
+        let call = crate::mcp::as_call();
+        let cancel = call.canceller();
+        let watched = started.clone();
+        let canceller = std::thread::spawn(move || {
+            while !watched.exists() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            cancel();
+        });
+        let start = Instant::now();
+        let sh = format!("touch '{}'; sleep 30", started.display());
+        let status = status(
+            Command::new("sh").args(["-c", &sh]),
+            Duration::from_secs(60),
+        )
+        .unwrap();
+        canceller.join().unwrap();
+        assert!(!status.success());
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            start.elapsed()
+        );
+        let refused = output(Command::new("sh").args(["-c", "true"]), QUICK)
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(refused.contains("cancelled"), "{refused}");
+        drop(call);
+        assert!(
+            output(Command::new("sh").args(["-c", "true"]), QUICK)
+                .unwrap()
+                .success()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(unix)]

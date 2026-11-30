@@ -1418,7 +1418,8 @@ pub fn infer_numbers(params: &mut [Param], body: Node, source: &str) {
                     "-" | "/" | "//" | "**" => vec![l, r],
                     // `s * n` repeats a string: only a float literal says the other side is a number.
                     "*" if l.kind() == "float" || r.kind() == "float" => vec![l, r],
-                    "+" | "%" if is_number(l) || is_number(r) => vec![l, r],
+                    "+" if is_number(l) || is_number(r) => vec![l, r],
+                    "%" if is_number(l) => vec![l, r],
                     _ => return,
                 }
             }
@@ -2313,6 +2314,15 @@ mod tests {
             "{:?}",
             facts.risks
         );
+    }
+
+    #[test]
+    fn a_format_string_is_not_typed_as_a_number() {
+        let src = "def show(fmt):\n    return fmt % 3\n\n\
+                   def rem(n):\n    return 10 % n\n";
+        let (fns, _) = exports("m.py", src);
+        assert_eq!(fns[0].params[0].ts_type, "unknown");
+        assert_eq!(fns[1].params[0].ts_type, "number");
     }
 
     #[test]

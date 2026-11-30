@@ -53,6 +53,27 @@ fn is_comment(lang: Lang, line: &str) -> bool {
         ) && t.starts_with('#'))
 }
 
+/// How many more brackets a Python line opens than it closes, outside strings and comments.
+fn brackets(line: &str) -> i32 {
+    let mut depth = 0;
+    let mut in_string: Option<char> = None;
+    let mut escaped = false;
+    for c in line.chars() {
+        match in_string {
+            Some(_) if escaped => escaped = false,
+            Some(_) if c == '\\' => escaped = true,
+            Some(q) if c == q => in_string = None,
+            Some(_) => {}
+            None if c == '"' || c == '\'' => in_string = Some(c),
+            None if c == '#' => break,
+            None if matches!(c, '(' | '[' | '{') => depth += 1,
+            None if matches!(c, ')' | ']' | '}') => depth -= 1,
+            None => {}
+        }
+    }
+    depth
+}
+
 /// The lines of the definition that starts at `start`.
 fn body(lang: Lang, lines: &[&str], start: usize) -> Range<usize> {
     let Some(first) = lines.get(start) else {
@@ -62,6 +83,11 @@ fn body(lang: Lang, lines: &[&str], start: usize) -> Range<usize> {
         Lang::Python => {
             let base = indent(first);
             let mut end = start + 1;
+            let mut depth = brackets(first);
+            while end < lines.len() && depth > 0 {
+                depth += brackets(lines[end]);
+                end += 1;
+            }
             while end < lines.len() && (lines[end].trim().is_empty() || indent(lines[end]) > base) {
                 end += 1;
             }
@@ -82,12 +108,14 @@ fn body(lang: Lang, lines: &[&str], start: usize) -> Range<usize> {
                     continue;
                 }
                 let mut in_string: Option<char> = None;
-                let mut prev = ' ';
+                let mut escaped = false;
                 for c in line.chars() {
                     match in_string {
-                        Some(q) if c == q && prev != '\\' => in_string = None,
+                        Some(_) if escaped => escaped = false,
+                        Some(_) if c == '\\' => escaped = true,
+                        Some(q) if c == q => in_string = None,
                         Some(_) => {}
-                        None if c == '"' || c == '`' => in_string = Some(c),
+                        None if matches!(c, '"' | '\'' | '`') => in_string = Some(c),
                         None if c == '{' => {
                             depth += 1;
                             opened = true;
@@ -95,7 +123,6 @@ fn body(lang: Lang, lines: &[&str], start: usize) -> Range<usize> {
                         None if c == '}' => depth -= 1,
                         None => {}
                     }
-                    prev = c;
                 }
                 if opened && depth <= 0 {
                     return start..i + 1;
@@ -383,6 +410,50 @@ mod tests {
                 "a.c",
                 "int parse(const char *s) { return s ? 1 : -1; }\n",
                 &[("parse", 1)]
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_brace_in_a_single_quoted_string_or_char_does_not_end_the_body() {
+        assert_eq!(
+            check(
+                Lang::Ts,
+                "quote.ts",
+                "export function f(s: string): number {\n  if (s === '}') return 0\n  if (!s) throw new Error('empty')\n  return 1\n}\n",
+                &[("f", 1)]
+            ),
+            ["f quote.ts:3"]
+        );
+        assert_eq!(
+            check(
+                Lang::Java,
+                "Quote.java",
+                "class A {\n  static int f(char c) {\n    if (c == '}' || c == '\\\\') return 0;\n    if (c == 'x') throw new IllegalArgumentException(\"x\");\n    return 1;\n  }\n}\n",
+                &[("f", 2)]
+            ),
+            ["f Quote.java:4"]
+        );
+    }
+
+    #[test]
+    fn a_signature_over_several_lines_does_not_end_the_python_body() {
+        assert_eq!(
+            check(
+                Lang::Python,
+                "sig.py",
+                "def f(\n    s: str,\n    sep: str = \")\",\n) -> int:\n    if not s:\n        raise ValueError(\"empty\")\n    return 1\n\n\ndef g(s):\n    raise ValueError(s)\n",
+                &[("f", 1)]
+            ),
+            ["f sig.py:6"]
+        );
+        assert!(
+            check(
+                Lang::Python,
+                "sig2.py",
+                "def f(\n    s: str,\n) -> int:\n    return 1\n\n\ndef g(s):\n    raise ValueError(s)\n",
+                &[("f", 1)]
             )
             .is_empty()
         );

@@ -6,7 +6,7 @@
 
 use crate::walk::Canonical;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -501,6 +501,38 @@ pub(crate) fn temp_dir(tag: &str) -> Result<PathBuf> {
     Ok(dir)
 }
 
+/// Removes the `temp_dir(tag)` folders whose process is gone.
+pub(crate) fn sweep_temp_dirs(tag: &str) {
+    if !cfg!(unix) {
+        return;
+    }
+    let prefix = format!("rust-anything-app-{tag}-");
+    let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(pid) = name
+            .to_str()
+            .and_then(|n| n.strip_prefix(&prefix))
+            .and_then(|rest| rest.split('-').next())
+            .and_then(|pid| pid.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        let gone = pid != std::process::id()
+            && Command::new("ps")
+                .args(["-p", &pid.to_string(), "-o", "pid="])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .is_ok_and(|s| !s.success());
+        if gone {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 pub(crate) fn resolve_word(repo: &Path, word: &str) -> String {
     if word.starts_with('-') {
         return word.to_string();
@@ -644,18 +676,10 @@ fn run_in(
             let _ = pipe.write_all(&input);
         }
     });
-    let mut out_pipe = child.stdout.take().context("no stdout pipe")?;
-    let mut err_pipe = child.stderr.take().context("no stderr pipe")?;
-    let out_reader = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = out_pipe.read_to_end(&mut buf);
-        buf
-    });
-    let err_reader = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = err_pipe.read_to_end(&mut buf);
-        buf
-    });
+    let out_pipe = child.stdout.take().context("no stdout pipe")?;
+    let err_pipe = child.stderr.take().context("no stderr pipe")?;
+    let out_reader = crate::process::Drain::start(Some(out_pipe), usize::MAX);
+    let err_reader = crate::process::Drain::start(Some(err_pipe), usize::MAX);
     let start = Instant::now();
     let status = loop {
         if let Some(s) = child.try_wait()? {
@@ -682,9 +706,16 @@ fn run_in(
         }
         std::thread::sleep(Duration::from_millis(2));
     };
-    let _ = writer.join();
-    let stdout = out_reader.join().unwrap_or_default();
-    let stderr = err_reader.join().unwrap_or_default();
+    let (stdout, stderr) = if status == Status::Timeout {
+        crate::process::settle(&[&out_reader, &err_reader]);
+        if writer.is_finished() {
+            let _ = writer.join();
+        }
+        (out_reader.take(), err_reader.take())
+    } else {
+        let _ = writer.join();
+        (out_reader.finish(), err_reader.finish())
+    };
 
     let mut cwd_forms = vec![work.to_string_lossy().into_owned()];
     if let Ok(real) = work.canonical() {
@@ -2204,6 +2235,52 @@ pub(crate) fn reserve_case_name(
     name
 }
 
+/// A `--fresh` snapshot taken beside `dest`, which it replaces only once committed.
+struct PendingSnapshot {
+    dir: Option<PathBuf>,
+    dest: PathBuf,
+}
+
+impl PendingSnapshot {
+    fn take(repo: &Path, fresh: &[String], dest: PathBuf) -> Result<Self> {
+        let mut name = dest.file_name().unwrap_or_default().to_os_string();
+        name.push(".pending");
+        let pending = dest.with_file_name(name);
+        let mut snapshot = PendingSnapshot {
+            dir: Some(pending.clone()),
+            dest,
+        };
+        if crate::http::snapshot_to(repo, fresh, &pending)?.is_none() {
+            snapshot.dir = None;
+        }
+        Ok(snapshot)
+    }
+
+    fn path(&self) -> Option<&Path> {
+        self.dir.as_deref()
+    }
+
+    fn commit(mut self) -> Result<()> {
+        let Some(dir) = self.dir.take() else {
+            return Ok(());
+        };
+        let _ = std::fs::remove_dir_all(&self.dest);
+        let renamed = std::fs::rename(&dir, &self.dest);
+        if renamed.is_err() {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+        renamed.with_context(|| format!("replacing {}", self.dest.display()))
+    }
+}
+
+impl Drop for PendingSnapshot {
+    fn drop(&mut self) {
+        if let Some(dir) = self.dir.take() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+}
+
 pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
     check_timeout(opts.timeout_secs)?;
     let repo = opts
@@ -2311,8 +2388,15 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
         config.fresh = c.fresh.clone();
     }
     let norm = Normalizers::new(&config)?;
-    if config.http.is_some() {
-        let mut outcome = crate::http::record(&repo, &config, &norm, opts)?;
+    if let Some(http) = &config.http {
+        let snapshot = PendingSnapshot::take(
+            &repo,
+            &http.fresh,
+            cases_dir(&repo)
+                .join(crate::http::HTTP_DIR)
+                .join(crate::http::FILES_DIR),
+        )?;
+        let mut outcome = crate::http::record(&repo, &config, &norm, opts, snapshot.path())?;
         config.unordered = unordered_of(&outcome.noise);
         let dropped = recording_dropped(&outcome);
         let kept_before = if previous_http { &previous[..] } else { &[] };
@@ -2332,6 +2416,7 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
             cases_dir(&repo).join(CONFIG_FILE),
             serde_json::to_string_pretty(&config)? + "\n",
         )?;
+        snapshot.commit()?;
         if let Some(message) = dropped {
             bail!("{message}");
         }
@@ -2410,8 +2495,8 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
     };
     let timeout = Duration::from_secs(config.timeout_secs);
     let effects = config.effects.as_ref();
-    let base = crate::http::snapshot_to(&repo, &config.fresh, &cases_dir(&repo).join(FRESH_DIR))?;
-    let base = base.as_deref();
+    let snapshot = PendingSnapshot::take(&repo, &config.fresh, cases_dir(&repo).join(FRESH_DIR))?;
+    let base = snapshot.path();
     let run_twice = |(_, case): &(String, Case)| -> Result<(Run, Run)> {
         let one = run_case(
             &config.run,
@@ -2563,6 +2648,7 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
         dir.join(CONFIG_FILE),
         serde_json::to_string_pretty(&config)? + "\n",
     )?;
+    snapshot.commit()?;
     meta.save(&dir)?;
     if let Some(message) = dropped {
         bail!("{message}");
@@ -2622,12 +2708,21 @@ fn leaked_secrets(case: &Case, rec: &Recorded) -> Vec<String> {
     texts.extend(rec.written.values().cloned());
     texts.extend(case.stdin.clone());
     texts.push(case.args.join("\n").into_bytes());
+    leaked_values(&texts, case.env.clone())
+}
+
+/// The secret-looking environment variables (this process's, and `extra`) whose value is in one
+/// of `texts`. Names only, never values.
+pub(crate) fn leaked_values(
+    texts: &[Vec<u8>],
+    extra: impl IntoIterator<Item = (String, String)>,
+) -> Vec<String> {
     let texts: Vec<String> = texts
         .iter()
         .map(|t| String::from_utf8_lossy(t).into_owned())
         .collect();
     let mut found: BTreeSet<String> = BTreeSet::new();
-    let own = std::env::vars().chain(case.env.clone());
+    let own = std::env::vars().chain(extra);
     for (name, value) in own {
         let upper = name.to_uppercase();
         if value.chars().count() >= 8
@@ -4050,6 +4145,59 @@ mod tests {
             assert!(start.elapsed() < Duration::from_secs(3), "{script}");
             assert!(run.status == Status::Timeout, "{script}: {}", run.status);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn replay_deadline_covers_a_daemon_that_left_the_process_group() {
+        if Command::new("python3").arg("--version").output().is_err() {
+            return;
+        }
+        let command = [
+            "python3".into(),
+            "-c".into(),
+            "import os, time\nif os.fork() == 0:\n    os.setsid()\n    time.sleep(8)\n".into(),
+        ];
+        let start = Instant::now();
+        let run = run_case(
+            &command,
+            Path::new("."),
+            &Case::new(Vec::new()),
+            Duration::from_millis(300),
+            None,
+            None,
+            false,
+        )
+        .unwrap();
+        assert!(
+            start.elapsed() < Duration::from_secs(4),
+            "{:?}",
+            start.elapsed()
+        );
+        assert!(run.status == Status::Timeout, "{}", run.status);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn temp_folders_of_runs_that_are_gone_are_swept() {
+        let mut done = Command::new("true").spawn().unwrap();
+        let dead = done.id();
+        done.wait().unwrap();
+        let base = std::env::temp_dir();
+        let gone = base.join(format!("rust-anything-app-sweep-check-{dead}-0"));
+        let ours = base.join(format!(
+            "rust-anything-app-sweep-check-{}-0",
+            std::process::id()
+        ));
+        for dir in [&gone, &ours] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        sweep_temp_dirs("sweep-check");
+        let (gone_left, ours_left) = (gone.exists(), ours.exists());
+        let _ = std::fs::remove_dir_all(&gone);
+        let _ = std::fs::remove_dir_all(&ours);
+        assert!(!gone_left, "the folder of a finished run stayed");
+        assert!(ours_left, "the folder of this run was removed");
     }
 
     #[test]

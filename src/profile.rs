@@ -363,9 +363,7 @@ pub fn profile(root: &Path, command: &[String], lang: Option<Lang>) -> Result<Re
     }
     let root = crate::walk::resolve_workload_root(root, "profile")?;
     let lang = lang.unwrap_or_else(|| Lang::detect(&root));
-    let work = std::env::temp_dir().join(format!("rust-anything-profile-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&work);
-    std::fs::create_dir_all(&work)?;
+    let work = work_dir()?;
     let no_waits = |(functions, total_ms)| (functions, 0.0, total_ms);
     let (functions, unowned_ms, total_ms) = match lang {
         Lang::Ts => node(&root, command, &work)?,
@@ -405,6 +403,12 @@ pub fn profile(root: &Path, command: &[String], lang: Option<Lang>) -> Result<Re
     Ok(report(
         &root, lang, command, functions, unowned_ms, total_ms,
     ))
+}
+
+/// An empty scratch folder of this call's own: two calls in one process (the MCP server runs
+/// each on its own thread) never read each other's profiles.
+fn work_dir() -> Result<PathBuf> {
+    crate::app::temp_dir("profile")
 }
 
 /// A frame's file: repository-relative, or absolute for user code elsewhere (a workload
@@ -3911,6 +3915,16 @@ mod tests {
             relative(root, "/repo/work area/step%20.mjs").as_deref(),
             Some("step%20.mjs")
         );
+    }
+
+    #[test]
+    fn each_call_profiles_in_a_folder_of_its_own() {
+        let a = work_dir().unwrap();
+        let b = work_dir().unwrap();
+        assert_ne!(a, b);
+        assert!(a.is_dir() && b.is_dir());
+        let _ = std::fs::remove_dir_all(&a);
+        let _ = std::fs::remove_dir_all(&b);
     }
 
     #[test]

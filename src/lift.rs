@@ -11,7 +11,7 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use toml_edit::{DocumentMut, Item as TomlItem, value};
 
 use crate::app::{self, ReplayOptions, ReplayOutcome};
@@ -419,9 +419,16 @@ fn same_code(a: &str, b: &str) -> bool {
     squash(a) == squash(b)
 }
 
+const MODE_GUARD: &str = "    if std::env::var_os(\"RUST_ANYTHING_MODE\").is_none_or(|mode| mode != \"old\")\n        && let Ok(matches) = cli::command().try_get_matches_from(&argv)\n    {\n";
+const BEFORE_MODE_GUARD: &str =
+    "    if let Ok(matches) = cli::command().try_get_matches_from(&argv) {\n";
+
 fn generated_mains(state: &State) -> Vec<String> {
     match state.kind {
-        AppKind::Cli => vec![MAIN_RS.to_string()],
+        AppKind::Cli => vec![
+            MAIN_RS.to_string(),
+            MAIN_RS.replace(MODE_GUARD, BEFORE_MODE_GUARD),
+        ],
         AppKind::Http => http_door::main_rs_versions(),
         AppKind::Library => Vec::new(),
     }
@@ -737,10 +744,14 @@ fn without_comments(src: &str) -> String {
                     i += 1;
                 }
             }
-        } else if c == b'\'' && b.get(i + 2) == Some(&b'\'') {
+        } else if c == b'\'' {
             // A char literal such as '"' must not open a string.
-            out.push_str(&src[i..i + 3]);
-            i += 3;
+            let len = char_literal_len(&src[i..]).unwrap_or(1);
+            out.push_str(&src[i..i + len]);
+            i += len;
+        } else if let Some(len) = raw_string_len(src, i) {
+            out.push_str(&src[i..i + len]);
+            i += len;
         } else {
             if c == b'"' {
                 in_str = true;
@@ -751,6 +762,47 @@ fn without_comments(src: &str) -> String {
         }
     }
     out
+}
+
+/// The length of the char literal `s` starts with (`'"'`, `'\''`, `'\u{22}'`); `None` for a
+/// lifetime or a label.
+fn char_literal_len(s: &str) -> Option<usize> {
+    let mut chars = s.char_indices().skip(1);
+    let (_, first) = chars.next()?;
+    match first {
+        '\'' => None,
+        '\\' => {
+            chars.next()?;
+            chars.take(10).find(|&(_, c)| c == '\'').map(|(j, _)| j + 1)
+        }
+        _ => chars.next().filter(|&(_, c)| c == '\'').map(|(j, _)| j + 1),
+    }
+}
+
+/// The length of the raw string literal (`r"…"`, `br#"…"#`, `cr"…"`) that starts at byte `i`.
+fn raw_string_len(src: &str, i: usize) -> Option<usize> {
+    let b = src.as_bytes();
+    if !matches!(b[i], b'r' | b'b' | b'c')
+        || (i > 0 && (b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_'))
+    {
+        return None;
+    }
+    let mut j = i + usize::from(b[i] != b'r');
+    if b.get(j) != Some(&b'r') {
+        return None;
+    }
+    j += 1;
+    let hashes = b[j..].iter().take_while(|&&c| c == b'#').count();
+    j += hashes;
+    if b.get(j) != Some(&b'"') {
+        return None;
+    }
+    j += 1;
+    let close = format!("\"{}", "#".repeat(hashes));
+    let end = src[j..]
+        .find(&close)
+        .map_or(src.len(), |k| j + k + close.len());
+    Some(end - i)
 }
 
 /// Programs that run other programs or interpret the original's language.
@@ -967,6 +1019,29 @@ struct HiddenOriginal {
 
 const HIDDEN_SUFFIX: &str = ".rust-anything-hidden";
 
+/// Fails when a top-level file or folder of the repository is still moved away by a lift that was
+/// stopped, or by one that is replaying now.
+fn refuse_leftover(repo: &Path) -> Result<()> {
+    let leftover = std::fs::read_dir(repo)
+        .with_context(|| format!("reading {}", repo.display()))?
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| {
+            p.file_name()
+                .is_some_and(|n| n.to_string_lossy().ends_with(HIDDEN_SUFFIX))
+        });
+    if let Some(hidden) = leftover {
+        let name = hidden.to_string_lossy();
+        bail!(
+            "{} is left over from an earlier lift that was stopped, or another lift is replaying \
+             now: once no lift runs, move it back to {} first",
+            hidden.display(),
+            &name[..name.len() - HIDDEN_SUFFIX.len()]
+        );
+    }
+    Ok(())
+}
+
 impl HiddenOriginal {
     /// Hides what the recorded command runs: each word that names a file or folder of the
     /// repository (outside `rust/`), as the top-level folder or file that holds it.
@@ -991,17 +1066,12 @@ impl HiddenOriginal {
                 tops.push(top);
             }
         }
+        refuse_leftover(repo)?;
         let mut hidden = HiddenOriginal { moved: Vec::new() };
         for top in tops {
             let mut target = top.clone().into_os_string();
             target.push(HIDDEN_SUFFIX);
             let target = PathBuf::from(target);
-            ensure!(
-                !target.exists(),
-                "{} is left over from an earlier lift that was stopped: move it back to {} first",
-                target.display(),
-                top.display()
-            );
             std::fs::rename(&top, &target).with_context(|| {
                 format!("hiding {} to replay without the original", top.display())
             })?;
@@ -1068,10 +1138,97 @@ fn trycmd_gaps(repo: &Path, config: Option<&app::Config>) -> Vec<&'static str> {
     gaps
 }
 
+const JOURNAL: &str = "rust/lift-commit.json";
+
+/// The commit of a lift that passed its checks: the checked copy and the folders it is copied
+/// into. It stays on disk until the lift is logged, so a lift that stops part way is finished by
+/// the next one instead of leaving the app lifted and a unit still bound.
+#[derive(Debug, Serialize, Deserialize)]
+struct Journal {
+    stage: PathBuf,
+    library: bool,
+    syncs: Vec<(PathBuf, PathBuf)>,
+}
+
+impl Journal {
+    fn load(repo: &Path) -> Result<Option<Self>> {
+        let path = repo.join(JOURNAL);
+        match std::fs::read_to_string(&path) {
+            Ok(text) => serde_json::from_str(&text)
+                .map(Some)
+                .with_context(|| format!("parsing {}", path.display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
+        }
+    }
+
+    fn save(&self, repo: &Path) -> Result<()> {
+        let path = repo.join(JOURNAL);
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, serde_json::to_string_pretty(self)? + "\n")
+            .with_context(|| format!("writing {}", tmp.display()))?;
+        std::fs::rename(&tmp, &path).with_context(|| format!("writing {}", path.display()))
+    }
+
+    /// Copies the checked copy over each folder; returns the files removed.
+    fn apply(&self) -> Result<Vec<PathBuf>> {
+        ensure!(
+            self.stage.is_dir(),
+            "a lift stopped while it copied the lifted crates into rust/, and the checked copy it \
+             copied from ({}) is gone: restore rust/ from version control, delete {JOURNAL}, and \
+             lift again",
+            self.stage.display()
+        );
+        let mut removed = Vec::new();
+        for (from, to) in &self.syncs {
+            removed.extend(sync(from, to)?);
+        }
+        Ok(removed)
+    }
+
+    /// The commit is logged: the journal goes, then the checked copy.
+    fn finish(repo: &Path) {
+        let Ok(Some(journal)) = Self::load(repo) else {
+            return;
+        };
+        let _ = std::fs::remove_file(repo.join(JOURNAL));
+        let _ = std::fs::remove_dir_all(&journal.stage);
+    }
+}
+
+/// Applies the journal and builds the lifted app; returns the files removed and the binary.
+fn commit(repo: &Path, journal: &Journal) -> Result<(Vec<PathBuf>, Option<PathBuf>)> {
+    let removed = journal.apply()?;
+    let app_dir = repo.join(APP_DIR);
+    let target_dir = app_dir.join("target");
+    let binary = if journal.library {
+        crate::library::cargo_build_lib(&app_dir, Some(&target_dir))?;
+        None
+    } else {
+        Some(front_door::cargo_build(&app_dir, Some(&target_dir))?)
+    };
+    Ok((removed, binary))
+}
+
+fn relative_to(repo: &Path, paths: &[PathBuf]) -> Vec<String> {
+    paths
+        .iter()
+        .map(|p| {
+            p.strip_prefix(repo)
+                .unwrap_or(p)
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect()
+}
+
 /// Lifts the app and, when it did, appends the lift to the repository's audit log.
 pub fn lift(opts: &LiftOptions) -> Result<LiftOutcome> {
     let outcome = lift_app_dir(opts)?;
     crate::audit::lifted(opts.repo, &outcome);
+    if outcome.lifted {
+        Journal::finish(opts.repo);
+    }
     Ok(outcome)
 }
 
@@ -1080,6 +1237,25 @@ fn lift_app_dir(opts: &LiftOptions) -> Result<LiftOutcome> {
         .repo
         .canonical()
         .with_context(|| format!("no folder {}", opts.repo.display()))?;
+    if let Some(journal) = Journal::load(&repo)? {
+        let (removed, binary) = commit(&repo, &journal)?;
+        let state = State::load(&repo)?;
+        return Ok(LiftOutcome {
+            lifted: true,
+            blockers: Vec::new(),
+            checklist: vec![Item::new(
+                "commit",
+                Mark::Pass,
+                "finished a lift that stopped while it copied the checked crates into rust/",
+            )],
+            units: state.units.iter().map(|u| u.crate_name.clone()).collect(),
+            removed: relative_to(&repo, &removed),
+            binary,
+            replay: None,
+            stage: None,
+        });
+    }
+    refuse_leftover(&repo)?;
     let mut state = State::load(&repo)?;
     if state.lifted {
         bail!("{} is already lifted", repo.join(APP_DIR).display());
@@ -1473,35 +1649,26 @@ fn lift_app_dir(opts: &LiftOptions) -> Result<LiftOutcome> {
         return Ok(outcome);
     }
 
-    let mut removed = Vec::new();
-    removed.extend(sync(&stage_app, &app_dir)?);
-    for (_, dir, staged) in &staged_units {
-        removed.extend(sync(staged, dir)?);
-    }
-    for (dir, staged) in &staged_deps {
-        removed.extend(sync(staged, dir)?);
-    }
-    let _ = std::fs::remove_dir_all(&stage);
-    let binary = if library {
-        crate::library::cargo_build_lib(&app_dir, Some(&target_dir))?;
-        None
-    } else {
-        Some(front_door::cargo_build(&app_dir, Some(&target_dir))?)
+    let mut syncs = vec![(stage_app, app_dir)];
+    syncs.extend(
+        staged_units
+            .into_iter()
+            .map(|(_, dir, staged)| (staged, dir)),
+    );
+    syncs.extend(staged_deps.into_iter().map(|(dir, staged)| (staged, dir)));
+    let journal = Journal {
+        stage,
+        library,
+        syncs,
     };
+    journal.save(&repo)?;
+    let (removed, binary) = commit(&repo, &journal)?;
     Ok(LiftOutcome {
         lifted: true,
         blockers: Vec::new(),
         checklist,
         units: state.units.iter().map(|u| u.crate_name.clone()).collect(),
-        removed: removed
-            .iter()
-            .map(|p| {
-                p.strip_prefix(&repo)
-                    .unwrap_or(p)
-                    .to_string_lossy()
-                    .into_owned()
-            })
-            .collect(),
+        removed: relative_to(&repo, &removed),
         binary,
         replay,
         stage: None,
@@ -1713,6 +1880,143 @@ mod tests {
     }
 
     #[test]
+    fn a_stopped_lift_is_refused_by_the_next() {
+        let repo = crate::app::temp_dir("lift-stopped").unwrap();
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        std::fs::write(repo.join("src/cli.js"), "console.log(1)").unwrap();
+        let repo = repo.canonical().unwrap();
+        let run: Vec<String> = ["node", "src/cli.js"].map(String::from).to_vec();
+        std::mem::forget(HiddenOriginal::hide(&repo, &run).unwrap());
+        assert!(!repo.join("src").exists());
+
+        let err = HiddenOriginal::hide(&repo, &run)
+            .err()
+            .map(|e| e.to_string());
+        let refused = refuse_leftover(&repo).err().map(|e| e.to_string());
+        std::fs::rename(repo.join("src.rust-anything-hidden"), repo.join("src")).unwrap();
+        std::fs::remove_dir_all(&repo).unwrap();
+        let err = err.expect("the leftover must be refused");
+        assert!(err.contains("src.rust-anything-hidden"), "{err}");
+        assert!(err.contains("left over"), "{err}");
+        assert_eq!(refused.as_deref(), Some(err.as_str()));
+    }
+
+    #[test]
+    fn a_second_lift_does_not_replay_while_the_first_has_the_original_hidden() {
+        let repo = crate::app::temp_dir("lift-two").unwrap();
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        std::fs::write(repo.join("src/cli.js"), "console.log(1)").unwrap();
+        let repo = repo.canonical().unwrap();
+        let run: Vec<String> = ["node", "src/cli.js"].map(String::from).to_vec();
+        let first = HiddenOriginal::hide(&repo, &run).unwrap();
+        let second = HiddenOriginal::hide(&repo, &run);
+        assert!(second.is_err(), "the second lift must not replay");
+        drop(second);
+        drop(first);
+        assert!(repo.join("src/cli.js").is_file());
+        assert!(!repo.join("src.rust-anything-hidden").exists());
+        std::fs::remove_dir_all(&repo).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_commit_stopped_part_way_is_finished_by_the_next_lift() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let repo = crate::app::temp_dir("lift-commit").unwrap();
+        let app_dir = repo.join(APP_DIR);
+        let unit = repo.join("rust/words-rs");
+        let stage = crate::app::temp_dir("lift-commit-stage").unwrap();
+        let stage_app = stage.join("app");
+        let stage_unit = stage.join("words-rs");
+        for d in [&app_dir, &unit, &stage_app, &stage_unit] {
+            std::fs::create_dir_all(d.join("src")).unwrap();
+        }
+        let state = |lifted: bool| {
+            format!(
+                "{{\"schema\":\"rust-anything/front-door@1\",\"name\":\"t\",\"commands\":[],\"units\":[],\"lifted\":{lifted},\"kind\":\"cli\"}}\n"
+            )
+        };
+        std::fs::write(app_dir.join(STATE_FILE), state(false)).unwrap();
+        std::fs::write(stage_app.join(STATE_FILE), state(true)).unwrap();
+        std::fs::write(unit.join("index.cjs"), "binding").unwrap();
+        std::fs::write(unit.join("src/port.rs"), "").unwrap();
+        std::fs::write(stage_unit.join("src/port.rs"), "").unwrap();
+        let journal = Journal {
+            stage: stage.clone(),
+            library: false,
+            syncs: vec![
+                (stage_app.clone(), app_dir.clone()),
+                (stage_unit.clone(), unit.clone()),
+            ],
+        };
+        journal.save(&repo).unwrap();
+        std::fs::set_permissions(&unit, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let first = journal.apply();
+        std::fs::set_permissions(&unit, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(first.is_err());
+        assert!(State::load(&repo).unwrap().lifted, "rust/app was copied");
+        let pending = Journal::load(&repo)
+            .unwrap()
+            .expect("the commit is still pending");
+        assert_eq!(pending.syncs, journal.syncs);
+
+        let removed = pending.apply().unwrap();
+        assert_eq!(removed, [unit.join("index.cjs")]);
+        Journal::finish(&repo);
+        assert!(Journal::load(&repo).unwrap().is_none());
+        assert!(
+            !stage.exists(),
+            "the checked copy goes once the commit is done"
+        );
+        std::fs::remove_dir_all(&repo).unwrap();
+    }
+
+    #[test]
+    fn a_commit_whose_copy_is_gone_says_how_to_recover() {
+        let repo = crate::app::temp_dir("lift-commit-gone").unwrap();
+        std::fs::create_dir_all(repo.join("rust")).unwrap();
+        let journal = Journal {
+            stage: repo.join("no-such-stage"),
+            library: false,
+            syncs: Vec::new(),
+        };
+        journal.save(&repo).unwrap();
+        let err = Journal::load(&repo)
+            .unwrap()
+            .unwrap()
+            .apply()
+            .unwrap_err()
+            .to_string();
+        std::fs::remove_dir_all(&repo).unwrap();
+        assert!(err.contains("no-such-stage"), "{err}");
+        assert!(err.contains(JOURNAL), "{err}");
+    }
+
+    #[test]
+    fn a_quote_char_literal_or_a_raw_string_does_not_hide_code() {
+        for src in [
+            "fn f() -> char { '\\\"' } // calls original::run\nfn g() {}\n",
+            "fn f() -> u8 { b'\"' } // calls original::run\n",
+            "fn f() -> &'static str { r\"C:\\\" } // calls original::run\n",
+            "fn f() -> &'static str { r#\"say \"hi\"\"# } // calls original::run\n",
+            "fn f() -> &'static [u8] { br##\"a \"# b\"## } // calls original::run\n",
+        ] {
+            let out = without_comments(src);
+            assert!(!out.contains("original::"), "{src}: {out:?}");
+        }
+        for src in [
+            "fn f() -> char { '\\'' } fn g() { original::run() }\n",
+            "fn f<'a>(x: &'a str) -> &'a str { x } fn g() { original::run() }\n",
+            "fn f() -> char { '\\u{22}' } fn g() { original::run() }\n",
+            "fn f() -> &'static str { r#\"// not a comment\"# } fn g() { original::run() }\n",
+            "fn r#type() -> char { 'é' } fn g() { original::run() }\n",
+        ] {
+            let out = without_comments(src);
+            assert!(out.contains("original::run"), "{src}: {out:?}");
+        }
+    }
+
+    #[test]
     fn port_modules_follow_crate_paths() {
         let dir =
             std::env::temp_dir().join(format!("rust-anything-lift-mods-{}", std::process::id()));
@@ -1730,6 +2034,30 @@ mod tests {
         let keep: Vec<String> = port_modules(&src).into_iter().collect();
         assert_eq!(keep, ["deep", "helpers", "utf16"]);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_front_door_main_from_before_the_mode_guard_is_still_generated() {
+        assert!(
+            MAIN_RS.contains(MODE_GUARD) || MAIN_RS.contains(BEFORE_MODE_GUARD),
+            "MAIN_RS no longer has the line the earlier form is derived from"
+        );
+        let state = State {
+            schema: String::new(),
+            name: "tcli".into(),
+            commands: Vec::new(),
+            units: Vec::new(),
+            lifted: false,
+            kind: AppKind::Cli,
+            routes: Vec::new(),
+            api: Vec::new(),
+        };
+        let before = MAIN_RS.replace(MODE_GUARD, BEFORE_MODE_GUARD);
+        assert!(is_generated_main(MAIN_RS, &state));
+        assert!(is_generated_main(&before, &state));
+        assert!(is_generated_main(&before.replace('\n', "\n\n  "), &state));
+        let changed = format!("{before}\nfn extra() {{ original::run(); }}\n");
+        assert!(!is_generated_main(&changed, &state));
     }
 
     #[test]
