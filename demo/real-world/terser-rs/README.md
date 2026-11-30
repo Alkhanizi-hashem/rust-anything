@@ -35,13 +35,14 @@ reach more: six coverage passes (regexp engines, builtins and `Math`, scope and 
 and printer, command line) each measured the files they own against Terser in earlier sessions and reported
 between about 95% and 99.5% line coverage of those files (`scripts/check-coverage/*`; their figures were not
 re-measured). The command-line pass was re-run on 2026-11-30 with `scripts/check-coverage/covcli/run-all.sh`
-(seed 424242, 5,000 fuzzed argument vectors): of 29,521 argument vectors, config files and option shapes,
-29,482 give the same exit code, stdout, stderr and files as Node's Terser, 4 more are the `sections` input maps
-the port refuses, and 35 differ: V8's stack depth (18 with the one under `--name-cache`), the debug log's AST JSON
-(6), `nth_identifier` through the property mangler (6), two crashes inside Terser 5.51.4 itself (a native assertion on
-`"files":[-0]`, `has_side_effects` on `switch(1){default:default:}`), and 3 (`-o ast` with `-p acorn`: `_annotations`)
-that were fixed after the run and not re-run. `jsvalue.rs` (60,976 operations, 0 differ) was
-not re-run. 100% is not claimed; what is left is listed in `scripts/check-coverage/*/`.
+(seed 424242, 5,000 fuzzed argument vectors, after the work of that day): of 29,522 argument vectors, config files and
+option shapes, 29,497 give the same exit code, stdout, stderr and files as Node's Terser, 4 more are the `sections`
+input maps the port refuses, and 21 differ: V8's stack depth (18, with the one under `--name-cache`: Node throws a
+RangeError at a few thousand levels of nesting, the port has a 512 MB stack), a native assertion that aborts Node on
+`"files":[-0]`, the option trace of `-d __proto__=1`, and `-m properties,nth_identifier=a`, where the comparison
+harness keeps one Node process for many cases and `base54` (module state in Terser) carries over from the previous
+case (a fresh `node bin/terser` prints the same as the port). `jsvalue.rs` (60,976 operations, 0 differ) was not
+re-run. 100% is not claimed; what is left is listed in `scripts/check-coverage/*/`.
 
 Speed and memory, `terser -c -m` on one file, best of 7 runs, two rounds (peak RSS from `wait4`), this machine (4
 cores, Node 22.23.5, nothing else running), measured 2026-11-30:
