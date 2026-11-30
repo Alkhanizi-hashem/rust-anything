@@ -6,6 +6,7 @@
 //! as the original stage does, and converts them to the typed options of the Rust module.
 //! `compress` is the one stage still missing: it checks its options and then reports
 //! "not ported".
+use crate::fxhash::HashSet;
 use crate::jsvalue::{Defs, JsValue, MapRef, Obj, Thrown, defaults};
 use crate::kinds::{Kind, Prop};
 use crate::node::Node;
@@ -16,7 +17,6 @@ use crate::scope::{
     Cache, JsError, KeepName, MangleOptions, OMap, PropCache, ScopeOptions, base54, val_def,
 };
 use crate::val::Val;
-use std::collections::HashSet;
 use std::rc::Rc;
 
 pub use crate::parse::JsParseError;

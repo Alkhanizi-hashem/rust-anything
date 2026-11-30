@@ -8,6 +8,7 @@ use crate::compress::Compressor;
 use crate::compress::common::{bigint_val, get_value, regexp_is_safe, regexp_source_fix};
 use crate::compress::index_a::fixed_value;
 use crate::compress::inference::{has_side_effects, is_undeclared_ref};
+use crate::fxhash::HashMap;
 use crate::js_bigint::BigInt;
 use crate::js_builtins;
 use crate::js_ops::*;
@@ -18,7 +19,6 @@ use crate::transform::ast_clone;
 use crate::val::Val;
 use crate::walk::{Visitor, length_property};
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 /// `AST_Node.evaluate(compressor)` in the evaluator's terms: a constant (`Ev::Str`, `Ev::Num`,
@@ -113,7 +113,7 @@ thread_local! {
     static REENTRANT: RefCell<Vec<Node>> = const { RefCell::new(Vec::new()) };
     /// `compressor.evaluated_regexps`: one `RegExp` object per regexp literal value (identity), so
     /// `lastIndex` persists between evaluations as in the JavaScript. The key is kept alive.
-    static EVALUATED_REGEXPS: RefCell<HashMap<usize, EvaluatedRegexp>> = RefCell::new(HashMap::new());
+    static EVALUATED_REGEXPS: RefCell<HashMap<usize, EvaluatedRegexp>> = RefCell::new(HashMap::default());
     /// The `hasOwnProperty.call` nodes whose first argument (`compressor.parent().args[0]`) is being
     /// evaluated: when that argument is the node itself, Terser recurses until the stack is exhausted
     /// and throws a `RangeError`; here the node is left alone.

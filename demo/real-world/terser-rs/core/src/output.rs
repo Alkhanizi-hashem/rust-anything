@@ -7,6 +7,7 @@
 //! Source maps: `OutputOptions::sink` receives the mappings (`sourcemap.rs`); the `source_map` flag
 //! alone, without a sink, is an error. Not ported: a `comments` option that is a JavaScript function
 //! (see [`Comments::Function`]).
+use crate::fxhash::HashMap;
 use crate::js;
 use crate::jsnum::{integer_to_hex_string, number_to_string};
 use crate::jsregex::JsRegex;
@@ -24,7 +25,6 @@ use crate::utils::{
 };
 use crate::val::{List, Token, Val};
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::rc::Rc;
 
 /* -----[ source maps ]----- */
@@ -797,7 +797,7 @@ impl OutputStream {
             current_line: 1,
             current_pos: 0,
             output: Vec::new(),
-            printed: HashMap::new(),
+            printed: HashMap::default(),
             has_parens: false,
             might_need_space: false,
             might_need_semicolon: false,

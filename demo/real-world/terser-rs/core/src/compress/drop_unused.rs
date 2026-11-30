@@ -15,13 +15,13 @@ use super::drop_side_effect_free::drop_side_effect_free;
 use super::inference::{has_side_effects, is_used_in_expression};
 use super::keep_name;
 use super::reduce_vars::def_fixed_value;
+use crate::fxhash::HashMap;
 use crate::kinds::{Kind, Prop};
 use crate::node::Node;
 use crate::scope::{Def, SymbolDef, is_self_referential};
 use crate::transform::{Out, Transformer, descend, make_node};
 use crate::val::Val;
 use crate::walk::{Descend, Ret, Visitor, WalkState, visit_nondeferred_class_parts, walk};
-use std::collections::HashMap;
 use std::rc::Rc;
 
 /// A `Map` keyed by `SymbolDef` id that iterates in insertion order and sees entries added while it is
@@ -35,7 +35,7 @@ impl<V> IdMap<V> {
     fn new() -> Self {
         IdMap {
             entries: Vec::new(),
-            index: HashMap::new(),
+            index: HashMap::default(),
         }
     }
     fn has(&self, k: u64) -> bool {
@@ -143,9 +143,9 @@ pub fn drop_unused(this: &Node, compressor: &mut Compressor) {
         drop_vars,
         keep_assign,
         in_use_ids: IdMap::new(),
-        fixed_ids: HashMap::new(),
-        var_defs_by_id: HashMap::new(),
-        initializations: HashMap::new(),
+        fixed_ids: HashMap::default(),
+        var_defs_by_id: HashMap::default(),
+        initializations: HashMap::default(),
     };
     if is_toplevel && let Some(top_retain) = compressor.top_retain.clone() {
         let defs: Vec<Def> = variables.borrow().values().cloned().collect();

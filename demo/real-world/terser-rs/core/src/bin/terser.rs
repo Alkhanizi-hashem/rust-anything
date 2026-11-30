@@ -1,6 +1,10 @@
 //! `bin/terser`: reads files or stdin, writes stdout or `-o`, exits like the original.
 use terser_core::commander::Io;
 
+#[cfg(feature = "mimalloc")]
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() {
     // `run_cli`'s `match` over every option needs more than a Windows main thread's 1 MB when
     // unoptimized, so it runs on a thread with a stack of its own (docs/pitfalls.md); the large size

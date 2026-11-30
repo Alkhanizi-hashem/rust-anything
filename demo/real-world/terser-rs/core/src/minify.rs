@@ -7,6 +7,7 @@
 //! are not strings, is refused after everything else has run (`source maps are not supported by
 //! terser-rs`), as are the `spidermonkey` AST options.
 use crate::deps::{self, DepsError, JsParseError};
+use crate::fxhash::HashMap;
 use crate::jsvalue::{
     Defs, JsValue, Obj, Thrown, defaults, dump, json_stringify, map_from_object, map_to_object,
 };
@@ -14,7 +15,6 @@ use crate::kinds::Kind;
 use crate::node::Node;
 use crate::sourcemap::SourceMap;
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 /// What a failed `minify` reports: a parse error (with its position, for the caret the CLI
@@ -1011,7 +1011,7 @@ fn minify_inner(
                 let file = options.source_map.get_prop("filename")?;
                 let root = options.source_map.get_prop("root")?;
                 let include = options.source_map.get_prop("includeSources")?.truthy();
-                let mut contents = HashMap::new();
+                let mut contents = HashMap::default();
                 if include && let Files::Sources(sources) = &files {
                     for name in JsValue::Obj(sources.clone()).own_keys() {
                         let text = sources.borrow().at(&name);

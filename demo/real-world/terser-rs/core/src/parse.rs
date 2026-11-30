@@ -16,6 +16,7 @@
     clippy::wrong_self_convention,
     clippy::needless_return
 )]
+use crate::fxhash::{HashMap, HashSet};
 use crate::js;
 use crate::kinds::{Kind, Prop};
 use crate::node::Node;
@@ -25,7 +26,6 @@ use crate::unicode::{
 };
 use crate::val::{List, Token, Val};
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 type Tok = Rc<Token>;
@@ -715,7 +715,7 @@ impl Tokenizer {
             brace_counter: 0,
             template_braces: Vec::new(),
             comments_before: new_list(),
-            directives: HashMap::new(),
+            directives: HashMap::default(),
             directive_stack: Vec::new(),
             prev_was_dot: false,
             previous_token: None,
@@ -1828,7 +1828,7 @@ fn new_up(is_parameter: bool, strict: bool, duplicates_ok: bool) -> UP {
     Rc::new(RefCell::new(UsedParams {
         is_parameter,
         duplicates_ok,
-        parameters: HashSet::new(),
+        parameters: HashSet::default(),
         duplicate: None,
         default_assignment: None,
         spread: None,
@@ -1886,7 +1886,7 @@ impl Parser {
             in_loop: 0,
             labels: Vec::new(),
             in_class: false,
-            outer_comments_before_counts: HashMap::new(),
+            outer_comments_before_counts: HashMap::default(),
             depth: 0,
         };
         // S.token = next();

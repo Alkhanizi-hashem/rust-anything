@@ -1,8 +1,8 @@
 //! `AST_Node` and its subclasses, as one reference-counted struct.
+use crate::fxhash::HashMap;
 use crate::kinds::{ALL_KINDS, Kind, NKINDS, NPROPS, Prop};
 use crate::val::Val;
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::OnceLock;
 
@@ -23,14 +23,8 @@ fn slot_table() -> &'static [[u8; NPROPS]; NKINDS] {
 impl Kind {
     /// `node instanceof AST_<other>`.
     pub fn is_a(self, other: Kind) -> bool {
-        let mut k = Some(self);
-        while let Some(c) = k {
-            if c == other {
-                return true;
-            }
-            k = c.base();
-        }
-        false
+        let o = other as usize;
+        crate::kinds::ANCESTORS[self as usize][o >> 6] >> (o & 63) & 1 != 0
     }
     /// The class and its parents, nearest first: the order a method is looked up in.
     pub fn chain(self) -> impl Iterator<Item = Kind> {
@@ -59,7 +53,7 @@ impl Node {
             kind,
             vals: RefCell::new(vec![Val::Undef; kind.props().len()]),
             flags: Cell::new(0),
-            extra: RefCell::new(HashMap::new()),
+            extra: RefCell::new(HashMap::default()),
         }));
         for (p, v) in props {
             n.set(*p, v.clone());

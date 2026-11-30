@@ -27,13 +27,13 @@ use super::inference::{
     contains_this, has_side_effects, is_callee_pure, is_constant_expression, may_throw, negate,
 };
 use super::optimize;
+use crate::fxhash::HashSet;
 use crate::kinds::{Kind, Prop};
 use crate::node::Node;
 use crate::scope::{Def, Fixed, ScopeOptions, SingleUse, def_val};
 use crate::transform::{ast_clone, ast_clone_in, make_node};
 use crate::val::{List, Val};
 use crate::walk::{Ret, Visitor, walk};
-use std::collections::HashSet;
 use std::rc::Rc;
 
 /// `_PURE`, `_INLINE` and `_NOINLINE` of `ast.js`.
@@ -768,7 +768,7 @@ impl Inl<'_> {
     }
 
     fn can_inject_symbols(&mut self) -> bool {
-        let mut block_scoped: HashSet<Rc<str>> = HashSet::new();
+        let mut block_scoped: HashSet<Rc<str>> = HashSet::default();
         let scope = loop {
             self.level += 1;
             let Some(scope) = self.compressor.parent(self.level as usize) else {

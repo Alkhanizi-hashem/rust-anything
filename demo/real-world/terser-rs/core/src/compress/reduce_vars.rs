@@ -19,6 +19,7 @@ use super::common::{has_break_or_continue, is_recursive_ref, read_property};
 use super::compressor_flags::{INLINED, clear_flag};
 use super::evaluate::is_constant;
 use super::inference::{is_constant_expression, is_lhs, is_modified, lazy_op as lazy_op_has};
+use crate::fxhash::{HashMap, HashSet};
 use crate::kinds::{Kind, Prop};
 use crate::node::Node;
 use crate::scope::{Def, Fixed, SingleUse};
@@ -26,7 +27,6 @@ use crate::transform::make_node;
 use crate::val::Val;
 use crate::walk::{Descend, Ret, TreeWalker, Visitor, walk, walk_body, walk_parent};
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 /// One object of the `safe_ids` prototype chain.
@@ -39,14 +39,14 @@ impl SafeIds {
     /// `Object.create(null)`.
     pub fn root() -> Rc<SafeIds> {
         Rc::new(SafeIds {
-            map: RefCell::new(HashMap::new()),
+            map: RefCell::new(HashMap::default()),
             parent: None,
         })
     }
     /// `Object.create(parent)`.
     fn child(parent: &Rc<SafeIds>) -> Rc<SafeIds> {
         Rc::new(SafeIds {
-            map: RefCell::new(HashMap::new()),
+            map: RefCell::new(HashMap::default()),
             parent: Some(parent.clone()),
         })
     }
@@ -88,8 +88,8 @@ impl Default for ReduceVarsState {
         ReduceVarsState {
             safe_ids: SafeIds::root(),
             in_loop: None,
-            loop_ids: HashMap::new(),
-            defs_to_safe_ids: HashMap::new(),
+            loop_ids: HashMap::default(),
+            defs_to_safe_ids: HashMap::default(),
         }
     }
 }
@@ -822,7 +822,7 @@ impl<V> IdMap<V> {
     fn new() -> Self {
         IdMap {
             entries: Vec::new(),
-            index: HashMap::new(),
+            index: HashMap::default(),
         }
     }
     fn has(&self, k: u64) -> bool {
@@ -884,8 +884,8 @@ fn handle_defined_after_hoist(parent: &Node) {
     // `defun` id to array of enclosing `def` that are used by the function
     let mut dependencies_map: IdMap<Vec<Def>> = IdMap::new();
     // all symbol ids that will be tracked for read/write
-    let mut symbols_of_interest: HashSet<u64> = HashSet::new();
-    let mut defuns_of_interest: HashSet<u64> = HashSet::new();
+    let mut symbols_of_interest: HashSet<u64> = HashSet::default();
+    let mut defuns_of_interest: HashSet<u64> = HashSet::default();
 
     for defun in &defuns {
         let Some(fname_def) = defun.node(Prop::name).and_then(|n| n.definition()) else {

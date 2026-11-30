@@ -3,8 +3,8 @@
 //! version 3 map with VLQ-encoded `mappings`.
 //!
 //! Lines are 1-based and columns 0-based in `add`, as in Terser.
+use crate::fxhash::HashMap;
 use crate::jsvalue::{JsValue, Obj};
-use std::collections::HashMap;
 
 /// One segment of a generated line: `src` is `Some((source, line, column, name))` for a mapped
 /// one, `None` for a segment that maps nothing.

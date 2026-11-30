@@ -9,7 +9,7 @@ description = "terser-rs as a Node addon: minify() and minify_sync() on top of t
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-terser-core = { path = "../core" }
+terser-core = { path = "../core", default-features = false }
 napi = "3"
 napi-derive = "3"
 

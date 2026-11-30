@@ -9,13 +9,13 @@
 //! another module: [`PropOptions::print_to_string`] takes it. Without one, the check is made on the
 //! tree: a non-optional dot `defineProperty` on a symbol that prints as `Object`.
 use crate::domprops::{DOMPROPS, HOST_BUILTINS};
+use crate::fxhash::{HashMap, HashSet};
 use crate::kinds::{Kind, Prop};
 use crate::node::Node;
 use crate::scope::{JsError, MangleOptions, NthIdentifier, OMap, PropCache, base54};
 use crate::transform::{Out, TreeTransformer};
 use crate::val::Val;
 use crate::walk::{KEY, MANGLEPROP, Ret, TreeWalker, clear_annotation, has_annotation, walk};
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 /// `options.debug`: `false`, `true` or a suffix string.
@@ -160,7 +160,7 @@ pub fn mangle_private_properties(ast: &Node, options: &MangleOptions) -> Node {
     }
     let st = St {
         cprivate: -1,
-        cache: HashMap::new(),
+        cache: HashMap::default(),
         nth: options.nth_identifier.clone(),
     };
     let mut tw = TreeTransformer::with_before(st, |tw, node, _in_list| {
@@ -196,7 +196,7 @@ fn transform_root<S>(ast: &Node, tw: &mut TreeTransformer<'_, S>) -> Node {
 
 /// `find_annotated_props(ast)`: the names marked `/*@__MANGLE_PROP__*/`.
 pub fn find_annotated_props(ast: &Node) -> HashSet<Rc<str>> {
-    let mut annotated: HashSet<Rc<str>> = HashSet::new();
+    let mut annotated: HashSet<Rc<str>> = HashSet::default();
     walk(ast, |node, _| {
         if node.is(Kind::ClassPrivateProperty)
             || node.is(Kind::PrivateMethod)
@@ -440,7 +440,7 @@ pub fn mangle_properties(
         Debug::Suffix(s) => s.clone(),
         _ => String::new(),
     };
-    let mut unmangleable: HashSet<Rc<str>> = HashSet::new();
+    let mut unmangleable: HashSet<Rc<str>> = HashSet::default();
     // Track each already-mangled name to prevent nth_identifier from generating the same name.
     for v in cache.borrow().values() {
         unmangleable.insert(v.clone());
@@ -450,7 +450,7 @@ pub fn mangle_properties(
         reserved,
         cname: -1,
         cache,
-        names_to_mangle: HashSet::new(),
+        names_to_mangle: HashSet::default(),
         unmangleable,
         annotated_props,
         keep_quoted: options.keep_quoted,

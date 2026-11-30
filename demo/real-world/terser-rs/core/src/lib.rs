@@ -24,6 +24,7 @@ pub mod unicode_out;
 pub mod walk;
 
 pub mod compressor_flags;
+pub mod fxhash;
 pub mod js;
 pub mod js_bigint;
 pub mod js_builtins;

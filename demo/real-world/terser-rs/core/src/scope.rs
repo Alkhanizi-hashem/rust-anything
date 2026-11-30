@@ -48,13 +48,13 @@
 //!
 //! There is no `bool_fn`, `cross_loop` or `unmangleable` *field* in 5.51.4's `SymbolDef`
 //! (grep `lib/`): `unmangleable` is a method ([`DefOps::unmangleable`]).
+use crate::fxhash::{HashMap, HashSet};
 use crate::kinds::{Kind, Prop};
 use crate::node::Node;
 use crate::transform::make_node;
 use crate::val::Val;
 use crate::walk::{Descend, Ret, TreeWalker, Visitor, walk, walk_node};
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 pub const MASK_EXPORT_DONT_MANGLE: u32 = 1 << 0;
@@ -132,7 +132,7 @@ impl<V> OMap<V> {
     pub fn new() -> Self {
         OMap {
             entries: Vec::new(),
-            index: HashMap::new(),
+            index: HashMap::default(),
         }
     }
     pub fn len(&self) -> usize {
@@ -1291,7 +1291,7 @@ impl Node {
         let state = Fos {
             scope: parent_scope.cloned(),
             defun: None,
-            labels: HashMap::new(),
+            labels: HashMap::default(),
             in_destructuring: None,
             for_scopes: Vec::new(),
             options: options.clone(),
@@ -1641,7 +1641,7 @@ impl Base54 {
     pub fn new() -> Base54 {
         let b = Base54 {
             chars: RefCell::new(Vec::new()),
-            frequency: RefCell::new(HashMap::new()),
+            frequency: RefCell::new(HashMap::default()),
         };
         b.reset();
         b.sort();
@@ -1754,7 +1754,7 @@ impl Default for MangleOptions {
             keep_classnames: KeepName::False,
             keep_fnames: KeepName::False,
             module: false,
-            reserved: HashSet::new(),
+            reserved: HashSet::default(),
             toplevel: false,
             safari10: false,
             properties: false,
@@ -1988,11 +1988,12 @@ impl Node {
         // will display the mangled name if it's present (and for AST_SymbolRef-s it'll use the
         // mangled name of the AST_SymbolDeclaration that it points to).
         if options.keep_fnames.enabled() {
-            FUNCTION_DEFS.with(|f| *f.borrow_mut() = Some(HashSet::new()));
+            FUNCTION_DEFS.with(|f| *f.borrow_mut() = Some(HashSet::default()));
         }
-        let mangled_names: Rc<RefCell<HashSet<Rc<str>>>> = Rc::new(RefCell::new(HashSet::new()));
+        let mangled_names: Rc<RefCell<HashSet<Rc<str>>>> =
+            Rc::new(RefCell::new(HashSet::default()));
         self.set_x("mangled_names", Val::Any(mangled_names.clone()));
-        UNMANGLEABLE_NAMES.with(|u| *u.borrow_mut() = Some(HashSet::new()));
+        UNMANGLEABLE_NAMES.with(|u| *u.borrow_mut() = Some(HashSet::default()));
 
         struct St {
             lname: i64,
@@ -2142,7 +2143,7 @@ impl Node {
     /// `toplevel.find_colliding_names(options)`.
     pub fn find_colliding_names(&self, options: &MangleOptions) -> HashSet<Rc<str>> {
         let cache = options.cache.as_ref().and_then(|c| c.props.clone());
-        let mut avoid: HashSet<Rc<str>> = HashSet::new();
+        let mut avoid: HashSet<Rc<str>> = HashSet::default();
         for r in &options.reserved {
             avoid.insert(r.clone());
         }

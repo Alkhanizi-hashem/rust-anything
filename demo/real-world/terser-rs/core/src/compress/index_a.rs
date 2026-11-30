@@ -12,6 +12,7 @@ use super::{
     Compressor, CompressorInit, common, index_b, inference, optimize_owner, reduce_vars, strict_eq,
     to_int32, to_js_string, utils,
 };
+use crate::fxhash::HashMap;
 use crate::kinds::{Kind, Prop};
 use crate::node::Node;
 use crate::scope::{CreateSymbol, Def, Fixed, JsError, OMap, ScopeOptions};
@@ -19,7 +20,6 @@ use crate::transform::{Out, TreeTransformer, descend, make_node};
 use crate::val::{List, Val};
 use crate::walk::{Descend, Ret, TreeWalker, Visitor, walk};
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 /// Every class that has a `def_optimize` in lines 1 to 2099.
@@ -2704,7 +2704,7 @@ pub fn hoist_properties(scope: &Node, compressor: &mut Compressor) -> Node {
     let is_toplevel = self_.is(Kind::Toplevel);
     let mut hoister = TreeTransformer::with_before(
         PropsState {
-            defs_by_id: HashMap::new(),
+            defs_by_id: HashMap::default(),
         },
         move |tw: &mut TreeTransformer<'_, PropsState>, node: &Node, _in_list: bool| {
             if node.is(Kind::VarDef) {

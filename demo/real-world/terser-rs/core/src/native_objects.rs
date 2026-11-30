@@ -12,9 +12,9 @@
 //! Names of the JavaScript exports are kept: `pure_access_globals`, `pure_prop_access_globals`,
 //! `is_pure_native_fn`, `is_pure_native_method`, `is_pure_native_static_fn`,
 //! `is_pure_native_static_property`, `is_pure_builtin_call`.
+use crate::fxhash::HashMap;
 use crate::kinds::{Kind, Prop};
 use crate::node::Node;
-use std::collections::HashMap;
 use std::sync::OnceLock;
 
 /// What `feature_variables(compressor)` reads: `compressor.option("unsafe")` and
@@ -136,7 +136,7 @@ fn make_nested_lookup(
     let obj = feature_callback(sloppy, es);
 
     let mut entries: Vec<(&'static str, Predicate)> = Vec::new();
-    let mut index = HashMap::new();
+    let mut index = HashMap::default();
     for (key, value) in obj {
         if let Some(words) = value {
             index.insert(key, entries.len());

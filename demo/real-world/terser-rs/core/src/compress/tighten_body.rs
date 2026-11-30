@@ -40,13 +40,13 @@ use super::inference::{
     aborts, has_side_effects, is_constant_expression, is_lhs, is_modified, lazy_op, may_throw,
     may_throw_on_access, negate, unary_side_effects,
 };
+use crate::fxhash::HashSet;
 use crate::kinds::{Kind, Prop};
 use crate::node::Node;
 use crate::scope::{Def, OMap, SingleUse};
 use crate::transform::{Out, Transformer, TreeTransformer, ast_clone, make_node, transform};
 use crate::val::{List, Val};
 use crate::walk::{Ret, TreeWalker, Visitor, WalkState, declarations_as_names, walk};
-use std::collections::HashSet;
 use std::rc::Rc;
 
 // ---------------------------------------------------------------------------------------------
@@ -1730,7 +1730,7 @@ impl Collapse<'_> {
         let argnames = fn_.nodes(Prop::argnames);
         let n = argnames.len();
         let mut args: Vec<Node> = iife_args.iter().skip(n).cloned().collect();
-        let mut names: HashSet<Option<Rc<str>>> = HashSet::new();
+        let mut names: HashSet<Option<Rc<str>>> = HashSet::default();
         let mut i = n;
         while i > 0 {
             i -= 1;

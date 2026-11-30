@@ -1,4 +1,4 @@
-// scripts/gen-kinds.mjs <terser clone> > core/src/kinds.rs
+// scripts/gen-kinds.mjs <terser clone> | rustfmt --edition 2024 > core/src/kinds.rs
 // Reads Terser's own class table (lib/ast.js) and writes the Rust enums for node kinds and
 // properties, so the Rust AST cannot drift from the original.
 import path from "node:path";
@@ -30,7 +30,12 @@ o += `pub const NKINDS: usize = ${order.length};\npub const ALL_KINDS: [Kind; NK
 o += `#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]\n#[repr(u8)]\npub enum Prop {\n${props.map(p => `    ${propId(p)},`).join("\n")}\n}\n\n`;
 o += `pub const NPROPS: usize = ${props.length};\n\n`;
 o += `impl Prop {\n    /// The property's name in the JavaScript source.\n    pub fn name(self) -> &'static str {\n        match self {\n${props.map(p => `            Prop::${propId(p)} => "${p}",`).join("\n")}\n        }\n    }\n}\n\n`;
+const idx = new Map(order.map((n, i) => [n.name, i]));
+const anc = order.map(n => { const bits = [0n, 0n, 0n]; for (let c = n; c; c = c.base ? byName.get(c.base) : null) { const i = idx.get(c.name); bits[i >> 6] |= 1n << BigInt(i & 63); } return bits; });
+if (order.length > 192) throw new Error("ANCESTORS has room for 192 kinds");
+o += `const BASES: [Option<Kind>; NKINDS] = [${order.map(n => (n.base ? `Some(Kind::${pascal(n.base)})` : "None")).join(", ")}];\n\n`;
+o += `/// \`ANCESTORS[k]\`: the set of the kinds \`k\` is an instance of (itself and its parents), one bit per kind.\npub const ANCESTORS: [[u64; 3]; NKINDS] = [${anc.map(b => `[${b.map(x => "0x" + x.toString(16)).join(", ")}]`).join(", ")}];\n\n`;
 o += `impl Kind {\n    /// \`AST_Binary\`: the class name.\n    pub fn name(self) -> &'static str {\n        match self {\n${order.map(n => `            Kind::${pascal(n.name)} => "${n.name}",`).join("\n")}\n        }\n    }\n\n`;
-o += `    /// The parent class.\n    pub fn base(self) -> Option<Kind> {\n        match self {\n${order.map(n => `            Kind::${pascal(n.name)} => ${n.base ? `Some(Kind::${pascal(n.base)})` : "None"},`).join("\n")}\n        }\n    }\n\n`;
+o += `    /// The parent class (a table: this is on the path of every \`instanceof\`).\n    pub fn base(self) -> Option<Kind> {\n        BASES[self as usize]\n    }\n\n`;
 o += `    /// Every property of the class, own first and then the parents', in the order Terser lists them.\n    pub fn props(self) -> &'static [Prop] {\n        match self {\n${order.map(n => `            Kind::${pascal(n.name)} => &[${n.all.map(p => `Prop::${propId(p)}`).join(", ")}],`).join("\n")}\n        }\n    }\n}\n`;
 process.stdout.write(o);

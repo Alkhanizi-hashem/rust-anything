@@ -6,7 +6,12 @@ publish = false
 description = "A Rust port of Terser, checked against recorded behavior of the original"
 
 [dependencies]
+mimalloc = { version = "0.1", default-features = false, optional = true }
 serde_json = { version = "1", features = ["float_roundtrip", "unbounded_depth"] }
+
+[features]
+# the command uses mimalloc: 10-25% faster on the benchmarks, about 16-20 MB more resident memory
+default = ["mimalloc"]
 
 [workspace]
 
