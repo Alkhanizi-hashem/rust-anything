@@ -75,11 +75,21 @@ pub fn from_mozilla_ast(node: &JsValue) -> R<Val> {
 }
 
 fn mk(kind: Kind, props: Vec<(Prop, Val)>) -> Val {
-    Val::Node(Node::new(kind, &props))
+    Val::Node(mkn(kind, props))
 }
 
+/// `new AST_<kind>({ ...props })` with the constructor's `initialize()`: `Call`/`New` start with
+/// `_annotations = 0`, `Label` with `references = []` and itself as `thedef`.
 fn mkn(kind: Kind, props: Vec<(Prop, Val)>) -> Node {
-    Node::new(kind, &props)
+    let n = Node::new(kind, &props);
+    if (kind == Kind::Call || kind == Kind::New) && n.get(Prop::u_annotations).is_nullish() {
+        n.set(Prop::u_annotations, Val::Num(0.0));
+    }
+    if kind == Kind::Label {
+        n.set(Prop::references, Val::list(Vec::new()));
+        n.set(Prop::thedef, Val::Node(n.clone()));
+    }
+    n
 }
 
 /// `my_start_token` / `my_end_token`: a token from `loc` (the line and column of the start or the
