@@ -82,6 +82,9 @@ for an anonymous `export default class {}` under `-m`; the port does not.
 ESTree and back (the tree acorn gives for the same code), and the output of 1,383 files under three option
 sets is identical to Node's where acorn accepts the file (it parses scripts unless `--module`). Syntax errors
 are Terser's own messages, not acorn's, and code that acorn rejects but Terser accepts is accepted.
+The locations differ from acorn's: with `-p acorn --source-map` the `.map` file matched Node's for about a third
+of 150 sampled files (the code always did). Terser overwrites the start and end of a parenthesised expression with
+the parentheses, so acorn's own starts cannot be recovered from its tree; a faithful `-p acorn` needs acorn itself ported.
 
 TypeScript parsing (an experimental option that is off) is not ported. Known differences: Terser crashes on
 some BigInt expressions where Rust keeps them, and on `RegExp.$1` with `unsafe` (`Cannot read properties of

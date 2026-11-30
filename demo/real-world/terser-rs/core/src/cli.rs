@@ -995,7 +995,7 @@ fn run_cli_inner(io: &Rc<Io>, args: &[String]) -> CResult<()> {
                     o.define("filename", JsValue::str(&name));
                     o.define("module", JsValue::Bool(module));
                     match deps::parse_program(&text, &JsValue::obj(o)) {
-                        Ok(top) => match crate::mozilla::to_mozilla_ast(&top) {
+                        Ok(top) => match crate::mozilla::to_mozilla_ast_with_ends(&top) {
                             Ok(v) => v,
                             Err(t) => return cli.fatal_error(&t),
                         },

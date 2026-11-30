@@ -825,6 +825,7 @@ impl Tokenizer {
         self.newline_before = false;
         let mut t = Token::new(ty, value, self.tokline, self.tokcol, self.tokpos, nlb);
         t.file = self.filename.clone();
+        t.end_at.set((self.line, self.col));
         *t.comments_before.borrow_mut() = Some(cb);
         *t.comments_after.borrow_mut() = Some(ca);
         let t = Rc::new(t);
