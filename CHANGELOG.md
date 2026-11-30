@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Terser port: `require("terser-rs")` as a library. The npm package now has `minify` and `minify_sync` with Terser's call
+  shape (code, an array or an object of files, the options; `{ code, map }` and the errors Terser throws, a syntax
+  error with `filename`, `line`, `col`, `pos`), a native Node addon (`demo/real-world/terser-rs/node`, napi-rs over
+  `terser-core`) in each platform package as `terser-rs.<platform>.node`, `index.d.ts`, and `package/test.mjs`, which
+  replays 287 results recorded from Terser's Node API. Options that are functions or BigInts, `format.ast` and
+  `decoded_map` are not supported (a `TypeError` names the option); see the demo's README. `pack.mjs` takes
+  `--addon <key>=<file>`, and the workflow builds and tests the addon on every platform.
 - Terser port: `-p acorn` runs a port of acorn 8.15.0 (`core/src/acorn/`, every early error with acorn's message and
   position, ecmaVersion 3 to latest) instead of Terser's own parser and an ESTree round trip: the code and the `.map`
   file are now Node's (the stand-in matched the map for about a third of the files), several files are joined as

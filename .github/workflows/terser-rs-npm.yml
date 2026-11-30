@@ -1,8 +1,8 @@
 name: terser-rs on npm
 
-# Builds the standalone `terser` binary (demo/real-world/terser-rs/core) on every platform and packs
-# it into npm tarballs with demo/real-world/terser-rs/package/pack.mjs (uploaded as an artifact). Nothing is
-# published.
+# Builds the standalone `terser` binary (demo/real-world/terser-rs/core) and the Node addon
+# (demo/real-world/terser-rs/node, `require("terser-rs")`) on every platform and packs them into npm tarballs with
+# demo/real-world/terser-rs/package/pack.mjs (uploaded as an artifact). Nothing is published.
 
 on:
   workflow_dispatch:
@@ -11,6 +11,7 @@ on:
     branches: ['**']
     paths:
       - 'demo/real-world/terser-rs/core/**'
+      - 'demo/real-world/terser-rs/node/**'
       - 'demo/real-world/terser-rs/package/**'
       - '.github/workflows/terser-rs-npm.yml'
 
@@ -50,6 +51,24 @@ jobs:
           echo 'function add(a, b) { return a + b; } console.log(add(1, 2));' > a.js
           out="$(bin/terser* a.js -c -m)"
           test "$out" = 'function add(d,n){return d+n}console.log(add(1,2));'
+      - name: Build the Node addon
+        shell: bash
+        run: |
+          manifest=demo/real-world/terser-rs/node/Cargo.toml
+          cargo build --release --locked --target ${{ matrix.target }} --manifest-path $manifest --target-dir target-node
+          dir=target-node/${{ matrix.target }}/release
+          lib=$dir/libterser_rs_node.so
+          [ -f "$dir/libterser_rs_node.dylib" ] && lib=$dir/libterser_rs_node.dylib
+          [ -f "$dir/terser_rs_node.dll" ] && lib=$dir/terser_rs_node.dll
+          cp "$lib" bin/terser-rs.${{ matrix.key }}.node
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Run the addon against the fixtures
+        # an x86-64 addon cannot be loaded by the arm64 Node of the macOS runner
+        if: matrix.key != 'darwin-x64'
+        shell: bash
+        run: node demo/real-world/terser-rs/package/test.mjs --addon bin/terser-rs.${{ matrix.key }}.node
       - uses: actions/upload-artifact@v7
         with:
           name: bin-terser-rs-${{ matrix.key }}
@@ -76,7 +95,7 @@ jobs:
             key="${built##*/bin-terser-rs-}"
             exe="$built/terser"
             [ -f "$exe.exe" ] && exe="$exe.exe"
-            specs+=("$key=$exe")
+            specs+=("$key=$exe" --addon "$key=$built/terser-rs.$key.node")
           done
           node demo/real-world/terser-rs/package/pack.mjs tarballs "${specs[@]}"
       - name: Install the Linux package and run it
@@ -87,6 +106,15 @@ jobs:
           npm install --no-audit --no-fund "$GITHUB_WORKSPACE"/tarballs/terser-rs-linux-x64-gnu-*.tgz "$GITHUB_WORKSPACE"/tarballs/terser-rs-0.1.0.tgz
           echo 'function add(a, b) { return a + b; } console.log(add(1, 2));' > a.js
           test "$(npx terser a.js -c -m)" = 'function add(d,n){return d+n}console.log(add(1,2));'
+          # the library: require("terser-rs"), as the packages install it
+          node -e "
+            const { minify, minify_sync } = require('terser-rs');
+            const src = 'function add(a, b) { return a + b; } console.log(add(1, 2));';
+            const want = 'function add(d,n){return d+n}console.log(add(1,2));';
+            if (minify_sync(src, { compress: true, mangle: true }).code !== want) throw new Error('minify_sync');
+            minify(src, { compress: true, mangle: true }).then((r) => { if (r.code !== want) throw new Error('minify'); });
+          "
+          node "$GITHUB_WORKSPACE"/demo/real-world/terser-rs/package/test.mjs --installed
       - uses: actions/upload-artifact@v7
         with:
           name: terser-rs-npm

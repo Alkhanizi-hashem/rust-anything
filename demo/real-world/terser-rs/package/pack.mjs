@@ -1,6 +1,8 @@
-// node package/pack.mjs <out dir> <key>=<binary> [<key>=<binary> ...]
-// Lays out the npm packages of the `terser` binary: `terser-rs` (a launcher, the `terser` command) and one
-// `terser-rs-<key>` per platform given, then runs `npm pack` on each into <out dir>. Never publishes.
+// node package/pack.mjs <out dir> <key>=<binary> [<key>=<binary> ...] [--addon <key>=<terser-rs.node> ...]
+// Lays out the npm packages of terser-rs: `terser-rs` (the `terser` command, and `require("terser-rs")` with
+// `minify` and `minify_sync`: index.js, index.d.ts) and one `terser-rs-<key>` per platform given, holding the
+// `terser` binary and, with `--addon <key>=<file>`, the Node addon as `terser-rs.<key>.node` (the file
+// `require("terser-rs")` loads). Then runs `npm pack` on each into <out dir>. Never publishes.
 // Keys: darwin-arm64 darwin-x64 linux-x64-gnu linux-arm64-gnu win32-x64-msvc.
 import { execFileSync } from "node:child_process";
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -9,9 +11,22 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const [out, ...specs] = process.argv.slice(2);
+const argv = process.argv.slice(2);
+const addons = {};
+const rest = [];
+for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--addon") {
+        const [key, file] = (argv[++i] || "").split("=");
+        if (!key || !file) {
+            console.error("--addon takes <key>=<file>");
+            process.exit(2);
+        }
+        addons[key] = file;
+    } else rest.push(argv[i]);
+}
+const [out, ...specs] = rest;
 if (!out || specs.length === 0) {
-    console.error("usage: node pack.mjs <out dir> <key>=<binary> ...");
+    console.error("usage: node pack.mjs <out dir> <key>=<binary> ... [--addon <key>=<terser-rs.node> ...]");
     process.exit(2);
 }
 const platforms = {
@@ -36,23 +51,29 @@ for (const spec of specs) {
     const exe = "terser" + (p.os === "win32" ? ".exe" : "");
     copyFileSync(binary, join(dir, "bin", exe));
     chmodSync(join(dir, "bin", exe), 0o755);
+    if (addons[key]) copyFileSync(addons[key], join(dir, "terser-rs." + key + ".node"));
     const manifest = {
         name: "terser-rs-" + key,
         version,
-        description: "The terser-rs binary for " + key,
+        description: "The terser-rs binary" + (addons[key] ? " and Node addon" : "") + " for " + key,
         license,
         os: [p.os],
         cpu: [p.cpu],
         ...(p.libc ? { libc: [p.libc] } : {}),
-        files: ["bin"],
+        files: ["bin", "*.node"],
     };
     writeFileSync(join(dir, "package.json"), JSON.stringify(manifest, null, 2) + "\n");
     optionalDependencies["terser-rs-" + key] = version;
     pack(dir);
 }
+for (const key of Object.keys(addons)) {
+    if (!specs.some((s) => s.startsWith(key + "="))) throw new Error("--addon " + key + " has no binary given for that key");
+}
 const main = join(work, "terser-rs");
 mkdirSync(join(main, "bin"), { recursive: true });
 copyFileSync(join(here, "bin", "terser.js"), join(main, "bin", "terser.js"));
+copyFileSync(join(here, "index.js"), join(main, "index.js"));
+copyFileSync(join(here, "index.d.ts"), join(main, "index.d.ts"));
 chmodSync(join(main, "bin", "terser.js"), 0o755);
 writeFileSync(join(main, "README.md"), readFileSync(join(here, "README.md"), "utf8"));
 writeFileSync(
@@ -61,10 +82,12 @@ writeFileSync(
         {
             name: "terser-rs",
             version,
-            description: "A Rust port of Terser 5.51.4: the same output, as one native binary (the `terser` command)",
+            description: "A Rust port of Terser 5.51.4: the same output, as a native binary (the `terser` command) and a Node addon (`minify`, `minify_sync`)",
             license,
+            main: "index.js",
+            types: "index.d.ts",
             bin: { terser: "bin/terser.js" },
-            files: ["bin", "README.md"],
+            files: ["bin", "index.js", "index.d.ts", "README.md"],
             optionalDependencies,
             engines: { node: ">=12" },
         },
