@@ -177,13 +177,60 @@ fn body(lang: Lang, lines: &[&str], start: usize) -> Range<usize> {
     }
 }
 
+/// `lines` with the text inside `/* */` comments taken out (strings kept), for the languages
+/// that have them.
+fn outside_block_comments(lang: Lang, lines: &[&str]) -> Vec<String> {
+    if matches!(lang, Lang::Python | Lang::Ruby) {
+        return lines.iter().map(|l| (*l).to_string()).collect();
+    }
+    let mut in_comment = false;
+    lines
+        .iter()
+        .map(|line| {
+            let chars: Vec<char> = line.chars().collect();
+            let mut out = String::new();
+            let mut in_string: Option<char> = None;
+            let mut escaped = false;
+            let mut k = 0;
+            while k < chars.len() {
+                let (c, next) = (chars[k], chars.get(k + 1).copied());
+                k += 1;
+                if in_comment {
+                    if c == '*' && next == Some('/') {
+                        in_comment = false;
+                        k += 1;
+                        out.push(' ');
+                    }
+                    continue;
+                }
+                match in_string {
+                    Some(_) if escaped => escaped = false,
+                    Some(_) if c == '\\' => escaped = true,
+                    Some(q) if c == q => in_string = None,
+                    Some(_) => {}
+                    None if c == '/' && next == Some('*') => {
+                        in_comment = true;
+                        k += 1;
+                        continue;
+                    }
+                    None if matches!(c, '"' | '\'' | '`') => in_string = Some(c),
+                    None => {}
+                }
+                out.push(c);
+            }
+            out
+        })
+        .collect()
+}
+
 /// The line, inside `range`, where the function fails on purpose.
 fn raise_line(lang: Lang, lines: &[&str], range: Range<usize>) -> Option<usize> {
     let word = |w: &str| Regex::new(&format!(r"\b{w}\b")).expect("valid regex");
+    let code = outside_block_comments(lang, lines);
     let find = |re: &Regex| {
         range
             .clone()
-            .find(|&i| !is_comment(lang, lines[i]) && re.is_match(lines[i]))
+            .find(|&i| !is_comment(lang, &code[i]) && re.is_match(&code[i]))
     };
     match lang {
         Lang::Ts
@@ -501,6 +548,28 @@ mod tests {
                 &[("f", 2)]
             )
             .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_throw_inside_a_block_comment_is_not_a_failure() {
+        assert!(
+            check(
+                Lang::Ts,
+                "doc.ts",
+                "export function f(s: string) {\n  /*\n  }\n  throw new Error(\"documentation only\")\n  */\n  return s\n}\n",
+                &[("f", 1)]
+            )
+            .is_empty()
+        );
+        assert_eq!(
+            check(
+                Lang::Ts,
+                "after.ts",
+                "export function f(s: string) {\n  /* note */ throw new Error(\"real\")\n}\n",
+                &[("f", 1)]
+            ),
+            ["f after.ts:2"]
         );
     }
 

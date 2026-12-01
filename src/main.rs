@@ -1799,6 +1799,7 @@ fn run() -> Result<ExitCode> {
             let manifest = bridge::Manifest::load(&crate_dir)?;
             rust_anything::enable::supported(&manifest)?;
             let _lock = rust_anything::fuzz::RecordingLock::take_recovered(&crate_dir)?;
+            let manifest = bridge::Manifest::load(&crate_dir)?;
             // The recording and the cheat guard first, as `gate` reads them: a switch-on must not
             // be easier to get than a passing gate.
             let mut notes = rust_anything::enable::guard(

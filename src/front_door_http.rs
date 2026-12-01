@@ -109,15 +109,28 @@ pub(crate) fn check_routes(state: &State, unit: &str, routes: &[String]) -> Resu
 fn param_clash<'a>(a: &'a str, b: &'a str) -> Option<(&'a str, &'a str)> {
     let (a, b): (Vec<&str>, Vec<&str>) = (a.split('/').collect(), b.split('/').collect());
     let mut renamed = None;
+    let param = |seg: &'a str| {
+        let mut at = 0;
+        while let Some(i) = seg[at..].find('{').map(|i| at + i) {
+            if seg[i..].starts_with("{{") {
+                at = i + 2;
+            } else {
+                return Some((&seg[..i], &seg[i..]));
+            }
+        }
+        None
+    };
     for (x, y) in a.iter().zip(&b) {
         if x == y {
             continue;
         }
-        let param = |seg: &str| seg.replace("{{", "").replace("}}", "").contains('{');
-        if !(param(x) && param(y)) {
+        let (Some((xs, xp)), Some((ys, yp))) = (param(x), param(y)) else {
+            return None;
+        };
+        if xs != ys {
             return None;
         }
-        if x.starts_with("{*") != y.starts_with("{*") {
+        if xp.starts_with("{*") != yp.starts_with("{*") {
             return Some((x, y));
         }
         renamed.get_or_insert((*x, *y));
@@ -922,6 +935,7 @@ mod tests {
             "GET /users/{name}/posts",
             "GET /files/x/{*rest}",
             "GET /users/{{id}}",
+            "GET /users/id{id}",
         ] {
             assert!(check_routes(&s, "other", &[fine.into()]).is_ok(), "{fine}");
         }
@@ -933,6 +947,8 @@ mod tests {
         assert!(check_routes(&s, "other", &["GET /cmd/{xxx}/names".into()]).is_ok());
         assert!(check_routes(&s, "other", &["GET /cmd/{xxx}/{sub}".into()]).is_err());
         assert!(check_routes(&s, "other", &["GET /cmd/{xxx}/{*rest}".into()]).is_err());
+        let s = state(&["GET /asset_{*rest}"]);
+        assert!(check_routes(&s, "other", &["GET /asset_{id}/foo".into()]).is_err());
     }
 
     #[test]

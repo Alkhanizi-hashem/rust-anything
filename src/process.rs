@@ -661,7 +661,10 @@ mod tests {
         }
         let released = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let drain = Drain::start(Some(Endless(released.clone())), usize::MAX);
-        std::thread::sleep(Duration::from_millis(20));
+        let until = Instant::now() + Duration::from_secs(5);
+        while drain.kept.lock().is_ok_and(|k| k.is_empty()) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(1));
+        }
         assert!(!drain.take().is_empty());
         let until = Instant::now() + Duration::from_secs(5);
         while !released.load(std::sync::atomic::Ordering::Relaxed) && Instant::now() < until {
