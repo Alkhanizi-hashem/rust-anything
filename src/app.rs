@@ -699,7 +699,7 @@ fn run_in(
                 break s.code().map_or(Status::Killed, Status::Code);
             }
         }
-        if start.elapsed() > timeout {
+        if start.elapsed() > timeout || crate::mcp::cancelled() {
             #[cfg(unix)]
             {
                 let _ = Command::new("/bin/kill")
@@ -4208,6 +4208,50 @@ mod tests {
             start.elapsed()
         );
         assert!(runs.iter().all(Result::is_err));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_cancelled_call_does_not_wait_for_a_detached_child_holding_stdout() {
+        let dir = temp_dir("app-cancel-detached").unwrap();
+        let started = dir.join("started");
+        let call = crate::mcp::as_call();
+        let cancel = call.canceller();
+        let watched = started.clone();
+        let canceller = std::thread::spawn(move || {
+            while !watched.exists() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            std::thread::sleep(Duration::from_millis(100));
+            cancel();
+        });
+        let command = [
+            "/bin/sh".into(),
+            "-c".into(),
+            format!(
+                "perl -e 'setpgrp(0,0); sleep 15' & touch '{}'; exit 0",
+                started.display()
+            ),
+        ];
+        let start = Instant::now();
+        let run = run_case(
+            &command,
+            Path::new("."),
+            &Case::new(Vec::new()),
+            Duration::from_secs(60),
+            None,
+            None,
+            false,
+        );
+        canceller.join().unwrap();
+        drop(call);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            start.elapsed()
+        );
+        assert!(run.is_err());
     }
 
     #[cfg(unix)]

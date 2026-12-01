@@ -113,7 +113,8 @@ fn param_clash<'a>(a: &'a str, b: &'a str) -> Option<(&'a str, &'a str)> {
         if x == y {
             continue;
         }
-        if !(x.contains('{') && y.contains('{')) {
+        let param = |seg: &str| seg.replace("{{", "").replace("}}", "").contains('{');
+        if !(param(x) && param(y)) {
             return None;
         }
         if x.starts_with("{*") != y.starts_with("{*") {
@@ -920,6 +921,7 @@ mod tests {
             "GET /users/{id}/posts",
             "GET /users/{name}/posts",
             "GET /files/x/{*rest}",
+            "GET /users/{{id}}",
         ] {
             assert!(check_routes(&s, "other", &[fine.into()]).is_ok(), "{fine}");
         }

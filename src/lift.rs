@@ -723,6 +723,8 @@ fn blanked(src: &str, keep_strings: bool) -> String {
                 let len = src[i + 1..].chars().next().map_or(1, char::len_utf8);
                 if keep_strings {
                     out.push_str(&src[i..i + 1 + len]);
+                } else if b[i + 1] == b'\n' {
+                    out.push('\n');
                 }
                 i += 1 + len;
                 continue;
@@ -957,7 +959,10 @@ impl<'a> EscapeScan<'a> {
                     .unwrap_or(&file)
                     .display()
                     .to_string();
-                let text = without_comments(&std::fs::read_to_string(&file).unwrap_or_default());
+                let source = std::fs::read_to_string(&file).unwrap_or_default();
+                let text = without_comments(&source);
+                let code = code_only(&source);
+                let code: Vec<&str> = code.lines().collect();
                 // The call, with the lines after it: rustfmt puts a long argument on its own line.
                 let all: Vec<&str> = text.lines().collect();
                 let mut spawns: Vec<(usize, String)> = Vec::new();
@@ -1000,7 +1005,7 @@ impl<'a> EscapeScan<'a> {
                 }
                 for (n, line) in text.lines().enumerate() {
                     let at = format!("{crate_name}/{rel}:{}", n + 1);
-                    if line.contains("original::") {
+                    if code.get(n).is_some_and(|l| l.contains("original::")) {
                         failures.push(format!(
                             "{at}: still calls `original::`: answer the case in Rust"
                         ));
@@ -1871,7 +1876,8 @@ mod tests {
         let run = vec!["python3".to_string(), "tcli.py".to_string()];
         let glue = "// the old glue called `original::run` and Command::new(\"python3\")\n\
                     /* tcli.py */\nfn f() { let _ = std::process::Command::new(\"git\").status(); }\n\
-                    fn g() -> &'static str { \"http://example.test//not-a-comment\" }\n";
+                    fn g() -> &'static str { \"http://example.test//not-a-comment\" }\n\
+                    const HELP: &str = \"see original::run\";\n";
         let (root, dir) = crate_with("lift-scan-ok", glue, "serde = \"1\"\n");
         let (failures, warnings) = EscapeScan::new(repo, &run).scan(&[dir]);
         std::fs::remove_dir_all(&root).unwrap();
@@ -2147,6 +2153,15 @@ mod tests {
             assert!(!out.contains("original::"), "{src}: {out:?}");
             assert!(without_comments(src).contains("original::run"), "{src}");
         }
+        let src = "const A: &str = \"a\\\nb\";\nfn g() { original::run() }\n";
+        let out = code_only(src);
+        assert_eq!(out.lines().count(), src.lines().count(), "{out:?}");
+        assert!(
+            out.lines()
+                .nth(2)
+                .is_some_and(|l| l.contains("original::run")),
+            "{out:?}"
+        );
     }
 
     #[test]

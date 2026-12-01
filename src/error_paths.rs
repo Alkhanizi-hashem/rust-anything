@@ -129,7 +129,7 @@ fn body(lang: Lang, lines: &[&str], start: usize) -> Range<usize> {
             let mut opened = false;
             let mut in_comment = false;
             for (i, line) in lines.iter().enumerate().skip(start) {
-                if !in_comment && is_comment(lang, line) {
+                if !in_comment && is_comment(lang, line) && !line.trim_start().starts_with("/*") {
                     continue;
                 }
                 let chars: Vec<char> = line.chars().collect();
@@ -488,6 +488,19 @@ mod tests {
                 &[("f", 1)]
             ),
             ["f comment.ts:4"]
+        );
+    }
+
+    #[test]
+    fn a_block_comment_on_its_own_line_hides_its_brace() {
+        assert!(
+            check(
+                Lang::Ts,
+                "block.ts",
+                "class A {\n  f(s: string) {\n    /*\n    { not code\n    */\n    return s\n  }\n  g() {\n    throw new Error('g')\n  }\n}\n",
+                &[("f", 2)]
+            )
+            .is_empty()
         );
     }
 

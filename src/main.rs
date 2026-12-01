@@ -1264,7 +1264,7 @@ fn run() -> Result<ExitCode> {
                 inputs
             };
             let _lock = rust_anything::fuzz::RecordingLock::take_recovered(&crate_dir)?;
-            let settings = rust_anything::recording::Settings::save(&crate_dir);
+            let settings = rust_anything::recording::Settings::save(&crate_dir)?;
             let recorded = (|| {
                 if let Some(t) = float_tolerance {
                     let mut manifest = bridge::Manifest::load(&crate_dir)?;

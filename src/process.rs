@@ -271,17 +271,29 @@ fn spawn_with(cmd: &mut Command, stdin: Stdio) -> Result<(Child, crate::mcp::Tra
 }
 
 /// A stream read to its end on a thread of its own, keeping its last `cap` bytes where they can be
-/// taken before the end.
+/// taken before the end. Once the `Drain` is taken or dropped, the thread keeps nothing more and
+/// lets go of the stream at its next read.
 pub(crate) struct Drain {
     thread: std::thread::JoinHandle<()>,
     kept: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
     cap: usize,
+    _stop: StopOnDrop,
+}
+
+struct StopOnDrop(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 impl Drain {
     pub(crate) fn start(stream: Option<impl Read + Send + 'static>, cap: usize) -> Drain {
         let kept = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let shared = kept.clone();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stopped = stop.clone();
         let thread = std::thread::spawn(move || {
             let Some(mut stream) = stream else {
                 return;
@@ -294,6 +306,9 @@ impl Drain {
                     Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                     Err(_) => break,
                 };
+                if stopped.load(std::sync::atomic::Ordering::Relaxed) {
+                    break;
+                }
                 let Ok(mut kept) = shared.lock() else {
                     break;
                 };
@@ -304,7 +319,12 @@ impl Drain {
                 }
             }
         });
-        Drain { thread, kept, cap }
+        Drain {
+            thread,
+            kept,
+            cap,
+            _stop: StopOnDrop(stop),
+        }
     }
 
     pub(crate) fn is_finished(&self) -> bool {
@@ -623,6 +643,32 @@ pub fn sandbox_ready() -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_taken_drain_lets_go_of_a_stream_that_never_ends() {
+        struct Endless(std::sync::Arc<std::sync::atomic::AtomicBool>);
+        impl Read for Endless {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                std::thread::sleep(Duration::from_millis(1));
+                buf[0] = b'x';
+                Ok(1)
+            }
+        }
+        impl Drop for Endless {
+            fn drop(&mut self) {
+                self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+        let released = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let drain = Drain::start(Some(Endless(released.clone())), usize::MAX);
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(!drain.take().is_empty());
+        let until = Instant::now() + Duration::from_secs(5);
+        while !released.load(std::sync::atomic::Ordering::Relaxed) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(released.load(std::sync::atomic::Ordering::Relaxed));
+    }
 
     #[test]
     fn a_timeout_value_that_cannot_be_a_duration_falls_back_instead_of_panicking() {

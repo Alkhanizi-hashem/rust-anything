@@ -232,16 +232,22 @@ fn restore(file: &Path) -> Result<()> {
 }
 
 fn instrument_js(m: &Manifest, skipped: &mut Vec<String>) -> Result<Restore> {
-    let mut by_file: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    let mut by_file: BTreeMap<PathBuf, (&str, Vec<&str>)> = BTreeMap::new();
     for f in &m.exports {
-        by_file.entry(&f.file).or_default().push(&f.name);
+        let path = std::path::absolute(m.root.join(&f.file))?;
+        let key = path.canonicalize().unwrap_or(path);
+        by_file
+            .entry(key)
+            .or_insert((&f.file, Vec::new()))
+            .1
+            .push(&f.name);
     }
     let mut guard = Restore {
         files: Vec::new(),
         _locks: Vec::new(),
     };
     let capture = JS_CAPTURE.replace("__CODEC__", &js_codec());
-    for (file, names) in by_file {
+    for (file, names) in by_file.into_values() {
         let path = m.root.join(file);
         guard._locks.push(lock_source(&path)?);
         restore(&path)?;
@@ -523,6 +529,32 @@ mod tests {
     fn killed_run(m: &Manifest) {
         let mut run = instrument_js(m, &mut Vec::new()).unwrap();
         run.files.clear();
+    }
+
+    #[test]
+    fn two_names_for_one_source_share_one_lock_and_both_are_wrapped() {
+        let source = format!(
+            "{LIB}export function sub(a: number, b: number): number {{\n  return a - b\n}}\n"
+        );
+        let (path, mut m) = unit("symlinked", &source);
+        std::os::unix::fs::symlink(&path, m.root.join("alias.ts")).unwrap();
+        m.exports.push(crate::ts::exports::ExportedFn {
+            name: "sub".into(),
+            file: "alias.ts".into(),
+            line: 4,
+            ..Default::default()
+        });
+        let (tx, rx) = std::sync::mpsc::channel();
+        let root = m.root.clone();
+        std::thread::spawn(move || {
+            let run = instrument_js(&m, &mut Vec::new()).map(|_| read(&path));
+            let _ = tx.send(run.map_err(|e| e.to_string()));
+        });
+        let text = rx.recv_timeout(std::time::Duration::from_secs(20));
+        let _ = std::fs::remove_dir_all(root);
+        let text = text.expect("the capture waited on its own lock").unwrap();
+        assert!(text.contains("add = __raWrap('add', add)"), "{text}");
+        assert!(text.contains("sub = __raWrap('sub', sub)"), "{text}");
     }
 
     #[test]

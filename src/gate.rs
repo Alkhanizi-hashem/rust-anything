@@ -541,6 +541,7 @@ fn scan_all(text: &str) -> Scan {
             continue;
         }
         if starts(&chars, i, "/*") {
+            scan.code.push(' ');
             let mut depth = 0usize;
             while i < chars.len() {
                 if starts(&chars, i, "/*") {
@@ -3385,16 +3386,18 @@ mod tests {
              \"#;\n\
              /* unsafe {\n\
              unsafe { in_a_comment() } */\n\
-             unsafe { last() }\n",
+             unsafe { last() }\n\
+             pub unsafe/* separator */fn glued() {}\n",
         )
         .unwrap();
         let (unexplained, explained) = unsafe_blocks(&super::walk_rs(&dir));
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(explained, 1);
-        assert_eq!(unexplained.len(), 3, "{unexplained:?}");
+        assert_eq!(unexplained.len(), 4, "{unexplained:?}");
         assert!(unexplained[0].ends_with("a.rs:4"), "{}", unexplained[0]);
         assert!(unexplained[1].ends_with("a.rs:8"), "{}", unexplained[1]);
         assert!(unexplained[2].ends_with("a.rs:14"), "{}", unexplained[2]);
+        assert!(unexplained[3].ends_with("a.rs:15"), "{}", unexplained[3]);
     }
 
     #[test]

@@ -1272,7 +1272,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 }))
             };
             let _lock = crate::fuzz::RecordingLock::take_recovered(&crate_dir)?;
-            let settings = crate::recording::Settings::save(&crate_dir);
+            let settings = crate::recording::Settings::save(&crate_dir)?;
             let recorded = (|| {
                 if let Some(t) = float_tolerance {
                     let mut manifest = bridge::Manifest::load(&crate_dir)?;

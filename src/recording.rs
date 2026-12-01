@@ -632,21 +632,21 @@ pub fn verify(crate_dir: &Path, m: &Manifest, opts: VerifyOptions) -> Verificati
 pub struct Settings(Vec<(std::path::PathBuf, Option<Vec<u8>>)>);
 
 impl Settings {
-    pub fn save(crate_dir: &Path) -> Self {
-        Self(
-            [
-                crate::bridge::MANIFEST,
-                crate::pin::FILE,
-                crate::pin::HELPER,
-            ]
-            .iter()
-            .map(|f| crate_dir.join(f))
-            .map(|p| {
-                let bytes = std::fs::read(&p).ok();
-                (p, bytes)
-            })
-            .collect(),
-        )
+    pub fn save(crate_dir: &Path) -> Result<Self> {
+        [
+            crate::bridge::MANIFEST,
+            crate::pin::FILE,
+            crate::pin::HELPER,
+        ]
+        .iter()
+        .map(|f| crate_dir.join(f))
+        .map(|p| match std::fs::read(&p) {
+            Ok(bytes) => Ok((p, Some(bytes))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((p, None)),
+            Err(e) => Err(e).with_context(|| format!("cannot read {}", p.display())),
+        })
+        .collect::<Result<_>>()
+        .map(Self)
     }
 
     pub fn put_back(self) {
@@ -879,6 +879,20 @@ pub fn apply_known(mut outcome: DiffOutcome, entries: &[Value]) -> DiffOutcome {
 mod tests {
     use super::*;
 
+    #[test]
+    fn settings_refuse_a_file_they_cannot_read_and_put_back_a_missing_one() {
+        let dir = std::env::temp_dir().join(format!("ra-settings-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(crate::bridge::MANIFEST)).unwrap();
+        let err = Settings::save(&dir).err().map(|e| e.to_string());
+        std::fs::remove_dir_all(dir.join(crate::bridge::MANIFEST)).unwrap();
+        let saved = Settings::save(&dir).unwrap();
+        std::fs::write(dir.join(crate::pin::FILE), "x").unwrap();
+        saved.put_back();
+        let left = dir.join(crate::pin::FILE).exists();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(err.is_some_and(|e| e.contains("cannot read")));
+        assert!(!left);
+    }
     #[test]
     fn the_coverage_line_counts_one_line_in_the_singular() {
         assert_eq!(
