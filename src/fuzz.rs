@@ -272,7 +272,18 @@ impl RecordingLock {
             return Ok(Self(None));
         }
         let file = open_lock(&path)?;
-        file.lock()?;
+        loop {
+            match file.try_lock() {
+                Ok(()) => break,
+                Err(std::fs::TryLockError::WouldBlock) if crate::mcp::cancelled() => {
+                    bail!("the wait for the recording lock was stopped: the call was cancelled")
+                }
+                Err(std::fs::TryLockError::WouldBlock) => {
+                    std::thread::sleep(Duration::from_millis(50))
+                }
+                Err(std::fs::TryLockError::Error(e)) => return Err(e.into()),
+            }
+        }
         HELD.with(|held| held.borrow_mut().push(path.clone()));
         Ok(Self(Some((file, path))))
     }
@@ -281,6 +292,9 @@ impl RecordingLock {
     /// the recording, unless this thread already held the lock (its own run is not interrupted).
     pub fn take_recovered(crate_dir: &Path) -> Result<Self> {
         let lock = Self::take(crate_dir)?;
+        if lock.0.is_some() && crate::mcp::cancelled() {
+            bail!("the recording was left as it was: the call was cancelled");
+        }
         if lock.0.is_some()
             && let Some(msg) = put_back_locked(crate_dir)?
         {
@@ -1263,6 +1277,41 @@ mod tests {
         drop(first);
         waiter.join().unwrap();
         assert!(entered.load(std::sync::atomic::Ordering::SeqCst));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_cancelled_call_stops_waiting_for_the_lock_and_puts_nothing_back() {
+        let dir =
+            std::env::temp_dir().join(format!("rust-anything-lock-cancel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(crate::bridge::MANIFEST), "{}").unwrap();
+        let first = RecordingLock::take(&dir).unwrap();
+        let waiter = {
+            let dir = dir.clone();
+            std::thread::spawn(move || {
+                let call = crate::mcp::as_call();
+                let cancel = call.canceller();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(200));
+                    cancel();
+                });
+                let taken = RecordingLock::take_recovered(&dir).map(|_| ());
+                drop(call);
+                taken
+            })
+        };
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || done_tx.send(waiter.join().unwrap()).unwrap());
+        let taken = done_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the cancelled call still waits for the lock");
+        assert!(
+            taken.unwrap_err().to_string().contains("cancelled"),
+            "a cancelled call does not go on with the lock"
+        );
+        drop(first);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

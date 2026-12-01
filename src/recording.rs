@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
 use crate::bridge::Manifest;
@@ -649,7 +649,8 @@ impl Settings {
         .map(Self)
     }
 
-    pub fn put_back(self) {
+    pub fn put_back(self) -> Result<()> {
+        let mut failed = Vec::new();
         for (path, bytes) in self.0 {
             let restored = match bytes {
                 Some(bytes) => crate::setup::write_bytes(&path, &bytes),
@@ -659,8 +660,23 @@ impl Settings {
                 },
             };
             if let Err(e) = restored {
-                eprintln!("warning: {} was not put back: {e:#}", path.display());
+                failed.push(format!("{} ({e:#})", path.display()));
             }
+        }
+        if failed.is_empty() {
+            Ok(())
+        } else {
+            bail!(
+                "the settings this run changed were not put back, restore them by hand: {}",
+                failed.join(", ")
+            )
+        }
+    }
+
+    pub fn put_back_after(self, error: anyhow::Error) -> anyhow::Error {
+        match self.put_back() {
+            Ok(()) => error,
+            Err(restore) => error.context(format!("{restore:#}")),
         }
     }
 }
@@ -887,12 +903,31 @@ mod tests {
         std::fs::remove_dir_all(dir.join(crate::bridge::MANIFEST)).unwrap();
         let saved = Settings::save(&dir).unwrap();
         std::fs::write(dir.join(crate::pin::FILE), "x").unwrap();
-        saved.put_back();
+        saved.put_back().unwrap();
         let left = dir.join(crate::pin::FILE).exists();
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(err.is_some_and(|e| e.contains("cannot read")));
         assert!(!left);
     }
+    #[test]
+    fn a_setting_that_cannot_be_put_back_is_part_of_the_error() {
+        let dir = std::env::temp_dir().join(format!("ra-settings-back-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(crate::bridge::MANIFEST), "{}").unwrap();
+        let saved = Settings::save(&dir).unwrap();
+        std::fs::remove_file(dir.join(crate::bridge::MANIFEST)).unwrap();
+        std::fs::create_dir_all(dir.join(crate::bridge::MANIFEST).join("in-the-way")).unwrap();
+        let error = format!(
+            "{:#}",
+            saved.put_back_after(anyhow::anyhow!("recording failed"))
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(error.contains("recording failed"), "{error}");
+        assert!(error.contains("not put back"), "{error}");
+        assert!(error.contains(crate::bridge::MANIFEST), "{error}");
+    }
+
     #[test]
     fn the_coverage_line_counts_one_line_in_the_singular() {
         assert_eq!(

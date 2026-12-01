@@ -127,42 +127,18 @@ fn body(lang: Lang, lines: &[&str], start: usize) -> Range<usize> {
         _ => {
             let mut depth = 0i32;
             let mut opened = false;
-            let mut in_comment = false;
+            let mut scan = Scanner::default();
             for (i, line) in lines.iter().enumerate().skip(start) {
-                if !in_comment && is_comment(lang, line) && !line.trim_start().starts_with("/*") {
+                if !scan.inside() && is_comment(lang, line) && !line.trim_start().starts_with("/*")
+                {
                     continue;
                 }
-                let chars: Vec<char> = line.chars().collect();
-                let mut in_string: Option<char> = None;
-                let mut escaped = false;
-                let mut k = 0;
-                while k < chars.len() {
-                    let (c, next) = (chars[k], chars.get(k + 1).copied());
-                    k += 1;
-                    if in_comment {
-                        if c == '*' && next == Some('/') {
-                            in_comment = false;
-                            k += 1;
-                        }
-                        continue;
-                    }
-                    match in_string {
-                        Some(_) if escaped => escaped = false,
-                        Some(_) if c == '\\' => escaped = true,
-                        Some(q) if c == q => in_string = None,
-                        Some(_) => {}
-                        None if c == '/' && next == Some('/') => break,
-                        None if c == '/' && next == Some('*') => {
-                            in_comment = true;
-                            k += 1;
-                        }
-                        None if matches!(c, '"' | '\'' | '`') => in_string = Some(c),
-                        None if c == '{' => {
-                            depth += 1;
-                            opened = true;
-                        }
-                        None if c == '}' => depth -= 1,
-                        None => {}
+                for c in scan.line(line, true).chars() {
+                    if c == '{' {
+                        depth += 1;
+                        opened = true;
+                    } else if c == '}' {
+                        depth -= 1;
                     }
                 }
                 if opened && depth <= 0 {
@@ -177,50 +153,65 @@ fn body(lang: Lang, lines: &[&str], start: usize) -> Range<usize> {
     }
 }
 
-/// `lines` with the text inside `/* */` comments taken out (strings kept), for the languages
-/// that have them.
+#[derive(Default)]
+struct Scanner {
+    in_comment: bool,
+    in_string: Option<char>,
+}
+
+impl Scanner {
+    fn inside(&self) -> bool {
+        self.in_comment || self.in_string.is_some()
+    }
+
+    fn line(&mut self, line: &str, blank_strings: bool) -> String {
+        let chars: Vec<char> = line.chars().collect();
+        let mut out = String::new();
+        let mut escaped = false;
+        let mut k = 0;
+        while k < chars.len() {
+            let (c, next) = (chars[k], chars.get(k + 1).copied());
+            k += 1;
+            if self.in_comment {
+                if c == '*' && next == Some('/') {
+                    self.in_comment = false;
+                    k += 1;
+                    out.push(' ');
+                }
+                continue;
+            }
+            let was_in_string = self.in_string.is_some();
+            match self.in_string {
+                Some(_) if escaped => escaped = false,
+                Some(_) if c == '\\' => escaped = true,
+                Some(q) if c == q => self.in_string = None,
+                Some(_) => {}
+                None if c == '/' && next == Some('/') => break,
+                None if c == '/' && next == Some('*') => {
+                    self.in_comment = true;
+                    k += 1;
+                    continue;
+                }
+                None if matches!(c, '"' | '\'' | '`') => self.in_string = Some(c),
+                None => {}
+            }
+            let hidden = blank_strings && was_in_string && self.in_string.is_some();
+            out.push(if hidden { ' ' } else { c });
+        }
+        if self.in_string != Some('`') {
+            self.in_string = None;
+        }
+        out
+    }
+}
+
+/// `lines` without their comments (strings kept), for the languages that have `/* */`.
 fn outside_block_comments(lang: Lang, lines: &[&str]) -> Vec<String> {
     if matches!(lang, Lang::Python | Lang::Ruby) {
         return lines.iter().map(|l| (*l).to_string()).collect();
     }
-    let mut in_comment = false;
-    lines
-        .iter()
-        .map(|line| {
-            let chars: Vec<char> = line.chars().collect();
-            let mut out = String::new();
-            let mut in_string: Option<char> = None;
-            let mut escaped = false;
-            let mut k = 0;
-            while k < chars.len() {
-                let (c, next) = (chars[k], chars.get(k + 1).copied());
-                k += 1;
-                if in_comment {
-                    if c == '*' && next == Some('/') {
-                        in_comment = false;
-                        k += 1;
-                        out.push(' ');
-                    }
-                    continue;
-                }
-                match in_string {
-                    Some(_) if escaped => escaped = false,
-                    Some(_) if c == '\\' => escaped = true,
-                    Some(q) if c == q => in_string = None,
-                    Some(_) => {}
-                    None if c == '/' && next == Some('*') => {
-                        in_comment = true;
-                        k += 1;
-                        continue;
-                    }
-                    None if matches!(c, '"' | '\'' | '`') => in_string = Some(c),
-                    None => {}
-                }
-                out.push(c);
-            }
-            out
-        })
-        .collect()
+    let mut scan = Scanner::default();
+    lines.iter().map(|line| scan.line(line, false)).collect()
 }
 
 /// The line, inside `range`, where the function fails on purpose.
@@ -570,6 +561,41 @@ mod tests {
                 &[("f", 1)]
             ),
             ["f after.ts:2"]
+        );
+    }
+
+    #[test]
+    fn a_block_comment_opener_inside_a_line_comment_hides_nothing() {
+        assert_eq!(
+            check(
+                Lang::Ts,
+                "line.ts",
+                "// /* example\nexport function f(s: string) {\n  throw new Error(\"real\")\n}\n",
+                &[("f", 2)]
+            ),
+            ["f line.ts:3"]
+        );
+    }
+
+    #[test]
+    fn comment_markers_inside_a_multiline_template_string_hide_nothing() {
+        assert_eq!(
+            check(
+                Lang::Ts,
+                "template.ts",
+                "const example = `\n/*\n`;\nexport function f() {\n  throw new Error(\"real\")\n}\n",
+                &[("f", 4)]
+            ),
+            ["f template.ts:5"]
+        );
+        assert!(
+            check(
+                Lang::Ts,
+                "brace.ts",
+                "export function f(s: string) {\n  const t = `\n  }\n  `\n  return s\n}\nexport function g() {\n  throw new Error(\"g\")\n}\n",
+                &[("f", 1)]
+            )
+            .is_empty()
         );
     }
 

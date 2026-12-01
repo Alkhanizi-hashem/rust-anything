@@ -1306,8 +1306,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
             let (helper, recorded) = match recorded {
                 Ok(done) => done,
                 Err(error) => {
-                    settings.put_back();
-                    return Err(error);
+                    return Err(settings.put_back_after(error));
                 }
             };
             let warning = recorded.mostly_threw();

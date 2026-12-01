@@ -590,45 +590,7 @@ pub async fn proxy(State(original): State<Original>, req: Request) -> Response {
 
 /// Path parameters are read from the URI here rather than by axum's extractors, which answer a
 /// 400 of their own when an escape is not UTF-8: the unit gets every request, as the original does.
-const PATH_PARAMS: &str = "
-/// The parameters of `route` (`/users/{id}`, `/files/{*rest}`) in `path`, percent-decoded; one
-/// whose escapes are not UTF-8 stays as sent.
-fn path_params(route: &str, path: &str) -> HashMap<String, String> {
-    let mut out = HashMap::new();
-    let mut segments = path.trim_start_matches('/').split('/');
-    for part in route.trim_start_matches('/').split('/') {
-        if let Some(name) = part.strip_prefix(\"{*\").and_then(|p| p.strip_suffix('}')) {
-            let rest: Vec<&str> = segments.by_ref().collect();
-            out.insert(name.to_string(), decode(&rest.join(\"/\")));
-            break;
-        }
-        let segment = segments.next().unwrap_or_default();
-        if let Some(name) = part.strip_prefix('{').and_then(|p| p.strip_suffix('}')) {
-            out.insert(name.to_string(), decode(segment));
-        }
-    }
-    out
-}
-
-fn decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let hex = |at: usize| bytes.get(at).and_then(|b| char::from(*b).to_digit(16));
-        if bytes[i] == b'%'
-            && let (Some(high), Some(low)) = (hex(i + 1), hex(i + 2))
-        {
-            out.push((high * 16 + low) as u8);
-            i += 3;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8(out).unwrap_or_else(|_| text.to_string())
-}
-";
+const PATH_PARAMS: &str = concat!("\n", include_str!("path_params.rs"));
 
 fn method_fn(method: &Option<String>) -> String {
     method
@@ -914,6 +876,29 @@ mod tests {
         assert!(check_routes(&s, "other", &["/hello".into()]).is_err());
         assert!(check_routes(&s, "other", &["*".into()]).is_err());
         assert!(check_routes(&s, "api", &["GET /hello".into()]).is_ok());
+    }
+
+    #[test]
+    fn parameters_are_read_after_a_static_prefix_and_escaped_braces_are_not_parameters() {
+        let params = |route: &str, path: &str| {
+            let mut found: Vec<(String, String)> = crate::path_params::path_params(route, path)
+                .into_iter()
+                .collect();
+            found.sort();
+            found
+        };
+        let pair = |k: &str, v: &str| (k.to_string(), v.to_string());
+        assert_eq!(params("/users/{id}", "/users/42"), [pair("id", "42")]);
+        assert_eq!(params("/users/id{id}", "/users/id42"), [pair("id", "42")]);
+        assert_eq!(params("/users/{{id}}", "/users/{id}"), []);
+        assert_eq!(
+            params("/files/{*rest}", "/files/a/b%20c"),
+            [pair("rest", "a/b c")]
+        );
+        assert_eq!(
+            params("/asset_{*rest}", "/asset_x/y"),
+            [pair("rest", "x/y")]
+        );
     }
 
     #[test]
