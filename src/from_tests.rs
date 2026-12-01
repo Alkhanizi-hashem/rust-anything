@@ -531,6 +531,7 @@ mod tests {
         run.files.clear();
     }
 
+    #[cfg(unix)]
     #[test]
     fn two_names_for_one_source_share_one_lock_and_both_are_wrapped() {
         let source = format!(
