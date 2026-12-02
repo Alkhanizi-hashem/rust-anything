@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `app record --normalize name=regex` refuses, before it runs the app, a pattern that matches the
+  empty string (`id=`, as from an unset `$PATTERN`, or `id=\d*`), an empty name (`=abc`) and the
+  name of a built-in normalizer (`timestamps=x`). Before, the pattern was saved as given and
+  matched at every position, so every output was recorded with `[..]` between its characters and
+  the original failed its own recording (#1205).
 - `profile --help` and `go --help` list only the languages they run (`ts`, `python`, `go`, `java`,
   `ruby`) for `--lang`, not all eleven. `--lang php` and the other five still stop with the profiler
   to use instead, and `go` names itself in that message, not `profile` (#1216 by @bala-zx).
