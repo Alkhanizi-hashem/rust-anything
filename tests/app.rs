@@ -1925,6 +1925,80 @@ fn record_warns_when_every_case_fails_the_same_way() {
 }
 
 #[test]
+fn app_record_takes_a_float_tolerance_above_one_in_a_million_only_when_asked() {
+    if !common::have("python3") {
+        return;
+    }
+    let repo = one_off(
+        "large-tolerance",
+        &[
+            ("cli.py", "import sys\nprint(float(sys.argv[1]) * 3)\n"),
+            ("in.jsonl", "{\"name\": \"x\", \"args\": [\"2\"]}\n"),
+        ],
+    );
+    let config = repo.join("rust/app-cases/rust-anything.json");
+    let record = |tolerance: &[&str]| {
+        common::cli()
+            .args(["app", "record", ".", "--inputs", "in.jsonl", "--no-traps"])
+            .args(tolerance)
+            .args(["--", "python3", "cli.py"])
+            .current_dir(&repo)
+            .output()
+            .unwrap()
+    };
+    let saved = || {
+        std::fs::read_to_string(&config)
+            .ok()
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+            .map(|v| v["float_tolerance"].clone())
+    };
+    let call = |arguments: serde_json::Value| {
+        rust_anything::mcp::handle(&serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": { "name": "app_record", "arguments": arguments },
+        }))
+        .unwrap()
+    };
+
+    let refused = record(&["--float-tolerance", "0.5"]);
+    let refused_saved = saved();
+    let mcp_refused = call(serde_json::json!({
+        "repo": repo, "run": ["python3", "cli.py"], "inputs": repo.join("in.jsonl"),
+        "traps": false, "float_tolerance": 0.5,
+    }));
+    let mcp_refused_saved = saved();
+    let allowed = record(&["--float-tolerance", "0.5", "--allow-large-tolerance"]);
+    let allowed_saved = saved();
+    let small = record(&["--float-tolerance", "1e-9"]);
+    let small_saved = saved();
+    let mcp_allowed = call(serde_json::json!({
+        "repo": repo, "run": ["python3", "cli.py"], "inputs": repo.join("in.jsonl"),
+        "traps": false, "float_tolerance": 0.5, "allow_large_tolerance": true,
+    }));
+    let mcp_allowed_saved = saved();
+    std::fs::remove_dir_all(&repo).unwrap();
+
+    assert!(!refused.status.success(), "{refused:?}");
+    let stderr = String::from_utf8_lossy(&refused.stderr);
+    assert!(stderr.contains("--allow-large-tolerance"), "{stderr}");
+    assert_eq!(refused_saved, None);
+    assert_eq!(mcp_refused["result"]["isError"], true, "{mcp_refused}");
+    assert!(
+        mcp_refused.to_string().contains("allow-large-tolerance"),
+        "{mcp_refused}"
+    );
+    assert_eq!(mcp_refused_saved, None);
+    assert!(allowed.status.success(), "{allowed:?}");
+    assert_eq!(allowed_saved, Some(serde_json::json!(0.5)));
+    assert!(small.status.success(), "{small:?}");
+    assert_eq!(small_saved, Some(serde_json::json!(1e-9)));
+    assert_ne!(mcp_allowed["result"]["isError"], true, "{mcp_allowed}");
+    assert_eq!(mcp_allowed_saved, Some(serde_json::json!(0.5)));
+}
+
+#[test]
 fn a_line_spanning_normalizer_skips_only_the_cases_it_folded_across_lines() {
     if !common::have("python3") {
         return;

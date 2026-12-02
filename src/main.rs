@@ -864,6 +864,9 @@ enum AppCmd {
         /// removes it.
         #[arg(long, allow_negative_numbers = true)]
         float_tolerance: Option<f64>,
+        /// Allow a --float-tolerance above 1e-6, which forgives differences that are not rounding.
+        #[arg(long)]
+        allow_large_tolerance: bool,
         /// A written file of raw floats, compared value by value within --float-tolerance
         /// instead of byte for byte: `PATH=f32le` or `PATH=f64le`. Repeatable; saved with the
         /// cases.
@@ -2566,6 +2569,7 @@ fn run_app(command: AppCmd) -> Result<ExitCode> {
             ready_timeout,
             ready,
             float_tolerance,
+            allow_large_tolerance,
             float_files,
             effects,
             effect_env,
@@ -2576,6 +2580,9 @@ fn run_app(command: AppCmd) -> Result<ExitCode> {
             json,
             run,
         } => {
+            let float_tolerance = float_tolerance
+                .map(|t| rust_anything::tolerance::check_bounded(t, allow_large_tolerance))
+                .transpose()?;
             let effects = rust_anything::effects::EffectsConfig::from_args_with_responses(
                 &effects,
                 &effect_env,
