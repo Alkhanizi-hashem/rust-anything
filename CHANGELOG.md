@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `docs/STATUS.md`, `CONTRIBUTING.md` and the site's PHP and C# pages say the macOS CI job
+  installs and requires PHP, .NET and Kotlin, so their tests run in CI there and skip on Linux and
+  Windows. Before, they said no CI job installed them (#1209, #1219 by @Alkhanizi-hashem).
+
 ## 5.1.1 (2026-12-02)
 
 - `fuzz --generator` fails, naming the command and the seed, when the generator prints no input
