@@ -414,7 +414,7 @@ error is compared as its `Type: message` text.
 
 | What | How | Why it needs asking |
 | --- | --- | --- |
-| Floats match within a share | `record --float-tolerance X`; above `1e-6` also `--allow-large-tolerance` | A tolerance of 0.9 passes a port that is 50% off |
+| Floats match within a share | `record --float-tolerance X` or `app record --float-tolerance X`; above `1e-6` also `--allow-large-tolerance` | A tolerance of 0.9 passes a port that is 50% off |
 | Key order ignored | `record --ignore-key-order` | Output that depends on order passes |
 | Error messages not compared | the default; `record --no-messages` after `--messages` | A port that throws the right class with the wrong message passes |
 | Known differences | lines in `known-diffs.jsonl`; `gate --accept-known-diffs N` for new ones | Every failing case could be listed as "known" |

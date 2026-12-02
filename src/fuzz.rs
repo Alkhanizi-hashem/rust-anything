@@ -678,9 +678,13 @@ fn from_generator(
     }
     let text = std::fs::read_to_string(&out_path)
         .with_context(|| format!("the generator `{command}` printed text that is not UTF-8"))?;
-    harness::parse_inputs(record_opts, manifest, &text, |n| {
+    let inputs = harness::parse_inputs(record_opts, manifest, &text, |n| {
         format!("line {n} of the generator `{command}` (seed {seed})")
-    })
+    })?;
+    if inputs.is_empty() {
+        bail!("the generator `{command}` printed no inputs with seed {seed}");
+    }
+    Ok(inputs)
 }
 
 /// Why `gate` does not run the held-out check for this unit, `None` when it does. `fuzz` drives

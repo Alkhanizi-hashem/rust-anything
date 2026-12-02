@@ -966,7 +966,8 @@ fn tool_schemas() -> Value {
                 "pace": { "type": "integer", "description": "Servers: milliseconds to wait after each response, for work the server does after answering (a file watcher). Implies http; saved and used by replay; 0 removes it." },
                 "ready_timeout": { "type": "integer", "description": "Servers: seconds to wait for the port before giving up (default 60). Implies http; saved with the cases and used by replay and the front door; 0 restores the default." },
                 "ready": { "type": "string", "description": "Servers: a request that says the app is ready once it answers 2xx, e.g. \"GET /health\", for a framework that opens its port before its routes work. Implies http; saved with the cases and used by replay and the front door." },
-                "float_tolerance": { "type": "number", "description": "Numeric output: numbers match when they differ by at most this times the larger magnitude (absolute below 1), e.g. 1e-9. Saved with the cases; 0 removes it." },
+                "float_tolerance": { "type": "number", "description": "Numeric output: numbers match when they differ by at most this times the larger magnitude (absolute below 1), e.g. 1e-9. Saved with the cases; 0 removes it. Above 1e-6 needs allow_large_tolerance: it forgives differences that are not rounding." },
+                "allow_large_tolerance": { "type": "boolean", "description": "Allow a float_tolerance above 1e-6." },
                 "float_file": { "type": "array", "items": { "type": "string" }, "description": "Written files of raw floats, compared value by value within float_tolerance: `PATH=f32le` or `PATH=f64le`. Saved with the cases." },
                 "sandbox": { "type": "boolean", "description": "Run the original with no network, the repository read-only and a CPU limit and, on Linux only, a memory limit: bubblewrap on Linux, sandbox-exec on macOS. Fails when the tool is missing rather than recording unsandboxed. On macOS loopback stays open for http and effects; on Linux they do not combine with it." },
             }, "required": ["repo"] },
@@ -1766,6 +1767,10 @@ fn call(name: &str, args: &Value) -> Result<Value> {
             )?;
             let server_args = opt_string_list(args, "args")?;
             let fresh = opt_string_list(args, "fresh")?;
+            let allow_large = opt_bool(args, "allow_large_tolerance")?.unwrap_or(false);
+            let float_tolerance = opt_f64(args, "float_tolerance")?
+                .map(|t| crate::tolerance::check_bounded(t, allow_large))
+                .transpose()?;
             let outcome = app::record(&app::RecordOptions {
                 repo: &repo,
                 run: &strings("run")?,
@@ -1779,7 +1784,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 server_args: server_args.as_deref(),
                 fresh: fresh.as_deref(),
                 pace_ms: opt_u64(args, "pace")?,
-                float_tolerance: opt_f64(args, "float_tolerance")?,
+                float_tolerance,
                 float_files: &strings("float_file")?,
                 ready_secs: opt_u64(args, "ready_timeout")?,
                 ready_request: ready.as_deref(),
