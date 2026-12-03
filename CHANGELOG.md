@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Java: a recorded string with a lone surrogate, such as a `substring` that cuts an emoji in two,
+  no longer makes `record`, `diff` and `gate` fail with `unexpected end of hex escape`. The case
+  and the driver's result are read with the string as `{"$utf16": [code units]}`, as the other
+  languages record it, so `diff` reports the case as a mismatch that `known-diffs.jsonl` can
+  cover. Before, the recording was written but could not be read back, and no case of the unit
+  was compared (#1291).
 - The Claude directory copy of the plugin (`directory/`) no longer tells Claude to add the local MCP
   server (`rust-anything mcp`, `rust-anything setup`), which the directory refuses for plugins
   that are not from a Verified organization. It uses the CLI only; the plugin in `plugin/` keeps

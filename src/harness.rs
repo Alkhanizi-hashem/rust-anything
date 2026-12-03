@@ -3393,7 +3393,7 @@ pub(crate) fn read_result(crate_dir: &Path, out: &Path, what: &str) -> Result<Di
         )
     })?;
     let _ = std::fs::remove_file(out);
-    let outcome: DiffOutcome = serde_json::from_str(&text)
+    let outcome: DiffOutcome = serde_json::from_str(&lone_surrogates_as_utf16(&text))
         .with_context(|| format!("reading the result of {what} ({})", out.display()))?;
     check_counts(crate_dir, &outcome, what)?;
     Ok(outcome)
@@ -4690,6 +4690,42 @@ assert(round(new Uint8Array([1])) instanceof Uint8Array, 'bytes stay bytes')
     }
 
     #[test]
+    fn reads_a_lone_surrogate_the_java_driver_escapes() {
+        // `"abc😀".substring(1, 4)` in Java keeps half of the pair (#1291).
+        let line = r#"{"fn":"unquoteQuotedName","args":["abc\ud83d\ude00"],"ok":"bc\ud83d"}"#;
+        assert!(serde_json::from_str::<Value>(line).is_err());
+        assert_eq!(
+            parse_deep(line).unwrap(),
+            json!({"fn": "unquoteQuotedName", "args": ["abc😀"], "ok": {"$utf16": [98, 99, 0xd83d]}})
+        );
+        assert_eq!(
+            parse_deep(r#"{"\uDE00a\"\\ud83d":"\n\uDc00"}"#).unwrap(),
+            json!({"\u{fffd}a\"\\ud83d": {"$utf16": [10, 0xdc00]}})
+        );
+        assert!(matches!(
+            lone_surrogates_as_utf16(r#"["\\ud83d","\ud83d\ude00"]"#),
+            std::borrow::Cow::Borrowed(_)
+        ));
+
+        let dir = std::env::temp_dir().join(format!("ra-lone-surrogate-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("diff.json");
+        std::fs::write(
+            &out,
+            r#"{"total":1,"passed":0,"failed":1,"missing":[],"mismatches":[{"fn":"f","args":[],"expected":{"ok":"bc\ud83d"},"actual":{"ok":"bc"}}],"legacy_cases":0}"#,
+        )
+        .unwrap();
+        let outcome = read_result(&dir, &out, "Java driver (diff)");
+        std::fs::remove_dir_all(&dir).unwrap();
+        let outcome = outcome.unwrap();
+        assert_eq!(outcome.failed, 1);
+        assert_eq!(
+            outcome.mismatches[0]["expected"]["ok"],
+            json!({"$utf16": [98, 99, 0xd83d]})
+        );
+    }
+
+    #[test]
     fn generates_deterministic_distinct_inputs() {
         let a = generate(&f(&[("q", "string"), ("t", "string")]), 50, &[]);
         let b = generate(&f(&[("q", "string"), ("t", "string")]), 50, &[]);
@@ -5187,9 +5223,92 @@ mod verdict_tests {
 /// Parses one case line: recorded values (a pretty-printer's document trees) nest deeper than
 /// serde_json's default limit of 128.
 pub(crate) fn parse_deep(text: &str) -> serde_json::Result<Value> {
-    let mut de = serde_json::Deserializer::from_str(text);
+    let text = lone_surrogates_as_utf16(text);
+    let mut de = serde_json::Deserializer::from_str(&text);
     de.disable_recursion_limit();
     let value = Value::deserialize(&mut de)?;
     de.end()?;
     Ok(value)
+}
+
+/// `text` with each JSON string that escapes a lone surrogate (`"bc\ud83d"`, as the Java driver
+/// writes a `substring` that cut a pair) turned into `{"$utf16": [code units]}`, the marker the
+/// other drivers record. serde_json refuses the escape, so the whole recording became unreadable.
+/// An object key cannot be an object: its lone halves become U+FFFD.
+pub(crate) fn lone_surrogates_as_utf16(text: &str) -> std::borrow::Cow<'_, str> {
+    // The text inside a string literal as UTF-16 code units, escapes decoded.
+    fn units(inner: &str) -> Option<Vec<u16>> {
+        let mut out = Vec::new();
+        let mut chars = inner.chars();
+        while let Some(c) = chars.next() {
+            if c != '\\' {
+                out.extend(c.encode_utf16(&mut [0; 2]).iter());
+                continue;
+            }
+            out.push(match chars.next()? {
+                'b' => 0x08,
+                'f' => 0x0c,
+                'n' => 0x0a,
+                'r' => 0x0d,
+                't' => 0x09,
+                'u' => {
+                    let hex: String = chars.by_ref().take(4).collect();
+                    (hex.len() == 4).then_some(())?;
+                    u16::from_str_radix(&hex, 16).ok()?
+                }
+                other => u16::try_from(u32::from(other)).ok()?,
+            });
+        }
+        Some(out)
+    }
+    let bytes = text.as_bytes();
+    let mut out = String::new();
+    let mut copied = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'"' {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        let mut surrogate = false;
+        i += 1;
+        while i < bytes.len() && bytes[i] != b'"' {
+            if bytes[i] == b'\\' {
+                surrogate |= bytes.get(i + 1) == Some(&b'u')
+                    && matches!(bytes.get(i + 2), Some(b'd' | b'D'))
+                    && matches!(
+                        bytes.get(i + 3),
+                        Some(b'8'..=b'9' | b'a'..=b'f' | b'A'..=b'F')
+                    );
+                i += 1;
+            }
+            i += 1;
+        }
+        if i >= bytes.len() {
+            break;
+        }
+        i += 1;
+        if !surrogate {
+            continue;
+        }
+        let Some(units) = units(&text[start + 1..i - 1]) else {
+            continue;
+        };
+        if String::from_utf16(&units).is_ok() {
+            continue;
+        }
+        out.push_str(&text[copied..start]);
+        if text[i..].trim_start().starts_with(':') {
+            out.push_str(&Value::String(String::from_utf16_lossy(&units)).to_string());
+        } else {
+            out.push_str(&json!({ "$utf16": units }).to_string());
+        }
+        copied = i;
+    }
+    if copied == 0 {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    out.push_str(&text[copied..]);
+    std::borrow::Cow::Owned(out)
 }
