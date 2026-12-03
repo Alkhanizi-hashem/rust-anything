@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `obligations --evidence` ends with `1 of 3 obligations has no recorded case` for a single
+  one. With no obligations at all, it and `app record` say that none were listed and point to
+  `rust-anything obligations` for the families it could not enumerate, instead of `0 of 0`, which
+  read like a pass; the extra blank line before that line is gone (#1374).
 - Every command that takes a crate folder (`diff`, `gate`, `record`, `build`, `fuzz`, `bench`,
   `report`, `shadow`, `enable`, `disable`, `refresh` and `package`) says ``no folder <path> (run
   `rust-anything bridge` first)`` for a folder that is not there and ``no rust-anything.json in
