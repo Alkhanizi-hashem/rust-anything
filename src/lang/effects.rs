@@ -208,6 +208,9 @@ fn clock_and_random(lang: Lang) -> &'static [&'static str] {
             "crypto.randomUUID(",
             "crypto.getRandomValues(",
             "crypto.randomBytes(",
+            "crypto.randomInt(",
+            // Also `process.hrtime.bigint()`.
+            "process.hrtime",
         ],
         Lang::Python => &[
             "time.time(",
@@ -273,7 +276,23 @@ fn clock_and_random(lang: Lang) -> &'static [&'static str] {
             "Random",
             "Guid.NewGuid",
         ],
-        Lang::Powershell => &["get-date", "get-random", "new-guid", "[datetime]::"],
+        // Only these static members of `[datetime]` read the clock; `IsLeapYear`, `DaysInMonth`
+        // and `Parse` compute from their arguments.
+        Lang::Powershell => &[
+            "get-date",
+            "get-random",
+            "new-guid",
+            "[datetime]::now",
+            "[datetime]::utcnow",
+            "[datetime]::today",
+            "[system.datetime]::now",
+            "[system.datetime]::utcnow",
+            "[system.datetime]::today",
+            "[datetimeoffset]::now",
+            "[datetimeoffset]::utcnow",
+            "[system.datetimeoffset]::now",
+            "[system.datetimeoffset]::utcnow",
+        ],
         Lang::Swift => &[
             "Date()",
             "Date.now",
@@ -282,7 +301,22 @@ fn clock_and_random(lang: Lang) -> &'static [&'static str] {
             ".randomElement(",
             ".shuffled(",
         ],
-        Lang::C => &["time(", "rand(", "clock("],
+        Lang::C => &[
+            "time(",
+            "rand(",
+            "clock(",
+            "random(",
+            "arc4random(",
+            "arc4random_uniform(",
+            "arc4random_buf(",
+            "drand48(",
+            "erand48(",
+            "lrand48(",
+            "nrand48(",
+            "mrand48(",
+            "jrand48(",
+            "rand_r(",
+        ],
     }
 }
 
@@ -601,11 +635,27 @@ fn find_all<'a>(hay: &'a str, needle: &'a str) -> impl Iterator<Item = usize> + 
         let before = hay[..i].chars().next_back();
         let first = needle.chars().next().unwrap_or(' ');
         // `pprint(` is not `print(`, `x.print(` is not a global print.
-        let continues = before.is_some_and(|c| (is_ident(first) && is_ident(c)) || c == '.');
+        let continues = before.is_some_and(|c| (is_ident(first) && is_ident(c)) || c == '.')
+            && !after_system_namespace(&hay[..i]);
         let rest = &hay[i + needle.len()..];
         let longer = (method || now) && rest.starts_with(is_ident);
         let fixed = now && passes_arguments(rest);
         ((!continues || needle.starts_with('$')) && !longer && !fixed).then_some(i)
+    })
+}
+
+/// Whether `before` ends with a .NET `System` namespace written in full (`System.`,
+/// `System.IO.`, `global::System.`): `System.DateTime.Now` is `DateTime.Now`, while `x.Now` and
+/// `obj.Random` after any other name are members of something else.
+fn after_system_namespace(before: &str) -> bool {
+    ["System.IO.", "System."].iter().any(|ns| {
+        before.strip_suffix(ns).is_some_and(|head| {
+            head.strip_suffix("global::").is_some()
+                || !head
+                    .chars()
+                    .next_back()
+                    .is_some_and(|c| is_ident(c) || c == '.' || c == ':')
+        })
     })
 }
 
@@ -1423,6 +1473,33 @@ mod tests {
         }
         // The clock matters when nothing is passed: one recorded case is one moment.
         assert!(reason(Lang::Python, &[], "def f():\n    return time.time()").is_some());
+        assert!(
+            reason(
+                Lang::Csharp,
+                &[],
+                "public static long Ticks() => global::System.DateTime.UtcNow.Ticks;"
+            )
+            .is_some()
+        );
+        // A member of something else that is not the `System` namespace is not the clock.
+        for code in [
+            "public static long Ticks() => clock.DateTime.Now.Ticks;",
+            "public static long Ticks() => MySystem.DateTime.Now.Ticks;",
+        ] {
+            assert_eq!(reason(Lang::Csharp, &[], code), None, "{code}");
+        }
+        for body in ["process.hrtime.bigint()", "crypto.randomInt(6)"] {
+            let code = format!("export function f() {{\n  return {body}\n}}\n");
+            assert!(reason(Lang::Ts, &[], &code).is_some(), "{body}");
+        }
+        assert!(
+            reason(
+                Lang::C,
+                &[],
+                "int pick(void) {\n    return (int)arc4random_uniform(6) + 1;\n}\n"
+            )
+            .is_some()
+        );
         assert_eq!(
             reason(
                 Lang::Python,
@@ -1454,6 +1531,42 @@ mod tests {
     fn scans_list_environment_clock_and_hash_order_in_every_spelling() {
         use crate::risks::Risk;
         let cases: &[(Lang, &str, &str, Risk)] = &[
+            (
+                Lang::Csharp,
+                "Stamp.cs",
+                "namespace A;\npublic static class S {\n    public static long Full() => System.DateTime.Now.Ticks;\n}\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Csharp,
+                "Stamp.cs",
+                "namespace A;\npublic static class S {\n    public static string Home(string n) => System.Environment.GetEnvironmentVariable(\"HOME\") + n;\n}\n",
+                Risk::SharedState,
+            ),
+            (
+                Lang::Csharp,
+                "Stamp.cs",
+                "namespace A;\npublic static class S {\n    public static string Here(string n) => System.IO.Directory.GetCurrentDirectory() + n;\n}\n",
+                Risk::SharedState,
+            ),
+            (
+                Lang::Csharp,
+                "Stamp.cs",
+                "namespace A;\npublic static class S {\n    public static string Tmp(string n) => global::System.IO.Path.GetTempPath() + n;\n}\n",
+                Risk::SharedState,
+            ),
+            (
+                Lang::C,
+                "dice.c",
+                "int roll(void) {\n    return (int)(random() % 6) + 1;\n}\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::C,
+                "dice.c",
+                "double unit(void) {\n    return drand48();\n}\n",
+                Risk::ClockAndRandom,
+            ),
             (
                 Lang::Swift,
                 "Deck.swift",
@@ -1695,6 +1808,24 @@ mod tests {
                 Risk::SharedState,
             ),
             (
+                Lang::Powershell,
+                "x.ps1",
+                "function F { [datetime]::UtcNow }\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Powershell,
+                "x.ps1",
+                "function F { [datetime]::Today.DayOfWeek.ToString() }\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Powershell,
+                "x.ps1",
+                "function F { [DateTimeOffset]::Now }\n",
+                Risk::ClockAndRandom,
+            ),
+            (
                 Lang::Swift,
                 "x.swift",
                 "func f() -> Date { return Date() }\n",
@@ -1733,6 +1864,19 @@ mod tests {
             "module A\n  def self.y2k\n    Time.new (2000)\n  end\nend\n",
         ] {
             let facts = crate::lang::scan(Lang::Ruby, "x.rb", code);
+            assert!(
+                !facts.risks.contains_key(&Risk::ClockAndRandom),
+                "{code}: {:?}",
+                facts.risks
+            );
+        }
+        for code in [
+            "function F { [datetime]::IsLeapYear(2024) }\n",
+            "function F { [datetime]::DaysInMonth(2024, 2) }\n",
+            "function F { [datetime]::Parse('2024-02-29') }\n",
+            "function F { [datetime]::MinValue }\n",
+        ] {
+            let facts = crate::lang::scan(Lang::Powershell, "x.ps1", code);
             assert!(
                 !facts.risks.contains_key(&Risk::ClockAndRandom),
                 "{code}: {:?}",
