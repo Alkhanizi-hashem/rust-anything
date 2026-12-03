@@ -266,6 +266,16 @@ fn clock_and_random(lang: Lang) -> &'static [&'static str] {
             "array_rand(",
             "random_bytes(",
             "lcg_value(",
+            // A match starts at a name boundary, so `date(` and `time(` miss these. Each reads
+            // now when given no timestamp or a relative string.
+            "gmdate(",
+            "idate(",
+            "getdate(",
+            "localtime(",
+            "mktime(",
+            "gmmktime(",
+            "strtotime(",
+            "gettimeofday(",
         ],
         Lang::Csharp => &[
             "DateTime.Now",
@@ -1739,6 +1749,18 @@ mod tests {
                 Lang::Php,
                 "x.php",
                 "<?php\nfunction f() { return date('Y'); }\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Php,
+                "x.php",
+                "<?php\nfunction f() { return gmdate('Y'); }\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Php,
+                "x.php",
+                "<?php\nfunction f() { return strtotime('tomorrow'); }\n",
                 Risk::ClockAndRandom,
             ),
             (

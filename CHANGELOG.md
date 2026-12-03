@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- PHP: `gmdate()`, `idate()`, `getdate()`, `localtime()`, `mktime()`, `gmmktime()`, `strtotime()`
+  and `gettimeofday()` count as reading the clock, as `date()` and `time()` do. Before, a function
+  that called them was bridged as pure, and `analyze` left them out of "Clock and random numbers"
+  (#1407).
 - `obligations --evidence` ends with `1 of 3 obligations has no recorded case` for a single
   one. With no obligations at all, it and `app record` say that none were listed and point to
   `rust-anything obligations` for the families it could not enumerate, instead of `0 of 0`, which
