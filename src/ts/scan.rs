@@ -515,6 +515,15 @@ fn identifier<'a>(expr: &Expression<'a>) -> Option<&'a str> {
     }
 }
 
+/// Whether `expr` is `process.hrtime`, the object of `process.hrtime.bigint()`.
+fn is_process_hrtime(expr: &Expression) -> bool {
+    matches!(
+        expr,
+        Expression::StaticMemberExpression(m)
+            if identifier(&m.object) == Some("process") && m.property.name == "hrtime"
+    )
+}
+
 fn string_arg(arg: Option<&Argument>) -> Option<String> {
     match arg {
         Some(Argument::StringLiteral(s)) => Some(s.value.display().to_string()),
@@ -586,7 +595,15 @@ impl<'a> Visit<'a> for Collector {
                     (Some("Promise"), _) => self.add(Risk::Async, it.span),
                     (Some("Math"), "random")
                     | (Some("Date" | "performance"), "now")
-                    | (Some("crypto"), "randomUUID" | "getRandomValues") => {
+                    | (Some("process"), "hrtime")
+                    | (
+                        Some("crypto"),
+                        "randomUUID" | "getRandomValues" | "randomInt" | "randomBytes",
+                    ) => {
+                        self.add(Risk::ClockAndRandom, it.span);
+                    }
+                    // `process.hrtime.bigint()`
+                    (None, "bigint") if is_process_hrtime(&member.object) => {
                         self.add(Risk::ClockAndRandom, it.span);
                     }
                     (Some("Math"), "round")
@@ -984,6 +1001,22 @@ mod tests {
                 Risk::NumberSemantics,
             ),
             ("export const a = () => process.env.HOME", Risk::SharedState),
+            (
+                "export const a = () => process.hrtime()",
+                Risk::ClockAndRandom,
+            ),
+            (
+                "export const a = () => process.hrtime.bigint()",
+                Risk::ClockAndRandom,
+            ),
+            (
+                "export const a = () => crypto.randomInt(6)",
+                Risk::ClockAndRandom,
+            ),
+            (
+                "export const a = () => crypto.randomBytes(4)",
+                Risk::ClockAndRandom,
+            ),
             (
                 "let counter = 0\nexport const a = () => ++counter",
                 Risk::SharedState,
