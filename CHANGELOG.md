@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `setup --dry-run` and `setup --remove --dry-run` list each file as `would add`, `would update` or
+  `would remove`, instead of `added`, `updated` or `removed` as if it had been written; the real
+  run and `--json` are unchanged (#1371).
 - Every command that takes a crate folder (`diff`, `gate`, `record`, `build`, `fuzz`, `bench`,
   `report`, `shadow`, `enable`, `disable`, `refresh` and `package`) says ``no folder <path> (run
   `rust-anything bridge` first)`` for a folder that is not there and ``no rust-anything.json in
