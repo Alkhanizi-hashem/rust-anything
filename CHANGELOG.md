@@ -6,6 +6,12 @@
   one. With no obligations at all, it and `app record` say that none were listed and point to
   `rust-anything obligations` for the families it could not enumerate, instead of `0 of 0`, which
   read like a pass; the extra blank line before that line is gone (#1374).
+- The `Arguments:` line of `drift-report.md` stays one code span when an argument holds a
+  backtick: it opens and closes with more backticks than any run inside, as CommonMark asks, where
+  a single backtick used to end the span early (#1323).
+- `setup --dry-run` and `setup --remove --dry-run` list each file as `would add`, `would update` or
+  `would remove`, instead of `added`, `updated` or `removed` as if it had been written; the real
+  run and `--json` are unchanged (#1371).
 - Every command that takes a crate folder (`diff`, `gate`, `record`, `build`, `fuzz`, `bench`,
   `report`, `shadow`, `enable`, `disable`, `refresh` and `package`) says ``no folder <path> (run
   `rust-anything bridge` first)`` for a folder that is not there and ``no rust-anything.json in
@@ -21,6 +27,8 @@
   the error JSON on stdout with code `usage` and clap's first line as the message, like every other
   failure. Before, clap exited before `run()` and stdout stayed empty. `--help`, `--version` and
   runs without `--json` print what they did before (#1351 by @zichen0116).
+- `--version --json` lists the schemas for `analyze`, `profile`, `obligations`, and the
+  evidence, standing and fallbacks reports (#1350 by @stack-rishi).
 - Picking at random from a collection counts as randomness: Swift `.shuffled()` and
   `.randomElement()` (the entries never matched, since a name after `.` is skipped), Ruby `.shuffle`
   and `.sample`, and Java and Kotlin `.shuffled()`, `.random()` and `Collections.shuffle(`. Before,
@@ -225,6 +233,37 @@
   (#1337 by @jakalijey).
   from one JVM start to the next. `List.of`, `Collectors.toList`, and a `toMap` or `groupingBy`
   given a `TreeMap` or `LinkedHashMap` supplier are not (#1343 by @jakalijey).
+- C#: a clock or environment call written with its `System` namespace in full
+  (`System.DateTime.Now`, `System.Environment.GetEnvironmentVariable`,
+  `System.IO.Directory.GetCurrentDirectory()`, `global::System.IO.Path.GetTempPath()`) is found
+  like the short spelling, in `analyze` and `bridge` (#1373 by @jakalijey).
+- TS/JS: `process.hrtime()`, `process.hrtime.bigint()` and `crypto.randomInt()` count as reading
+  the clock or randomness in `analyze` and `bridge`, and `analyze` now counts `crypto.randomBytes()`
+  too, which only `bridge` did (#1376 by @jakalijey).
+- C: `random`, `arc4random`, `arc4random_uniform`, `arc4random_buf`, `drand48`, `erand48`,
+  `lrand48`, `nrand48`, `mrand48`, `jrand48` and `rand_r` count as reading randomness, as `rand`
+  already did, in `analyze` and `bridge` (#1372 by @jakalijey).
+- C#: a method whose parameter default is not a literal (`int width = Width`, `Pad.Width`,
+  `Width * 2`) stays in C# with the reason, as PHP does for a class constant: the wrapper is another
+  class, so the name did not compile there. Numbers, strings, chars, `true`, `false`, `null` and
+  `default` are still copied (#1335 by @jakalijey).
+- Swift: `Set<String>`, `Dictionary<String, Int>` and `Swift.Set<Int>`, and a set or dictionary
+  built by a call (`Set(words)`, `Set<String>(...)`, `Dictionary(grouping:by:)`), are a hash
+  iteration order risk, as a bare `Set`, `Dictionary` or `[K: V]` already were (#1344 by @jakalijey).
+- PowerShell: only `[datetime]::Now`, `UtcNow` and `Today`, and `[datetimeoffset]::Now` and
+  `UtcNow` (with or without `System.`), count as reading the clock. `[datetime]::IsLeapYear`,
+  `DaysInMonth`, `Parse` and the other static members compute from their arguments, so a function
+  that calls one is bridged and `analyze` no longer counts it (#1338 by @jakalijey).
+- `app front-door` on a CLI whose recorded cases name no command says which name answers the
+  root (`commands: none (the root command is `cli`)`) and ends with the `app wire ... --command cli`
+  that works, where it said `--command <name>` and `app wire` refused every name but that one.
+  With recorded commands, and under `--json`, nothing changes (#1357 by @jakalijey).
+- `new` ends with a `spec approve` command that names the app's folder, quoted when it needs to
+  be, and with the paths of `spec/SPEC.md` and `spec/cases` in that folder, so the printed command
+  works from where `new` was run (#1358 by @jakalijey).
+- PowerShell: a parameter typed `[decimal]`, `[uint64]` or `[ulong]` keeps its function in
+  PowerShell, with the reasons C# gives for the same types, instead of bridging it as `f64` or
+  `i64`. `[uint32]`, `[double]` and `[single]` bridge as before (#1341 by @jakalijey).
 
 ## 5.1.1 (2026-12-02)
 
