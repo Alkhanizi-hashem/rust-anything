@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The `Arguments:` line of `drift-report.md` stays one code span when an argument holds a
+  backtick: it opens and closes with more backticks than any run inside, as CommonMark asks, where
+  a single backtick used to end the span early (#1323).
 - Every command that takes a crate folder (`diff`, `gate`, `record`, `build`, `fuzz`, `bench`,
   `report`, `shadow`, `enable`, `disable`, `refresh` and `package`) says ``no folder <path> (run
   `rust-anything bridge` first)`` for a folder that is not there and ``no rust-anything.json in
