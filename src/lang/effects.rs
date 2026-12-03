@@ -242,6 +242,11 @@ fn clock_and_random(lang: Lang) -> &'static [&'static str] {
             "microtime(",
             "random_int(",
             "uniqid(",
+            "shuffle(",
+            "str_shuffle(",
+            "array_rand(",
+            "random_bytes(",
+            "lcg_value(",
         ],
         Lang::Csharp => &[
             "DateTime.Now",
@@ -1506,6 +1511,36 @@ mod tests {
                 Lang::Php,
                 "x.php",
                 "<?php\nfunction f() { return date('Y'); }\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Php,
+                "deck.php",
+                "<?php\nfunction f(array $a) { return $a[array_rand($a)]; }\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Php,
+                "deck.php",
+                "<?php\nfunction f(array $a) { shuffle($a); return $a; }\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Php,
+                "deck.php",
+                "<?php\nfunction f() { return str_shuffle('abcdef'); }\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Php,
+                "deck.php",
+                "<?php\nfunction f() { return bin2hex(random_bytes(8)); }\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Php,
+                "deck.php",
+                "<?php\nfunction f() { return lcg_value(); }\n",
                 Risk::ClockAndRandom,
             ),
             (

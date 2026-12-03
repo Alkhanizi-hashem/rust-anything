@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- PHP: `shuffle()`, `str_shuffle()`, `array_rand()`, `random_bytes()` and `lcg_value()` count as
+  randomness, as `rand()` does. Before, a function that picked or shuffled with them was bridged as
+  pure, and each recorded case was one draw no port could repeat (#1340 by @Alkhanizi-hashem).
 - Picking at random from a collection counts as randomness: Swift `.shuffled()` and
   `.randomElement()` (the entries never matched, since a name after `.` is skipped), Ruby `.shuffle`
   and `.sample`, and Java and Kotlin `.shuffled()`, `.random()` and `Collections.shuffle(`. Before,
