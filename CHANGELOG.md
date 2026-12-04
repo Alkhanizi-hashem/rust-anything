@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Swift: `arc4random()`, `arc4random_uniform()`, `arc4random_buf()`, `drand48()`,
+  `CFAbsoluteTimeGetCurrent()`, `DispatchTime.now()` and `mach_absolute_time()` count as clock and
+  randomness, as they already do for C. Before, a function that called them was bridged as pure,
+  and `analyze` left them out of "Clock and random numbers" (#1400).
 - `obligations --evidence` ends with `1 of 3 obligations has no recorded case` for a single
   one. With no obligations at all, it and `app record` say that none were listed and point to
   `rust-anything obligations` for the families it could not enumerate, instead of `0 of 0`, which

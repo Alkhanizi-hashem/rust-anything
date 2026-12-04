@@ -300,6 +300,14 @@ fn clock_and_random(lang: Lang) -> &'static [&'static str] {
             "UUID()",
             ".randomElement(",
             ".shuffled(",
+            // The C and Core Foundation calls Swift on Apple platforms still uses.
+            "arc4random(",
+            "arc4random_uniform(",
+            "arc4random_buf(",
+            "drand48(",
+            "CFAbsoluteTimeGetCurrent(",
+            "DispatchTime.now(",
+            "mach_absolute_time(",
         ],
         Lang::C => &[
             "time(",
@@ -1500,6 +1508,14 @@ mod tests {
             )
             .is_some()
         );
+        assert!(
+            reason(
+                Lang::Swift,
+                &[],
+                "public func ticks() -> UInt64 {\n    return DispatchTime.now().uptimeNanoseconds\n}\n"
+            )
+            .is_some()
+        );
         assert_eq!(
             reason(
                 Lang::Python,
@@ -1571,6 +1587,18 @@ mod tests {
                 Lang::Swift,
                 "Deck.swift",
                 "let suits = [\"hearts\", \"spades\"]\npublic func shuffledSuits() -> [String] {\n    return suits.shuffled()\n}\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Swift,
+                "Dice.swift",
+                "public func roll() -> Int {\n    return Int(arc4random_uniform(6)) + 1\n}\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Swift,
+                "Dice.swift",
+                "public func stamp() -> Double {\n    return CFAbsoluteTimeGetCurrent()\n}\n",
                 Risk::ClockAndRandom,
             ),
             (
