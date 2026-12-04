@@ -1304,6 +1304,27 @@ fn replay_fails_on_every_planted_difference() {
     std::fs::write(case.with_extension("stdout"), &stdout).unwrap();
     passes("python3 same.py");
 
+    // A case added by hand is not in the case list: the note counts it in the singular and names it.
+    let hand = repo.join("rust/app-cases/handwritten");
+    for ext in ["toml", "stderr"] {
+        std::fs::copy(case.with_extension(ext), hand.with_extension(ext)).unwrap();
+    }
+    std::fs::write(
+        hand.with_extension("stdout"),
+        "Loading\n[..]\nDone\npattern: src/[..]/x\n",
+    )
+    .unwrap();
+    let noted = replay("python3 same.py");
+    assert!(noted.starts_with("2/2 cases passed"), "{noted}");
+    assert!(
+        noted.contains("note: 1 case is not in rust-anything.cases.json"),
+        "{noted}"
+    );
+    assert!(noted.contains(": handwritten; its `[..]`"), "{noted}");
+    for ext in ["toml", "stdout", "stderr"] {
+        std::fs::remove_file(hand.with_extension(ext)).unwrap();
+    }
+
     // A recording from before the case list is read as it always was, with a note.
     std::fs::remove_file(repo.join("rust/app-cases/rust-anything.cases.json")).unwrap();
     let legacy = replay("python3 garbage.py");

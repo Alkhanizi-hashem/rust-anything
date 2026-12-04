@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `app replay`'s note about cases missing from `rust-anything.cases.json` says `1 case is not` and
+  `its` for one case, and names the cases (up to five, then `and N more`), where it said
+  `1 cases are not` and gave nothing to find them by (#1312).
 - Python: `time.localtime()`, `time.gmtime()`, `time.strftime()`, `time.ctime()`,
   `time.asctime()` and `datetime.today()` count as reading the clock in `bridge` and `analyze`.
   `analyze` also counts `datetime.today()` after `from datetime import datetime`, which resolves to

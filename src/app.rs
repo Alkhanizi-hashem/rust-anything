@@ -4545,7 +4545,7 @@ fn replay_cases(opts: &ReplayOptions) -> Result<ReplayOutcome> {
     // What `app record` wrote: which cases were edited since, which fields hold its wildcards.
     let meta = CaseMeta::load(&dir)?;
     let mut edited: BTreeMap<String, &str> = BTreeMap::new();
-    let mut legacy = 0;
+    let mut legacy: Vec<&str> = Vec::new();
     for spec in &specs {
         match meta.as_ref().and_then(|m| m.cases.get(&spec.name)) {
             Some(entry) => {
@@ -4568,7 +4568,7 @@ fn replay_cases(opts: &ReplayOptions) -> Result<ReplayOutcome> {
                         .values()
                         .any(|t| has_wildcard_text(&String::from_utf8_lossy(t)))
                 {
-                    legacy += 1;
+                    legacy.push(&spec.name);
                 }
             }
         }
@@ -4579,9 +4579,24 @@ fn replay_cases(opts: &ReplayOptions) -> Result<ReplayOutcome> {
         note_once(
             "note: legacy recording: it has no rust-anything.cases.json, so edited, skipped or removed cases cannot be told from the recording and `[..]` / `...` lines are read as wildcards. Record again to fix both.",
         );
-    } else if legacy > 0 {
+    } else if !legacy.is_empty() {
+        let (verb, their) = if legacy.len() == 1 {
+            ("is", "its")
+        } else {
+            ("are", "their")
+        };
+        let mut names = legacy
+            .iter()
+            .take(5)
+            .copied()
+            .collect::<Vec<_>>()
+            .join(", ");
+        if legacy.len() > 5 {
+            names.push_str(&format!(" and {} more", legacy.len() - 5));
+        }
         note_once(&format!(
-            "note: {legacy} cases are not in rust-anything.cases.json (written by hand or by an older recording); their `[..]` and `...` lines are read as wildcards."
+            "note: {} {verb} not in rust-anything.cases.json (written by hand or by an older recording): {names}; {their} `[..]` and `...` lines are read as wildcards.",
+            crate::report::count(legacy.len(), "case")
         ));
     }
     let check_one = |spec: &Spec| {
