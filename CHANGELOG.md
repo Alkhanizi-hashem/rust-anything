@@ -5,6 +5,9 @@
 - PHP: `sys_get_temp_dir()`, `getmypid()`, `getmyuid()`, `get_current_user()` and `php_uname()`
   count as reading the environment, as `getcwd()` and `gethostname()` do, so `bridge` keeps a
   function that calls one in PHP and `analyze` lists it under "State outside the arguments" (#1448).
+- Go: `os.Getpid()`, `os.Getppid()`, `os.Getuid()` and `os.Getgid()` count as reading the
+  environment, and `time.Until()` as reading the clock, the mirror of `time.Since()`, so `bridge`
+  keeps a function that calls one in Go and `analyze` counts it (#1455).
 - npm: `rust-anything` no longer bundles the binaries of all five platforms (210 MB unpacked). Each
   platform's binary is its own package (`rust-anything-darwin-arm64`, `-darwin-x64`, `-linux-arm64`,
   `-linux-x64`, `-win32-x64`), listed as an optional dependency, so `npm install` and `npx` fetch only
