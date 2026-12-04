@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- C#: `Environment.ProcessId`, `Environment.ProcessorCount`, `Environment.OSVersion`,
+  `Environment.UserDomainName`, `Environment.GetCommandLineArgs` and `AppContext.BaseDirectory`
+  count as reading the environment, as `Environment.CurrentDirectory` does, so `bridge` keeps a
+  method that reads one in C# and `analyze` lists it under "State outside the arguments" (#1449).
+- `docs/STATUS.md` and its Tamil copy no longer list a CLI front door under Python's `package`
+  cell: `package` lays out npm packages only for the front door of a Node CLI (run as
+  `node node_modules/<package>/<file>`) and refuses any other, such as `python3 tool.py`. The test
+  of that refusal now checks its message (#1472, #1494 by @iyazici00).
+- A missing argument under `--json` names every missing argument in the error's message, as in
+  `the following required arguments were not provided: <REPO>, <UNIT>`, where it stopped at the
+  colon. Other usage errors keep their message (#1459, #1493 by @P-r-e-m-i-u-m).
+- `enable`'s refusal when recorded cases differ names the crate in the command it points at
+  (`` `rust-anything diff <crate>` shows them ``), and `gate`'s fix for a failed `ported` check
+  names the crate's `src/port.rs` and `rust-anything gate <crate>`. Before, both left the crate
+  out, so the command failed when run from the repository root (#1485, #1487 by @badrisatyam1-ctrl).
 - `analyze` maps `laravel/framework` to Laravel Rust (`laravel-rust`, beta), with fit `partial`.
   Units that import `Illuminate\...` are no longer Blocked with "`laravel/framework` has no Rust
   equivalent". `analyze --whole-app` on an app whose `composer.json` requires `laravel/framework`
