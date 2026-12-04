@@ -177,6 +177,10 @@ fn environment(lang: Lang) -> &'static [&'static str] {
             "os.UserConfigDir(",
             "os.UserCacheDir(",
             "os.Executable(",
+            "os.Getpid(",
+            "os.Getppid(",
+            "os.Getuid(",
+            "os.Getgid(",
         ],
         Lang::Java | Lang::Kotlin => &[
             "System.getenv(",
@@ -269,7 +273,7 @@ fn clock_and_random(lang: Lang) -> &'static [&'static str] {
             "uuid.uuid",
             "secrets.",
         ],
-        Lang::Go => &["time.Now(", "rand.", "time.Since("],
+        Lang::Go => &["time.Now(", "rand.", "time.Since(", "time.Until("],
         Lang::Java | Lang::Kotlin => &[
             "System.currentTimeMillis(",
             "System.nanoTime(",
@@ -1720,6 +1724,10 @@ mod tests {
                 "func F(x string) string { return os.TempDir() + x }",
             ),
             (
+                Lang::Go,
+                "func F(x string) string { return strconv.Itoa(os.Getpid()) + x }",
+            ),
+            (
                 Lang::Java,
                 "String f(String x){ return System.getenv(\"HOME\") + x; }",
             ),
@@ -1749,6 +1757,14 @@ mod tests {
             );
         }
         // The clock matters when nothing is passed: one recorded case is one moment.
+        assert!(
+            reason(
+                Lang::Go,
+                &[],
+                "func Left() int64 {\n\treturn int64(time.Until(deadline).Seconds())\n}\n"
+            )
+            .is_some()
+        );
         assert!(reason(Lang::Python, &[], "def f():\n    return time.time()").is_some());
         for body in ["time.strftime('%Y')", "datetime.today()"] {
             let code = format!("def f():\n    return {body}");

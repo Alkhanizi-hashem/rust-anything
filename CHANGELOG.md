@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Go: `os.Getpid()`, `os.Getppid()`, `os.Getuid()` and `os.Getgid()` count as reading the
+  environment, and `time.Until()` as reading the clock, the mirror of `time.Since()`, so `bridge`
+  keeps a function that calls one in Go and `analyze` counts it (#1455).
 - npm: `rust-anything` no longer bundles the binaries of all five platforms (210 MB unpacked). Each
   platform's binary is its own package (`rust-anything-darwin-arm64`, `-darwin-x64`, `-linux-arm64`,
   `-linux-x64`, `-win32-x64`), listed as an optional dependency, so `npm install` and `npx` fetch only
