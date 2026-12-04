@@ -232,8 +232,11 @@ fn environment(lang: Lang) -> &'static [&'static str] {
             "FileManager.default.currentDirectoryPath",
             // In full: a name after `.` is skipped, so `homeDirectoryForCurrentUser` alone never matches.
             "FileManager.default.homeDirectoryForCurrentUser",
+            "FileManager.default.temporaryDirectory",
             "NSHomeDirectory(",
             "NSTemporaryDirectory(",
+            "NSUserName(",
+            "NSFullUserName(",
             "getenv(",
         ],
         Lang::C => &[
@@ -1751,6 +1754,18 @@ mod tests {
                 "function f($x) { return sys_get_temp_dir() . $x; }",
             ),
             (Lang::Php, "function f($x) { return getmypid() . $x; }"),
+            (
+                Lang::Swift,
+                "public func f(_ x: String) -> String {\n    return FileManager.default.temporaryDirectory.path + x\n}",
+            ),
+            (
+                Lang::Swift,
+                "public func f(_ x: String) -> String {\n    return NSUserName() + x\n}",
+            ),
+            (
+                Lang::Swift,
+                "public func f(_ x: String) -> String {\n    return NSFullUserName() + x\n}",
+            ),
             (Lang::Powershell, "function F { param($X) $env:HOME + $X }"),
             (
                 Lang::C,
