@@ -336,7 +336,7 @@ Types are read from the `[type]` before each parameter in `param()`, and the res
 
 | Source type | Port type | Notes |
 |---|---|---|
-| `[string]`, `[char]` | `String` | |
+| `[string]` | `String` | |
 | `[int]`, `[long]`, `[byte]`, `[uint32]` | `i64` | |
 | `[double]`, `[float]`, `[single]` | `f64` | |
 | `[bool]`, `[switch]` | `bool` | |
@@ -345,6 +345,7 @@ Types are read from the `[type]` before each parameter in `param()`, and the res
 | `[hashtable]`, `[ordered]`, `[pscustomobject]`, `[object]` | `serde_json::Value` | |
 | `[uint64]`, `[ulong]` | refused | wider than a JSON-safe integer |
 | `[decimal]` | refused | a 128-bit decimal no JSON number keeps exactly |
+| `[char]`, `[char[]]` | refused | `char` is a UTF-16 code unit |
 | `[datetime]`, `[guid]` | refused | takes a .NET object |
 | `[scriptblock]` | refused | takes a script block |
 

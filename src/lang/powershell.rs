@@ -539,7 +539,7 @@ pub fn ps_to_ts(t: &str) -> Option<String> {
     let lower = lower.strip_prefix("system.").unwrap_or(&lower);
     Some(
         match lower {
-            "string" | "char" => "string",
+            "string" => "string",
             "int" | "int32" | "long" | "int64" | "int16" | "short" | "byte" | "sbyte"
             | "uint16" | "ushort" | "uint32" | "uint" => "int",
             "double" | "single" | "float" => "number",
@@ -701,6 +701,8 @@ fn parameter_blocker(name: &str, t: &str) -> String {
         format!("takes `${name}` (`[{t}]`), wider than a JSON-safe integer")
     } else if element == "decimal" {
         format!("takes `${name}` (`[{t}]`), a 128-bit decimal no JSON number keeps exactly")
+    } else if element == "char" {
+        format!("takes `${name}` (`[{t}]`), a UTF-16 code unit")
     } else if lower == "scriptblock" || lower.ends_with(".scriptblock") {
         format!("takes a script block `${name}`")
     } else if lower == "ref" {
@@ -1071,6 +1073,7 @@ mod tests {
         );
         assert_eq!(ps_to_ts("switch").as_deref(), Some("boolean"));
         assert_eq!(ps_to_ts("DateTime"), None);
+        assert_eq!(ps_to_ts("char"), None);
         assert_eq!(ps_to_ts("decimal"), None);
         assert_eq!(ps_to_ts("System.UInt64"), None);
         assert_eq!(ps_to_ts("ulong"), None);
@@ -1078,6 +1081,26 @@ mod tests {
         assert_eq!(ps_to_ts("uint32").as_deref(), Some("int"));
         assert_eq!(ps_to_ts("double").as_deref(), Some("number"));
         assert_eq!(ps_to_ts("single").as_deref(), Some("number"));
+    }
+
+    #[test]
+    fn char_parameters_stay_in_powershell() {
+        for ty in ["char", "System.Char", "char[]"] {
+            let text = format!("function Get-Code {{ param([{ty}]$C) return [int]$C }}");
+            let fns = exports("Text.psm1", &text);
+            assert_eq!(
+                find(&fns, "Get-Code").blocker,
+                Some(format!("takes `$C` (`[{ty}]`), a UTF-16 code unit"))
+            );
+        }
+
+        let fns = exports(
+            "Text.psm1",
+            "function Get-Text { param([string]$Text) $Text }",
+        );
+        let export = find(&fns, "Get-Text");
+        assert_eq!(export.blocker, None);
+        assert_eq!(export.params[0].ts_type, "string");
     }
 
     #[test]

@@ -442,7 +442,7 @@ fn the_skill_names_every_language_profile_refuses() {
             .expect_err(&format!("{} should be refused", lang.name()))
             .to_string();
         assert!(
-            err.contains("workloads"),
+            err.contains("does not run"),
             "{}: not the language refusal: {err}",
             lang.name()
         );
