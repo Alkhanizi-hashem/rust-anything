@@ -201,7 +201,18 @@ fn environment(lang: Lang) -> &'static [&'static str] {
             "Process.uid",
             "Gem.user_home",
         ],
-        Lang::Php => &["getenv(", "$_ENV", "$_SERVER", "getcwd(", "gethostname("],
+        Lang::Php => &[
+            "getenv(",
+            "$_ENV",
+            "$_SERVER",
+            "getcwd(",
+            "gethostname(",
+            "sys_get_temp_dir(",
+            "getmypid(",
+            "getmyuid(",
+            "get_current_user(",
+            "php_uname(",
+        ],
         Lang::Csharp => &[
             "Environment.GetEnvironmentVariable",
             "Environment.CurrentDirectory",
@@ -1727,6 +1738,11 @@ mod tests {
             (Lang::Ruby, "def self.f(x)\n  File.join(Dir.tmpdir, x)\nend"),
             (Lang::Ruby, "def self.f(x)\n  Socket.gethostname + x\nend"),
             (Lang::Php, "function f($x) { return getenv('HOME') . $x; }"),
+            (
+                Lang::Php,
+                "function f($x) { return sys_get_temp_dir() . $x; }",
+            ),
+            (Lang::Php, "function f($x) { return getmypid() . $x; }"),
             (Lang::Powershell, "function F { param($X) $env:HOME + $X }"),
             (
                 Lang::C,
