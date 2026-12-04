@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Python: `time.localtime()`, `time.gmtime()`, `time.strftime()`, `time.ctime()`,
+  `time.asctime()` and `datetime.today()` count as reading the clock in `bridge` and `analyze`.
+  `analyze` also counts `datetime.today()` after `from datetime import datetime`, which resolves to
+  `datetime.datetime.today`. Before, a function that called them was bridged as pure (#1403).
 - `obligations --evidence` ends with `1 of 3 obligations has no recorded case` for a single
   one. With no obligations at all, it and `app record` say that none were listed and point to
   `rust-anything obligations` for the families it could not enumerate, instead of `0 of 0`, which
