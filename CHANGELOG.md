@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- C#: `Environment.ProcessId`, `Environment.ProcessorCount`, `Environment.OSVersion`,
+  `Environment.UserDomainName`, `Environment.GetCommandLineArgs` and `AppContext.BaseDirectory`
+  count as reading the environment, as `Environment.CurrentDirectory` does, so `bridge` keeps a
+  method that reads one in C# and `analyze` lists it under "State outside the arguments" (#1449).
 - `analyze` maps `laravel/framework` to Laravel Rust (`laravel-rust`, beta), with fit `partial`.
   Units that import `Illuminate\...` are no longer Blocked with "`laravel/framework` has no Rust
   equivalent". `analyze --whole-app` on an app whose `composer.json` requires `laravel/framework`
