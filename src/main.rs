@@ -1484,6 +1484,17 @@ fn run() -> Result<ExitCode> {
             let mut _run_inputs = rust_anything::from_tests::RunInputsGuard::new(&crate_dir);
             let mut captured_inputs = None;
             let inputs = if from_tests {
+                if !test_command.is_empty()
+                    && (module.is_some() || resolve_from.is_some() || !node_args.is_empty())
+                    && let Ok(manifest) = bridge::Manifest::load(&crate_dir)
+                {
+                    harness::check_node_flags(
+                        module.as_deref(),
+                        resolve_from.as_deref(),
+                        &node_args,
+                        &manifest,
+                    )?;
+                }
                 let c = rust_anything::from_tests::capture(&crate_dir, &test_command)?;
                 _run_inputs.track(&c.inputs);
                 let total_calls = c.per_function.values().sum::<usize>();

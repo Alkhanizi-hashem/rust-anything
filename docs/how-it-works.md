@@ -547,8 +547,9 @@ usually lives outside the recording, so know where the edges are:
   after its summary. Record real payloads with `--inputs`. TS/JS only; Python's `json.loads`
   and `base64.b64decode` are not checked yet.
 - **An original that moved on.** `record` saves a fingerprint of the unit's files
-  (`recorded-from.json`); when the original changes later, `diff` warns and `gate` fails until you
-  record again, instead of passing against what the original used to do.
+  (`recorded-from.json`); when the original changes later, `diff` reports a stale recording (and
+  exits 1, even when every case matches) and `gate` fails until you record again, instead of
+  passing against what the original used to do.
 - **Regexes.** The `regex` crate has no lookaround or backreferences, and even a pattern that
   compiles can treat `\w`, `\b`, `\d` and case-insensitive matching on non-ASCII text differently
   from JS, Python or Java. Swapping in `fancy-regex` or rewriting the pattern can pass every

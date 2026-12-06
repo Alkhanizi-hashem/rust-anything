@@ -951,7 +951,8 @@ fn is_string_literal(ts: &str) -> bool {
     let ts = ts.trim();
     ts.len() >= 2
         && ((ts.starts_with('\'') && ts.ends_with('\''))
-            || (ts.starts_with('"') && ts.ends_with('"')))
+            || (ts.starts_with('"') && ts.ends_with('"'))
+            || (ts.starts_with('`') && ts.ends_with('`')))
 }
 
 fn balanced(ts: &str) -> bool {
@@ -3456,6 +3457,8 @@ mod tests {
             "Option<String>"
         );
         assert_eq!(RType::from_ts("'a' | 'b'").rust(), "String");
+        assert_eq!(RType::from_ts("`user-${number}`").rust(), "String");
+        assert_eq!(RType::from_ts("`a` | `b`").rust(), "String");
         assert_eq!(RType::from_ts("Promise<boolean>").rust(), "bool");
         assert_eq!(
             RType::from_ts("Map<string, number>").rust(),

@@ -694,7 +694,16 @@ pub fn text(outcome: &CheckOutcome) -> String {
 pub fn approve_text(outcome: &ApproveOutcome) -> String {
     let mut out = String::new();
     for s in &outcome.approved {
-        out.push_str(&format!("Approved {}: {}\n", s.name, s.args.join(" ")));
+        let args = if s.args.is_empty() {
+            "(no arguments)".to_string()
+        } else {
+            s.args
+                .iter()
+                .map(|a| app::shell_quote(a))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        out.push_str(&format!("Approved {}: {args}\n", s.name));
         if let Some(stdout) = &s.stdout {
             for line in stdout.lines().take(3) {
                 out.push_str(&format!("    {line}\n"));
@@ -774,5 +783,39 @@ mod tests {
             "the input changed, so the approval is new: {:?}",
             again.unchanged
         );
+    }
+
+    fn approve_line(args: &[&str]) -> String {
+        approve_text(&ApproveOutcome {
+            file: PathBuf::from("spec.json"),
+            approved: vec![Shown {
+                name: "case".into(),
+                args: args.iter().map(|a| a.to_string()).collect(),
+                stdout: None,
+            }],
+            unchanged: vec![],
+            forgotten: vec![],
+        })
+        .lines()
+        .next()
+        .unwrap()
+        .to_string()
+    }
+
+    #[test]
+    fn approve_text_tells_one_argument_with_a_space_from_two() {
+        assert_eq!(approve_line(&["a b"]), "Approved case: 'a b'");
+        assert_eq!(approve_line(&["a", "b"]), "Approved case: a b");
+    }
+
+    #[test]
+    fn approve_text_shows_an_empty_argument() {
+        assert_eq!(approve_line(&[""]), "Approved case: ''");
+        assert_eq!(approve_line(&["a", "", "b"]), "Approved case: a '' b");
+    }
+
+    #[test]
+    fn approve_text_says_when_there_are_no_arguments() {
+        assert_eq!(approve_line(&[]), "Approved case: (no arguments)");
     }
 }

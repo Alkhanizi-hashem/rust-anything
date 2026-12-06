@@ -479,15 +479,28 @@ pub(crate) fn parse_inputs(
     Ok(cases)
 }
 
-/// `--module` names a JS module the original is imported from, so only a TS/JS crate can
-/// take it; any other language would hand the path to its own driver as an import name.
-fn check_module(module: Option<&Path>, manifest: &Manifest) -> Result<()> {
-    if module.is_some() {
-        anyhow::ensure!(
-            manifest.language == crate::lang::Lang::Ts,
-            "--module is for TS/JS crates, and this crate is {}",
-            manifest.language.name()
-        );
+/// `--module`, `--node-arg` and `--resolve-from` only reach the Node drivers of a TS/JS crate;
+/// on any other language they would be misread by another driver or silently ignored.
+pub fn check_node_flags(
+    module: Option<&Path>,
+    resolve_from: Option<&Path>,
+    node_args: &[String],
+    manifest: &Manifest,
+) -> Result<()> {
+    if manifest.language == crate::lang::Lang::Ts {
+        return Ok(());
+    }
+    for (present, flag) in [
+        (module.is_some(), "--module"),
+        (!node_args.is_empty(), "--node-arg"),
+        (resolve_from.is_some(), "--resolve-from"),
+    ] {
+        if present {
+            bail!(
+                "{flag} is for TS/JS crates, and this crate is {}",
+                manifest.language.name()
+            );
+        }
     }
     Ok(())
 }
@@ -651,7 +664,7 @@ pub fn record_allowing_dropped(opts: &RecordOptions, allowed: usize) -> Result<R
         ..*opts
     };
     let manifest = Manifest::load(opts.crate_dir)?;
-    check_module(opts.module, &manifest)?;
+    check_node_flags(opts.module, opts.resolve_from, opts.node_args, &manifest)?;
     let fingerprint = crate::recording::fingerprint(&manifest);
     let Generated {
         cases,
@@ -838,7 +851,7 @@ pub fn record_android(opts: &RecordOptions, device: Option<&str>) -> Result<Reco
     check_count(opts)?;
     let _lock = crate::fuzz::RecordingLock::take_recovered(opts.crate_dir)?;
     let manifest = Manifest::load(opts.crate_dir)?;
-    check_module(opts.module, &manifest)?;
+    check_node_flags(opts.module, opts.resolve_from, opts.node_args, &manifest)?;
     let fingerprint = crate::recording::fingerprint(&manifest);
     let Generated {
         cases,
@@ -1564,7 +1577,12 @@ pub fn bench(opts: &BenchOptions) -> Result<Vec<BenchRow>> {
     if opts.min_ms == 0 {
         bail!("`--min-ms` must be at least 1");
     }
-    let _lock = crate::fuzz::RecordingLock::take_recovered(&std::path::absolute(opts.crate_dir)?)?;
+    let crate_dir = std::path::absolute(opts.crate_dir)?;
+    let _lock = crate::fuzz::RecordingLock::take_recovered(&crate_dir)?;
+    let manifest = Manifest::load(&crate_dir);
+    if let Ok(manifest) = &manifest {
+        check_node_flags(None, opts.resolve_from, opts.node_args, manifest)?;
+    }
     let resolve_from = opts
         .resolve_from
         .map(|dir| {
@@ -1573,11 +1591,12 @@ pub fn bench(opts: &BenchOptions) -> Result<Vec<BenchRow>> {
         })
         .transpose()?;
     let opts = &BenchOptions {
+        crate_dir: &crate_dir,
         resolve_from: resolve_from.as_deref(),
         ..*opts
     };
-    let mut rows = time_functions(opts)?;
-    let crate_dir = std::path::absolute(opts.crate_dir)?;
+    let manifest = manifest?;
+    let mut rows = time_functions(opts, &manifest)?;
     let diff = DiffOptions {
         crate_dir: &crate_dir,
         module: None,
@@ -1606,42 +1625,41 @@ fn failing(row: &str, outcome: &DiffOutcome, counts: &BTreeMap<String, (usize, u
             .is_some_and(|&(passed, total)| passed < total)
 }
 
-fn time_functions(opts: &BenchOptions) -> Result<Vec<BenchRow>> {
+fn time_functions(opts: &BenchOptions, manifest: &Manifest) -> Result<Vec<BenchRow>> {
     let crate_dir = std::path::absolute(opts.crate_dir)?;
     let opts = &BenchOptions {
         crate_dir: &crate_dir,
         ..*opts
     };
-    let manifest = Manifest::load(opts.crate_dir)?;
     if manifest.language == crate::lang::Lang::Python {
-        return crate::harness_py::bench(opts.crate_dir, &manifest, opts.min_ms);
+        return crate::harness_py::bench(opts.crate_dir, manifest, opts.min_ms);
     }
     if manifest.kind == Kind::CAbi {
-        return crate::harness_c::bench(opts.crate_dir, &manifest, opts.min_ms);
+        return crate::harness_c::bench(opts.crate_dir, manifest, opts.min_ms);
     }
     if manifest.language == crate::lang::Lang::Go {
-        return crate::harness_go::bench(opts.crate_dir, &manifest, opts.min_ms);
+        return crate::harness_go::bench(opts.crate_dir, manifest, opts.min_ms);
     }
     if manifest.language == crate::lang::Lang::Ruby {
-        return crate::harness_ruby::bench(opts.crate_dir, &manifest, opts.min_ms);
+        return crate::harness_ruby::bench(opts.crate_dir, manifest, opts.min_ms);
     }
     if manifest.language == crate::lang::Lang::Php {
-        return crate::harness_php::bench(opts.crate_dir, &manifest, opts.min_ms);
+        return crate::harness_php::bench(opts.crate_dir, manifest, opts.min_ms);
     }
     if manifest.language == crate::lang::Lang::Csharp {
-        return crate::harness_csharp::bench(opts.crate_dir, &manifest, opts.min_ms);
+        return crate::harness_csharp::bench(opts.crate_dir, manifest, opts.min_ms);
     }
     if manifest.language == crate::lang::Lang::Powershell {
-        return crate::harness_powershell::bench(opts.crate_dir, &manifest, opts.min_ms);
+        return crate::harness_powershell::bench(opts.crate_dir, manifest, opts.min_ms);
     }
     if manifest.language == crate::lang::Lang::Swift {
-        return crate::harness_swift::bench(opts.crate_dir, &manifest, opts.min_ms);
+        return crate::harness_swift::bench(opts.crate_dir, manifest, opts.min_ms);
     }
     if manifest.language == crate::lang::Lang::Java {
-        return crate::harness_java::bench(opts.crate_dir, &manifest, opts.min_ms);
+        return crate::harness_java::bench(opts.crate_dir, manifest, opts.min_ms);
     }
     if manifest.language == crate::lang::Lang::Kotlin {
-        return crate::harness_kotlin::bench(opts.crate_dir, &manifest, opts.min_ms);
+        return crate::harness_kotlin::bench(opts.crate_dir, manifest, opts.min_ms);
     }
     let cases = opts.crate_dir.join(CASES);
     if !cases.exists() {
@@ -1650,7 +1668,7 @@ fn time_functions(opts: &BenchOptions) -> Result<Vec<BenchRow>> {
             opts.crate_dir.display()
         );
     }
-    ensure_built(opts.crate_dir, &manifest)?;
+    ensure_built(opts.crate_dir, manifest)?;
     let modules: BTreeMap<String, String> = manifest
         .exports
         .iter()
@@ -1698,7 +1716,7 @@ fn time_functions(opts: &BenchOptions) -> Result<Vec<BenchRow>> {
     let native = opts.crate_dir.join("index.cjs").canonical()?;
     let register = work.canonical()?.join("register.mjs");
     let mut cmd = Command::new("node");
-    crate::enable::original_only(&mut cmd, &manifest);
+    crate::enable::original_only(&mut cmd, manifest);
     cmd.args(strip_types_args())
         .args(transform_flag())
         .arg("--no-warnings")
@@ -1710,8 +1728,8 @@ fn time_functions(opts: &BenchOptions) -> Result<Vec<BenchRow>> {
         .arg(&cases)
         .arg(&out)
         .arg(opts.min_ms.to_string())
-        .env("RUST_ANYTHING_PATHS", alias_env(&manifest))
-        .env("RUST_ANYTHING_WORKSPACE", workspace_env(&manifest));
+        .env("RUST_ANYTHING_PATHS", alias_env(manifest))
+        .env("RUST_ANYTHING_WORKSPACE", workspace_env(manifest));
     if let Some(dir) = opts.resolve_from {
         cmd.env("RUST_ANYTHING_RESOLVE_FROM", dir);
     }
@@ -1826,6 +1844,11 @@ pub fn per_function_counts(crate_dir: &Path, outcome: &DiffOutcome) -> Result<Fu
 /// Runs `diff_full` and computes [`per_function_counts`] from the exact `cases.jsonl` snapshot
 /// that `diff_full` verified, failing if `cases.jsonl` was modified concurrently.
 pub fn diff_full_with_counts(opts: &DiffOptions) -> Result<(DiffOutcome, FunctionCounts)> {
+    if (opts.module.is_some() || !opts.node_args.is_empty())
+        && let Ok(manifest) = Manifest::load(opts.crate_dir)
+    {
+        check_node_flags(opts.module, None, opts.node_args, &manifest)?;
+    }
     let _lock = crate::fuzz::RecordingLock::take_recovered(&std::path::absolute(opts.crate_dir)?)?;
     let cases_path = opts.crate_dir.join(CASES);
     if !cases_path.exists() {
@@ -1884,7 +1907,7 @@ pub fn diff_android(
     jni_libs: Option<&Path>,
 ) -> Result<DiffOutcome> {
     let manifest = Manifest::load(opts.crate_dir)?;
-    check_module(opts.module, &manifest)?;
+    check_node_flags(opts.module, None, opts.node_args, &manifest)?;
     let _lock = crate::fuzz::RecordingLock::take_recovered(&std::path::absolute(opts.crate_dir)?)?;
     let port = crate::state::port_version(opts.crate_dir);
     diff_after(
@@ -2002,8 +2025,13 @@ pub(crate) fn diff_exact_within(
         crate_dir: &crate_dir,
         ..*opts
     };
-    if opts.module.is_some() {
-        check_module(opts.module, &Manifest::load(opts.crate_dir)?)?;
+    if opts.module.is_some() || !opts.node_args.is_empty() {
+        check_node_flags(
+            opts.module,
+            None,
+            opts.node_args,
+            &Manifest::load(opts.crate_dir)?,
+        )?;
     }
     if opts.module.is_none()
         && let Ok(manifest) = Manifest::load(opts.crate_dir)
@@ -2671,6 +2699,7 @@ fn args_for(
     let mut args: Vec<Value> = Vec::new();
     // The arguments before this index belong to parameters a call cannot leave out.
     let mut required = 0;
+    let mut literal = Vec::new();
     for p in params {
         match p.ts_type.as_str() {
             t if t.starts_with("len:") => continue,
@@ -2732,6 +2761,11 @@ fn args_for(
             } else {
                 v
             });
+        } else if let Some(literals) = string_literals(&p.ts_type)
+            && rng.below(100) >= 15
+        {
+            literal.push(args.len());
+            args.push(shaped(&literals, types, rng, 0));
         } else {
             args.push(value(&t, rng));
         }
@@ -2744,7 +2778,7 @@ fn args_for(
     if strings.len() >= 2 && rng.below(10) < 5 {
         let from = strings[rng.below(strings.len())];
         let to = strings[rng.below(strings.len())];
-        if from != to {
+        if from != to && !literal.contains(&to) {
             let source: Vec<char> = args[from].as_str().unwrap_or_default().chars().collect();
             if !source.is_empty() {
                 let start = rng.below(source.len());
@@ -2767,6 +2801,24 @@ fn args_for(
         args.pop();
     }
     args
+}
+
+fn string_literals(ts_type: &str) -> Option<Shape> {
+    if !ts_type.contains(['\'', '"']) {
+        return None;
+    }
+    let s = shape::parse(ts_type);
+    let fits = match &s {
+        Shape::LitStr(_) => true,
+        Shape::Union(items) => {
+            items.iter().any(|i| matches!(i, Shape::LitStr(_)))
+                && items
+                    .iter()
+                    .all(|i| matches!(i, Shape::LitStr(_) | Shape::Undefined | Shape::Null))
+        }
+        _ => false,
+    };
+    fits.then_some(s)
 }
 
 /// Class scenarios: construct, then call a random sequence of methods.
@@ -2828,6 +2880,14 @@ const KEYS: &[&str] = &[
     "a", "b", "nav", "home", "title", "2", "10", "ünï", "😀", "a.b",
 ];
 
+const DATES: &[&str] = &[
+    "1970-01-01T00:00:00.000Z",
+    "1969-07-20T20:17:40.000Z",
+    "2024-02-29T12:00:00.000Z",
+    "2021-03-04T05:06:07.089Z",
+    "Invalid",
+];
+
 /// A value that fits a TS shape. Named types resolve against `types`; recursion stops at a depth.
 fn shaped(s: &Shape, types: &[LocalType], rng: &mut Rng, depth: usize) -> Value {
     match s {
@@ -2837,6 +2897,7 @@ fn shaped(s: &Shape, types: &[LocalType], rng: &mut Rng, depth: usize) -> Value 
         Shape::Bool => value(&RType::Bool, rng),
         Shape::Bytes => value(&RType::Bytes, rng),
         Shape::Path => value(&RType::Path, rng),
+        Shape::Date => json!({ "$date": DATES[rng.below(DATES.len())] }),
         Shape::Null => Value::Null,
         Shape::Undefined => json!({ "$undefined": true }),
         Shape::LitStr(text) => Value::String(text.clone()),
@@ -2850,6 +2911,27 @@ fn shaped(s: &Shape, types: &[LocalType], rng: &mut Rng, depth: usize) -> Value 
                 .map(|_| shaped(item, types, rng, depth + 1))
                 .collect(),
         ),
+        Shape::Set(item) if depth < 6 => {
+            let mut items = Vec::new();
+            for _ in 0..rng.below(4) {
+                let v = shaped(item, types, rng, depth + 1);
+                if !items.iter().any(|x| same_value_zero(x, &v)) {
+                    items.push(v);
+                }
+            }
+            json!({ "$set": items })
+        }
+        Shape::Map(key, item) if depth < 6 => {
+            let mut entries: Vec<(Value, Value)> = Vec::new();
+            for _ in 0..rng.below(4) {
+                let k = shaped(key, types, rng, depth + 1);
+                let v = shaped(item, types, rng, depth + 1);
+                if !entries.iter().any(|(x, _)| same_value_zero(x, &k)) {
+                    entries.push((k, v));
+                }
+            }
+            json!({ "$map": entries.into_iter().map(|(k, v)| json!([k, v])).collect::<Vec<_>>() })
+        }
         Shape::Tuple(items) => Value::Array(
             items
                 .iter()
@@ -2881,6 +2963,11 @@ fn shaped(s: &Shape, types: &[LocalType], rng: &mut Rng, depth: usize) -> Value 
         // Too deep, or empty: a leaf ends the recursion.
         _ => Value::Null,
     }
+}
+
+fn same_value_zero(a: &Value, b: &Value) -> bool {
+    let zero = |v: &Value| *v == json!({ "$num": "-0" }) || v.as_f64() == Some(0.0);
+    a == b || (zero(a) && zero(b))
 }
 
 pub(crate) fn value(t: &RType, rng: &mut Rng) -> Value {
@@ -4795,6 +4882,54 @@ assert(round(new Uint8Array([1])) instanceof Uint8Array, 'bytes stay bytes')
     }
 
     #[test]
+    fn generates_string_literals_for_a_literal_union() {
+        let cases = generate(&f(&[("unit", "'kb' | 'mb'")]), 30, &[]);
+        assert!(cases.contains(&json!(["kb"])) && cases.contains(&json!(["mb"])));
+        let params = f(&[("unit", "'kb' | 'mb' | undefined")]).params;
+        let mut rng = Rng::new(7);
+        let hits = (0..100)
+            .filter(|_| {
+                let a = args_for(&params, &[], &mut rng)[0].clone();
+                a == "kb" || a == "mb" || a.get("$undefined").is_some()
+            })
+            .count();
+        assert!((70..100).contains(&hits), "{hits}");
+    }
+
+    #[test]
+    fn generates_sets_and_maps_as_markers() {
+        let cases = generate(
+            &f(&[
+                ("tags", "Set<number>"),
+                ("prices", "ReadonlyMap<string, number>"),
+            ]),
+            60,
+            &[],
+        );
+        let sets: Vec<&Vec<Value>> = cases
+            .iter()
+            .filter_map(|a| a[0]["$set"].as_array())
+            .collect();
+        let maps: Vec<&Vec<Value>> = cases
+            .iter()
+            .filter_map(|a| a[1]["$map"].as_array())
+            .collect();
+        assert!(sets.len() > 40 && maps.len() > 40, "{cases:?}");
+        assert!(sets.iter().any(|s| s.len() > 1));
+        assert!(sets.iter().all(|s| {
+            s.iter()
+                .filter(|x| x.as_f64() == Some(0.0) || **x == json!({ "$num": "-0" }))
+                .count()
+                < 2
+        }));
+        assert!(
+            maps.iter()
+                .flat_map(|m| m.iter())
+                .all(|e| e[0].is_string() && e.as_array().unwrap().len() == 2)
+        );
+    }
+
+    #[test]
     fn generates_values_that_fit_object_types() {
         let types = crate::ts::exports::local_types(
             "m.ts",
@@ -4884,6 +5019,58 @@ assert(round(new Uint8Array([1])) instanceof Uint8Array, 'bytes stay bytes')
         );
         assert!(msg.contains("rust-anything doctor"), "{msg}");
         assert!(!msg.contains("os error"), "{msg}");
+    }
+
+    #[test]
+    fn check_node_flags_allows_ts_and_refuses_other_languages() {
+        let manifest = |language: crate::lang::Lang| -> Manifest {
+            let mut m: Manifest = serde_json::from_value(serde_json::json!({
+                "schema": crate::bridge::SCHEMA,
+                "root": ".",
+                "unit": "a.ts",
+                "kind": "napi",
+                "crate_name": "a-rs",
+                "exports": [],
+                "classes": [],
+                "js_only": [],
+            }))
+            .unwrap();
+            m.language = language;
+            m
+        };
+        let node_args = vec!["--import=tsx".to_string()];
+        let ts = manifest(crate::lang::Lang::Ts);
+        check_node_flags(
+            Some(Path::new("built.js")),
+            Some(Path::new(".")),
+            &node_args,
+            &ts,
+        )
+        .unwrap();
+
+        let py = manifest(crate::lang::Lang::Python);
+        check_node_flags(None, None, &[], &py).unwrap();
+        let err = check_node_flags(
+            Some(Path::new("built.js")),
+            Some(Path::new(".")),
+            &node_args,
+            &py,
+        )
+        .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "--module is for TS/JS crates, and this crate is Python"
+        );
+        let err = check_node_flags(None, Some(Path::new(".")), &node_args, &py).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "--node-arg is for TS/JS crates, and this crate is Python"
+        );
+        let err = check_node_flags(None, Some(Path::new(".")), &[], &py).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "--resolve-from is for TS/JS crates, and this crate is Python"
+        );
     }
 
     fn param(name: &str, ts_type: &str, keyword_only: bool) -> crate::ts::exports::Param {

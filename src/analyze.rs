@@ -292,7 +292,7 @@ fn compiled_hint() -> &'static str {
 /// say why a mixed folder came out empty instead of saying nothing.
 fn other_language_sources(root: &Path, lang: Lang) -> Vec<(Lang, usize)> {
     use clap::ValueEnum;
-    let mut counts: BTreeMap<&'static str, (Lang, usize)> = BTreeMap::new();
+    let mut present: BTreeMap<&'static str, Lang> = BTreeMap::new();
     for entry in crate::walk::builder(root).build().flatten() {
         // `.flatten()` yields directories too: a folder called `example.py` is not a Python source.
         if !entry.file_type().is_some_and(|t| t.is_file()) {
@@ -302,28 +302,22 @@ fn other_language_sources(root: &Path, lang: Lang) -> Vec<(Lang, usize)> {
             continue;
         };
         for other in Lang::value_variants() {
-            if *other == lang || !other.extensions().contains(&ext) {
-                continue;
+            if *other != lang && other.extensions().contains(&ext) {
+                present.entry(other.name()).or_insert(*other);
             }
-            // That language's own discovery skips its dependency tree and virtual environments, so
-            // counting those files would suggest a language that then finds nothing. Only components
-            // inside `root` count: a project that happens to live under a folder called `docs` is not
-            // skipped by discovery, which starts at `root`.
-            let skipped = other.skip_dirs();
-            let Ok(rel) = entry.path().strip_prefix(root) else {
-                continue;
-            };
-            if rel
-                .components()
-                .any(|c| skipped.contains(&c.as_os_str().to_string_lossy().as_ref()))
-            {
-                continue;
-            }
-            let slot = counts.entry(other.name()).or_insert((*other, 0));
-            slot.1 += 1;
         }
     }
-    counts.into_values().collect()
+    present
+        .into_values()
+        .filter_map(|other| {
+            let ws = match other {
+                Lang::Ts => discover::discover(root),
+                _ => crate::lang::discover(other, root),
+            };
+            let n = ws.map_or(0, |ws| ws.files.len());
+            (n > 0).then_some((other, n))
+        })
+        .collect()
 }
 
 pub fn analyze(root: &Path) -> Result<Report> {
