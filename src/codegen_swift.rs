@@ -389,7 +389,9 @@ extension String: RACodable {
 
 extension Optional: RACodable where Wrapped: RACodable {
     fileprivate init(raJSON v: RAJSON) throws {
-        if case .null = v { self = nil } else { self = try Wrapped(raJSON: v) }
+        if case .null = v { self = nil; return }
+        if case .object(let pairs) = v, pairs.count == 1, pairs[0].0 == "$undefined" { self = nil; return }
+        self = try Wrapped(raJSON: v)
     }
     fileprivate var raJSON: RAJSON { map { $0.raJSON } ?? .null }
 }

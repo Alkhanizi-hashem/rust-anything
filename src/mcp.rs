@@ -1584,6 +1584,16 @@ fn call(name: &str, args: &Value) -> Result<Value> {
             let captured = if test_command.is_empty() {
                 None
             } else {
+                if (module.is_some() || resolve_from.is_some() || !node_args.is_empty())
+                    && let Ok(manifest) = bridge::Manifest::load(&crate_dir)
+                {
+                    harness::check_node_flags(
+                        module.as_deref(),
+                        resolve_from.as_deref(),
+                        &node_args,
+                        &manifest,
+                    )?;
+                }
                 let c = crate::from_tests::capture(&crate_dir, &test_command)?;
                 _run_inputs.track(&c.inputs);
                 let combined =

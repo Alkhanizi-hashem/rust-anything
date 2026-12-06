@@ -344,17 +344,25 @@ const DRIVER_PHP: &str = r#"namespace {
 
     function rust_anything_args(string $target, array $c): array
     {
-        $args = $c['args'] ?? [];
+        $args = \array_values($c['args'] ?? []);
+        $params = null;
         while ($args && \is_array(\end($args)) && \array_key_exists('$undefined', \end($args))) {
+            $params ??= rust_anything_params($target);
+            $param = $params[\count($args) - 1] ?? null;
+            if ($param !== null && !$param->isOptional()) {
+                break;
+            }
             \array_pop($args);
         }
-        $params = null;
         $out = [];
         $named = false;
-        foreach (\array_values($args) as $i => $arg) {
+        foreach ($args as $i => $arg) {
             if (\is_array($arg) && \count($arg) === 1 && \array_key_exists('$undefined', $arg)) {
-                $named = true;
-                continue;
+                $params ??= rust_anything_params($target);
+                if (!isset($params[$i]) || $params[$i]->isOptional()) {
+                    $named = true;
+                    continue;
+                }
             }
             if ($named) {
                 $params ??= rust_anything_params($target);
