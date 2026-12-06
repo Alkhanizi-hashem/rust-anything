@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `record`'s message for generated inputs missing from the recording reads "so no port is ever
+  checked against them:" with one space. Before, ten spaces sat in the middle of the sentence, in
+  the error and in the `--allow-dropped` warning (#1716).
 - `bridge` on Ruby gives `bool` to a parameter or return typed the YARD way as `[true, false]` or
   `[TrueClass, FalseClass]`, as it does for `[Boolean]`, and `record` calls it with `true` and
   `false` only. Before, the parts mapped to `boolean | boolean`, the port took a
