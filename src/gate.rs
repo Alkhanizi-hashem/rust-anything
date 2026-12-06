@@ -1827,6 +1827,10 @@ pub fn enable_preflight(crate_dir: &Path, manifest: &Manifest, whole: bool) -> P
                 crate::app::cli_path(crate_dir)
             ));
         }
+    } else {
+        pre.problems.push(format!(
+            "no {CASES}: nothing was recorded (run `rust-anything record` first)"
+        ));
     }
     for check in [
         literals_check(crate_dir, manifest),
@@ -1985,11 +1989,17 @@ fn lifted_checks(crate_dir: &Path, app: &str) -> Result<GateOutcome> {
 }
 
 fn run(crate_dir: &Path, node_args: &[String], opts: &GateOptions) -> Result<GateOutcome> {
+    if !node_args.is_empty()
+        && let Ok(manifest) = Manifest::load(crate_dir)
+    {
+        harness::check_node_flags(None, None, node_args, &manifest)?;
+    }
     let _lock = crate::fuzz::RecordingLock::take_recovered(crate_dir)?;
     if let Some(app) = lifted_into(crate_dir) {
         return lifted_checks(crate_dir, &app);
     }
     let manifest = Manifest::load(crate_dir)?;
+    harness::check_node_flags(None, None, node_args, &manifest)?;
     let lockfile = lockfile_check(crate_dir);
     let mut cases = None;
     let mut notes = Vec::new();

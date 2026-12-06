@@ -500,6 +500,7 @@ fn nothing_recorded(crate_dir: &Path, generated: usize, seed: u64) -> anyhow::Er
 pub fn fuzz(opts: &FuzzOptions) -> Result<FuzzOutcome> {
     let crate_dir = std::path::absolute(opts.crate_dir)?;
     let manifest = Manifest::load(&crate_dir)?;
+    crate::harness::check_node_flags(None, opts.resolve_from, opts.node_args, &manifest)?;
     crate::harness::ensure_built(&crate_dir, &manifest)?;
     if opts.cases == 0 {
         bail!("`--cases` must be at least 1");
@@ -868,9 +869,27 @@ fn conforms(v: &Value, shape: &Shape, types: &[LocalType], depth: usize) -> bool
         Shape::LitStr(text) => v.as_str() == Some(text.as_str()),
         Shape::LitNum(n) => v.as_f64() == Some(*n),
         Shape::LitBool(b) => v.as_bool() == Some(*b),
+        Shape::Date => marker(v) == Some("date"),
         Shape::Array(item) => v
             .as_array()
             .is_some_and(|a| a.iter().all(|x| conforms(x, item, types, next))),
+        Shape::Set(item) => {
+            marker(v) == Some("set")
+                && v["$set"]
+                    .as_array()
+                    .is_some_and(|a| a.iter().all(|x| conforms(x, item, types, next)))
+        }
+        Shape::Map(key, value) => {
+            marker(v) == Some("map")
+                && v["$map"].as_array().is_some_and(|a| {
+                    a.iter().all(|e| match e.as_array().map(Vec::as_slice) {
+                        Some([k, x]) => {
+                            conforms(k, key, types, next) && conforms(x, value, types, next)
+                        }
+                        _ => false,
+                    })
+                })
+        }
         Shape::Tuple(items) => v.as_array().is_some_and(|a| {
             a.iter()
                 .zip(items)
@@ -1083,6 +1102,7 @@ fn perturbed_cases(
 pub fn held_out(opts: &HeldOutOptions) -> Result<HeldOutOutcome> {
     let crate_dir = std::path::absolute(opts.crate_dir)?;
     let manifest = Manifest::load(&crate_dir)?;
+    harness::check_node_flags(None, None, opts.node_args, &manifest)?;
     harness::ensure_built(&crate_dir, &manifest)?;
     anyhow::ensure!(opts.cases > 0, "held-out cases must be at least 1");
     let _lock = RecordingLock::take_recovered(&crate_dir)?;

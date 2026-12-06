@@ -1797,3 +1797,62 @@ fn the_port_folder_is_not_part_of_the_original() {
         report.units.iter().map(|u| &u.id).collect::<Vec<_>>()
     );
 }
+
+#[test]
+fn the_mixed_folder_warning_counts_only_files_that_languages_discovery_finds() {
+    use rust_anything::analyze::analyze_lang;
+    use rust_anything::lang::Lang;
+    let package = ("package.json", r#"{"name":"x"}"#);
+    let go = "package main\n\nfunc main() {}\n";
+    let csharp = "namespace App { public static class A { public static int F() => 1; } }\n";
+    let kotlin = "package app\n\nfun f(): Int = 1\n";
+    for (name, file, text, lang) in [
+        ("mixed-go-skip", "_tools/gen.go", go, Lang::Go),
+        ("mixed-go-vendor", "vendor/x/y.go", go, Lang::Go),
+        (
+            "mixed-cs-obj",
+            "obj/Debug/App.AssemblyInfo.cs",
+            csharp,
+            Lang::Csharp,
+        ),
+        (
+            "mixed-kt-build",
+            "build/generated/A.kt",
+            kotlin,
+            Lang::Kotlin,
+        ),
+    ] {
+        let root = scratch(name, &[package, (file, text)]);
+        let report = analyze(&root).unwrap();
+        let found = analyze_lang(&root, lang);
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(found.is_err(), "{file}: {} finds no source", lang.name());
+        let of = format!("of {} under", lang.name());
+        assert!(
+            report.warnings.iter().all(|w| !w.contains(&of)),
+            "{file}: {:?}",
+            report.warnings
+        );
+    }
+    for (name, file, text, lang) in [
+        ("mixed-go-real", "tools/gen.go", go, Lang::Go),
+        (
+            "mixed-kt-pkg",
+            "src/main/kotlin/build/A.kt",
+            kotlin,
+            Lang::Kotlin,
+        ),
+    ] {
+        let root = scratch(name, &[package, (file, text)]);
+        let report = analyze(&root).unwrap();
+        let found = analyze_lang(&root, lang);
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(found.is_ok(), "{file}: {} finds it", lang.name());
+        let of = format!("1 file of {} under", lang.name());
+        assert!(
+            report.warnings.iter().any(|w| w.contains(&of)),
+            "{file}: {:?}",
+            report.warnings
+        );
+    }
+}

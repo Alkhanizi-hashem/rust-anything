@@ -361,3 +361,35 @@ fn spec_check_with_case_reads_the_approved_case_singular() {
     assert!(next.contains("the approved case fails"), "{next}");
     assert!(!next.contains("1 of 1 approved cases"), "{next}");
 }
+
+#[test]
+fn the_cli_approve_shows_each_argument_unambiguously() {
+    let root = temp("approve-args");
+    let app = root.join("tool");
+    spec::new_app(&app, None).unwrap();
+    let cases = app.join(spec::CASES);
+    write(
+        &cases.join("spaced.toml"),
+        "bin.name = \"tool\"\nargs = [\"a b\", \"\", \"c\"]\nstatus.code = 0\nfs.sandbox = true\n",
+    );
+    write(&cases.join("spaced.stdout"), "x\n");
+    write(
+        &cases.join("bare.toml"),
+        "bin.name = \"tool\"\nargs = []\nstatus.code = 0\nfs.sandbox = true\n",
+    );
+    write(&cases.join("bare.stdout"), "x\n");
+
+    let out = common::cli()
+        .args(["spec", "approve"])
+        .arg(&app)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("Approved spaced: 'a b' '' c\n"), "{stdout}");
+    assert!(
+        stdout.contains("Approved bare: (no arguments)\n"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("Approved hello: world\n"), "{stdout}");
+}
