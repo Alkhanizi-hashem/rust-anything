@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `shadow` names the folder it could not create and the file it could not write, as
+  `analyze -o` does: `--out notes.txt/shout_shadow.py` under a file now says
+  `creating notes.txt: File exists (os error 17)`. Before, it printed the OS error alone, which
+  read as if the shadow module were already there (#1749).
 - `bridge` on Ruby gives `bool` to a parameter or return typed the YARD way as `[true, false]` or
   `[TrueClass, FalseClass]`, as it does for `[Boolean]`, and `record` calls it with `true` and
   `false` only. Before, the parts mapped to `boolean | boolean`, the port took a
